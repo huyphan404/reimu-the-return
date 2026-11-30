@@ -10853,6 +10853,7 @@ async def handle_battle(ctx_or_interaction):
             opp_level = _lvl
             break
     p_idx, o_idx, r_cnt = 0, 0, 0
+    o_flandre_delayed_dmg = 0  # [SPEED] Flandre Ripples delayed nếu player nhanh hơn
     p_sakuya, p_reimu, p_marisa = False, False, False
     p_flandre, o_flandre = False, False
     o_sakuya, o_reimu, o_marisa = False, False, False
@@ -10944,7 +10945,15 @@ async def handle_battle(ctx_or_interaction):
                 msg_fz = f"❄️ **[Perfect Freeze]** **{pc['name']}** bị đóng băng cứng đờ (45%), không thể tấn công trong hiệp này! (Còn {p_freeze_debuff_turns} turn duy trì)"
                 battle_logs.append(msg_fz)
                 turn_actions.append(msg_fz)
+                
 
+        # [SPEED] Xác định bên nhanh hơn ngay từ đầu turn
+        _p_evo = 3 if pc.get("is_ace3") else (2 if pc.get("is_ace2") else 0)
+        _o_evo = 3 if oc.get("is_ace3") else (2 if oc.get("is_ace2") else 0)
+        _pc_spd = get_card_speed(pc["cid"], player["level"], _p_evo)
+        _oc_spd = get_card_speed(oc["cid"], opp_level, _o_evo)
+        _opp_goes_first = (_oc_spd > _pc_spd)
+        
         if pc["cid"] == 18 and pc["is_ace2"] and not p_sakuya:
             if random.random() < 0.40:
                 p_sakuya = True
@@ -11182,6 +11191,7 @@ async def handle_battle(ctx_or_interaction):
 
 
         curr_oc_power = oc["power"]
+        # [SPEED] npc_tcard_attack luôn chạy (buff/debuff T-card không phụ thuộc speed)
         if not o_fate_locked_now and not stunned_oc:
             curr_oc_power, _npc_logs, _npc_gif = npc_tcard_attack(oc, pc, curr_oc_power, r_cnt)
             if _npc_gif and not turn_image:
@@ -11224,7 +11234,11 @@ async def handle_battle(ctx_or_interaction):
                     rip_dmg = int(pc["current_hp"] * 0.50)
                     if not turn_image:
                         turn_image = EVOL_CONFIG[9]["skill_gif"]
-                    if str(pc["cid"]).lower() == "t3" and pc.get("is_ace2") and p_t3_state.get("wonder_guard_turns", 0) > 0:
+                    # [SPEED] Ripples chỉ gây damage ngay nếu opp đi trước; nếu player nhanh hơn, Ripples vẫn roll nhưng damage áp dụng trong _atk_order
+                    if not _opp_goes_first:
+                        msg_f = f"🦇 **Đối thủ [Ace 2] [#09] Flandre** lên dây cót **Ripples of 495 Years** (25%)! Sẽ bùng phát sau khi {pc['name']} ra đòn!"
+                        o_flandre_delayed_dmg = rip_dmg
+                    elif str(pc["cid"]).lower() == "t3" and pc.get("is_ace2") and p_t3_state.get("wonder_guard_turns", 0) > 0:
                         ref_rip = int(rip_dmg * 0.60)
                         oc["current_hp"] = max(0, oc["current_hp"] - ref_rip)
                         msg_f = f"🛡️ **[Wonder Guard]** **{pc['name']}** miễn nhiễm **Ripples of 495 Years** của Flandre và **PHẢN LẠI {ref_rip:,} DMG (60%)**!"
@@ -11270,6 +11284,12 @@ async def handle_battle(ctx_or_interaction):
                     msg_u = f"☢️ **Đối thủ [Ace 2] [#13] Utsuho Reiuji** bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{curr_oc_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa trong 3 turn)!"
                     battle_logs.append(msg_u)
                     turn_actions.append(msg_u)
+
+        # [SPEED] Opp skills chạy MUỘN (sau player attack) nếu player nhanh hơn — đặt vào _opp_late_skills
+        if not _opp_goes_first:
+            _opp_late_skills_flag = True
+        else:
+            _opp_late_skills_flag = False
 
         # ===== [T7 KISAMI] BATTLE =====
         if str(pc["cid"]).lower() == "t7":
@@ -11344,19 +11364,15 @@ async def handle_battle(ctx_or_interaction):
                 p_molten_ground_turns = 0
                 turn_actions.append(f"🛡️ **[Wonder Guard]** **{pc['name']}** phản ngược **Mặt Đất Nung Chảy** sang sân đối thủ!")
 
-        # [SPEED SYSTEM] Thẻ có speed cao hơn ra đòn trước
+        # [SPEED SYSTEM] Speed đã tính ở đầu turn (_opp_goes_first / _pc_spd / _oc_spd)
         if p_wg_active:
             p_t3_state["wonder_guard_turns"] -= 1
-        _p_evo = 3 if pc.get("is_ace3") else (2 if pc.get("is_ace2") else 0)
-        _o_evo = 3 if oc.get("is_ace3") else (2 if oc.get("is_ace2") else 0)
-        _pc_spd = get_card_speed(pc["cid"], player["level"], _p_evo)
-        _oc_spd = get_card_speed(oc["cid"], opp_level, _o_evo)
-        if _pc_spd > _oc_spd:
-            _atk_order = ["player", "opp"]
-        elif _oc_spd > _pc_spd:
+        if _opp_goes_first:
             _atk_order = ["opp", "player"]
-        else:
+        elif _pc_spd == _oc_spd:
             _atk_order = ["player", "opp"] if random.random() < 0.5 else ["opp", "player"]
+        else:
+            _atk_order = ["player", "opp"]
         if _atk_order[0] == "player":
             turn_actions.append(f"⚡ **[Tốc Độ]** **{pc['name']}** (SPD {_pc_spd}) nhanh hơn **{oc['name']}** (SPD {_oc_spd}) — ra đòn trước!")
         else:
@@ -11394,6 +11410,20 @@ async def handle_battle(ctx_or_interaction):
                     turn_actions.append(f"🛡️ **{oc['name']}** né tránh hoàn toàn đòn đánh của **{pc['name']}**!")
             elif _side == "player":
                 turn_actions.append(f"❄️ **{pc['name']}** bị đóng băng nên không thể ra đòn!")
+
+            # [SPEED] Flandre Ripples delayed: áp dụng sau khi player đã tấn công xong
+            if _side == "opp" and o_flandre_delayed_dmg > 0:
+                _rdmg = o_flandre_delayed_dmg
+                o_flandre_delayed_dmg = 0
+                if str(pc["cid"]).lower() == "t3" and pc.get("is_ace2") and p_t3_state.get("wonder_guard_turns", 0) > 0:
+                    ref_rip = int(_rdmg * 0.60)
+                    oc["current_hp"] = max(0, oc["current_hp"] - ref_rip)
+                    _msg_rd = f"🛡️ **[Wonder Guard]** **{pc['name']}** miễn nhiễm **Ripples** và **PHẢN LẠI {ref_rip:,} DMG (60%)**!"
+                else:
+                    pc["current_hp"] = max(0, pc["current_hp"] - _rdmg)
+                    _msg_rd = f"🦇 **[Ripples - Delayed]** **Flandre** bùng phát sau đòn của {pc['name']}! Xóa sổ **{_rdmg:,} HP**!"
+                battle_logs.append(_msg_rd)
+                turn_actions.append(_msg_rd)
 
             # Nhánh đối thủ: thụt lề 12 spaces bên trong for
             if _side == "opp" and not stunned_oc:
