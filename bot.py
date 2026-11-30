@@ -130,6 +130,103 @@ def ace2_prestige_block(player: dict, card_id):
 # ==============================================================================
 ACE_POWER_BUFF = 300  # +300 ATK (Buff mới theo yêu cầu)
 ACE_HP_BUFF = 300     # +300 Máu (Buff mới theo yêu cầu)
+# ==============================================================================
+# HỆ THỐNG SPEED (TỐC ĐỘ) - QUYẾT ĐỊNH AI RA ĐÒN TRƯỚC TRONG BATTLE & PVP
+# Ace 2: +100 speed | Ace 3: +200 speed | Mỗi level: +10 speed cả đội
+# ==============================================================================
+CARD_SPEED = {
+    # --- Nhân vật Touhou chuẩn (dùng internal ID) ---
+    1:  400,   # Hecatia Lapislazuli
+    2:  400,   # Junko
+    3:  400,   # Okina Matara
+    4:  450,   # Yukari Yakumo
+    5:  500,   # Suika Ibuki
+    6:  500,   # Eirin Yagokoro
+    7:  450,   # Yuuka Kazami
+    8:  450,   # Yuyuko Saigyouji
+    9:  600,   # Flandre Scarlet
+    10: 500,   # Koishi Komeiji
+    11: 500,   # Kaguya Houraisan
+    12: 600,   # Remilia Scarlet
+    13: 550,   # Utsuho Reiuji
+    14: 450,   # Ibaraki-Douji's Arm
+    15: 550,   # Reimu Hakurei     (internal 15 = display 17)
+    16: 550,   # Fujiwara no Mokou (internal 16 = display 18)
+    17: 450,   # Kasen Ibaraki     (internal 17 = display 19)
+    18: 1000,  # Sakuya Izayoi     (internal 18 = display 20)
+    19: 800,   # Marisa Kirisame   (internal 19 = display 21)
+    20: 700,   # Youmu Konpaku     (internal 20 = display 22)
+    21: 650,   # Reisen Udongein   (internal 21 = display 23)
+    22: 400,   # Patchouli         (internal 22 = display 25)
+    23: 400,   # Cirno             (internal 23 = display 26)
+    24: 500,   # Hong Meiling      (internal 24 = display 27)
+    25: 450,   # Rumia             (internal 25 = display 28)
+    26: 400,   # Mystia Lorelei    (internal 26 = display 29)
+    27: 450,   # Wriggle Nightbug  (internal 27 = display 30)
+    28: 450,   # Tewi Inaba        (internal 28 = display 31)
+    29: 400,   # Satori Komeiji    (internal 29 = display 15)
+    30: 500,   # Ran Yakumo        (internal 30 = display 16)
+    31: 400,   # Nitori Kawashiro  (internal 31 = display 24)
+    32: 300,   # Letty Whiterock   (internal 32 = display 32)
+    # --- Nhóm T ---
+    "t1": 650, # Seiki
+    "t2": 250, # Mahoraga
+    "t3": 900, # Kizuna
+    "t4": 400, # Fateria
+    "t5": 600, # Jotaro
+    "t6": 600, # Kanae
+    "t7": 600, # Kisami
+    "t8": 525, # Sukuna
+    "t9": 400, # Chariot (Silver Chariot)
+    "t10": 500, # Yuta (nếu có)
+}
+
+# Alias uppercase cho nhóm T
+for _tk in list(CARD_SPEED.keys()):
+    if isinstance(_tk, str) and _tk.startswith("t"):
+        CARD_SPEED[_tk.upper()] = CARD_SPEED[_tk]
+
+SPEED_ACE2_BONUS  = 100   # +100 speed khi Ace 2
+SPEED_ACE3_BONUS  = 200   # +200 speed khi Ace 3
+SPEED_LEVEL_BONUS = 10    # +10 speed mỗi level (áp dụng cho cả đội)
+
+# ==============================================================================
+# CHỈ SỐ TỐC ĐỘ CỐ ĐỊNH CỦA BOSS (không scale theo người chơi)
+# Phase 2 tự động +25% từ hàm get_boss_speed()
+# ==============================================================================
+BOSS_SPEED = {
+    "reimu":     3100,   # Reimu Dị Hình
+    "seiki":     2500,   # Seiki Dị Hình
+    "jotaro":    3800,   # Kujo Jotaro (single phase)
+    "mahoraga":  2000,   # Bát Ách Kiếm Thần Tướng (single phase)
+    "fateria":   2500,   # Fateria – Khuôn Mẫu Số Phận (single phase)
+    "han_seiki": 5500,   # Prime – Han Seiki The Prime One
+    "giorno":    5000,   # Giorno Giovanna
+    "kenjaku":   4000,   # Kenjaku (Phase 2 body swap giữ base = 4000)
+}
+
+def get_boss_speed(boss_type: str, phase: int = 1) -> int:
+    """Trả về speed cố định của boss.
+    Phase 2 = +25%. Kenjaku body swap Phase 2 vẫn hiển thị base gốc."""
+    base = BOSS_SPEED.get(boss_type, 2000)
+    if phase == 2:
+        base = int(base * 1.25)
+    return base
+
+def get_card_speed(cid, level: int = 1, evo_level: int = 0) -> int:
+    """
+    Tính tổng speed của 1 thẻ.
+    cid       : internal card ID (int hoặc str như 't1')
+    level     : cấp độ của người chơi/đội (mỗi level +10 speed)
+    evo_level : 0=Ace1, 2=Ace2, 3=Ace3
+    """
+    base = CARD_SPEED.get(cid, CARD_SPEED.get(str(cid).lower(), 400))
+    spd  = base + max(0, level - 1) * SPEED_LEVEL_BONUS
+    if evo_level >= 3:
+        spd += SPEED_ACE3_BONUS
+    elif evo_level >= 2:
+        spd += SPEED_ACE2_BONUS
+    return spd
 
 def get_level_atk_buff(level: int) -> int:
     return max(0, (level - 1) * 15)  # +15 ATK mỗi khi lên cấp
@@ -779,14 +876,6 @@ ITEMS_DATABASE = {
         "desc": "Bảo vật quạt giấy cảnh giới của Yukari Yakumo, dùng để tiến hóa [#04] Yukari lên Ace 2 ⭐⭐."
     }
 }
-# ===== RƯƠNG BÍ ẨN (Drop 1% từ Han Seiki Prime Phase 2) =====
-ITEMS_DATABASE["ruong_bi_an"] = {
-    "id": "ruong_bi_an",
-    "name": "Rương Bí Ẩn 📦",
-    "usable": True,
-    "tradeable": True,
-    "desc": "Rương bí ẩn cực hiếm rơi từ Han Seiki the Prime One Phase 2 (1% drop). Hiện đang bị khoá, chưa thể mở!"
-}      
 ITEMS_DATABASE["dia_ky_uc_jotaro"] = {
     "id": "dia_ky_uc_jotaro",
     "name": "Đĩa Ký Ức Jotaro 💿",
@@ -1476,8 +1565,7 @@ def get_default_player(user_id, username):
             "thanh_loi": 0,
             "keo_halloween": 0,
             "ruong_halloween_e": 0,
-            "quat_giay": 0,
-            "ruong_bi_an": 0
+            "quat_giay": 0
         },
         "event_progress": {
             "battle": 0,
@@ -3093,6 +3181,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
         embed.set_image(url=cfg["image"])
         embed.add_field(name="❤️ Máu Boss (HP):", value=f"• Phase 1: **{cfg['hp']:,} HP**\n• Phase 2 Thức Tỉnh: **{SEIKI_BOSS_PHASE2_CONFIG['hp']:,} HP**", inline=True)
         embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"• Phase 1: **{cfg['power']:,} DMG** *(chia đều, Spark x1.5: 4,500)*\n• Phase 2: **{SEIKI_BOSS_PHASE2_CONFIG['power']:,} DMG** *(chia đều, kèm Cleave +20% Máu tối đa mục tiêu)*", inline=True)
+        embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"• Phase 1: **{get_boss_speed('seiki', 1):,}**\n• Phase 2: **{get_boss_speed('seiki', 2):,}** *(+25%)*", inline=True)
         embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
         embed.add_field(
             name="🔮 Kỹ Năng & Nội Tại (Độc Quyền - Không Trùng Turn):",
@@ -3129,6 +3218,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
         embed.set_image(url=cfg["image"])
         embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP** *(Single Phase - không hồi sinh!)*", inline=True)
         embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"**{cfg['power']:,} DMG** *(chia đều tiền tuyến)*", inline=True)
+        embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"**{get_boss_speed('mahoraga', 1):,}** *(Single Phase)*", inline=True)
         embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
         embed.add_field(
             name="♾️ Nội Tại & Kỹ Năng (Độc Quyền - The True Adapt):",
@@ -3161,6 +3251,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
         embed.set_image(url=cfg["image"])
         embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP** *(Single Phase)*", inline=True)
         embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"**{cfg['power']:,} DMG** *(chia đều tiền tuyến)*", inline=True)
+        embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"**{get_boss_speed('fateria', 1):,}** *(Single Phase)*", inline=True)
         embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
         embed.add_field(
             name="⏳ Nội Tại & Kỹ Năng (Khuôn Mẫu Số Phận):",
@@ -3198,6 +3289,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
         embed.set_image(url=BOSS_CONFIG["image"])
         embed.add_field(name="❤️ Máu Boss (HP):", value=f"{BOSS_CONFIG['hp']:,} HP *(Phase 1: 30k HP)*", inline=True)
         embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"• Phase 1: **{BOSS_CONFIG['power']:,} DMG** *(chia đều)*\n• Phase 2: **{BOSS_PHASE2_CONFIG['power']:,} DMG** *(chia đều)*", inline=True)
+        embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"• Phase 1: **{get_boss_speed('reimu', 1):,}**\n• Phase 2: **{get_boss_speed('reimu', 2):,}** *(+25%)*", inline=True)
         embed.add_field(name=f"👥 Người Tham Gia (0/{BOSS_CONFIG['max_players']}):", value="Chưa có ai", inline=False)
         embed.add_field(
             name="🎁 Cơ Chế 2 Phase & Phần Thưởng Đột Phá:",
@@ -8838,8 +8930,9 @@ def _compose_pull_page(entries, art_map):
         fy0 = ay + PULL_ART_H
         fy1 = y + PULL_TILE_H - B - 1
         d.rectangle([ax, fy0, x + PULL_TILE_W - B - 1, fy1], fill=(8, 8, 12, 255))
+        _spd_pull = CARD_SPEED.get(card.get("id"), CARD_SPEED.get(str(card.get("id", "")).lower(), 400))
         _pull_text_center(d, (ax, fy0, x + PULL_TILE_W - B, fy1 + 1),
-                          f"ATK {card.get('power', 0):,}  HP {card.get('hp', 0):,}", f_stat, (220, 220, 230, 255))
+                          f"ATK {card.get('power', 0):,} | HP {card.get('hp', 0):,} | SPD {_spd_pull}", f_stat, (220, 220, 230, 255))
 
     buf = io.BytesIO()
     canvas.save(buf, format="PNG", compress_level=1)
@@ -9363,7 +9456,8 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
                     ace_tag = f" ⭐ [Ace 2: +{ACE_POWER_BUFF} ATK, +{ACE_HP_BUFF} HP]"
                 else:
                     ace_tag = ""
-                embed.add_field(name=f"Vị trí #{idx}: [{format_card_id(c['id'])}] [{c['rank']}] {c['name']}{ace_tag}", value=f"⚔️ Power: **{pwr:,}** | ❤️ HP: **{hp:,}**", inline=False)
+                _team_spd = get_card_speed(cid, player.get("level", 1), 3 if (str(cid) == "18" and is_card_ace3(player, 18)) else (2 if is_ace else 0))
+                embed.add_field(name=f"Vị trí #{idx}: [{format_card_id(c['id'])}] [{c['rank']}] {c['name']}{ace_tag}", value=f"⚔️ Power: **{pwr:,}** | ❤️ HP: **{hp:,}** | ⚡ SPD: **{_team_spd}**", inline=False)
             else:
                 embed.add_field(name=f"Vị trí #{idx}: 🔲 [Trống]", value="Dùng `/team add` để xếp thêm thẻ.", inline=False)
         embed.add_field(name="📊 TỔNG LỰC CHIẾN:", value=f"⚔️ Tổng Power: **{tot_pwr:,}** | ❤️ Tổng HP: **{tot_hp:,}**", inline=False)
@@ -10218,14 +10312,17 @@ class CharacterCheckView(discord.ui.View):
 
         atk_team = power_val + lvl_atk_buff
         hp_team = hp_val + lvl_hp_buff
+        # Speed: base + ace bonus + level bonus
+        _ck_evo = 2 if is_ace_mode else 0
+        _ck_spd_base = get_card_speed(cid, 1, _ck_evo)          # speed không tính level
+        _ck_spd_team = get_card_speed(cid, user_level, _ck_evo)  # speed tính level
         stats_text = (
-            f"• ⚔️ **Sức Mạnh (Power / ATK):** `{power_val:,}`\n"
-            f"• ❤️ **Máu (HP):** `{hp_val:,}`\n"
-            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{atk_team:,}` ATK | `{hp_team:,}` HP\n"
-            f"*(Mỗi cấp người chơi tăng +15 ATK và +45 HP)*"
+            f"• ⚔️ **ATK:** `{power_val:,}` | ❤️ **HP:** `{hp_val:,}` | ⚡ **SPD:** `{_ck_spd_base}`\n"
+            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{atk_team:,}` ATK | `{hp_team:,}` HP | `{_ck_spd_team}` SPD\n"
+            f"*(Mỗi cấp tăng +15 ATK, +45 HP, +10 SPD)*"
         )
         if is_ace_mode:
-            stats_text += "\n⭐ **Đặc quyền Ace 2:** `+300 ATK & +300 HP` cộng trực tiếp vĩnh viễn!"
+            stats_text += "\n⭐ **Đặc quyền Ace 2:** `+300 ATK & +300 HP & +100 SPD` cộng trực tiếp vĩnh viễn!"
         embed.add_field(name="⚔️ SỨC MẠNH & CHỈ SỐ:", value=stats_text, inline=False)
         embed.add_field(name=f"🔮 KỸ NĂNG & NĂNG LỰC: {skill_name}", value=f"{skill_desc}", inline=False)
 
@@ -10341,10 +10438,11 @@ class CharacterCheckView(discord.ui.View):
 
         power_val = card["power"] + (300 if is_seiki_ace else 0)
         hp_val = card["hp"] + (300 if is_seiki_ace else 0)
+        _t1_spd_base = get_card_speed("t1", 1, 2 if is_seiki_ace else 0)
+        _t1_spd_team = get_card_speed("t1", user_level, 2 if is_seiki_ace else 0)
         stats_text = (
-            f"• ⚔️ **Sức Mạnh (ATK):** `{power_val:,}`\n"
-            f"• ❤️ **Máu (HP):** `{hp_val:,}`\n"
-            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP"
+            f"• ⚔️ **Sức Mạnh (ATK):** `{power_val:,}` | ❤️ **Máu (HP):** `{hp_val:,}` | ⚡ **SPD:** `{_t1_spd_base}`\n"
+            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP | `{_t1_spd_team}` SPD"
         )
         embed.add_field(name="⚔️ SỨC MẠNH & CHỈ SỐ:", value=stats_text, inline=False)
 
@@ -10392,7 +10490,7 @@ class CharacterCheckView(discord.ui.View):
         power_val, hp_val = card["power"], card["hp"]
         embed.add_field(
             name="⚔️ SỨC MẠNH & CHỈ SỐ:",
-            value=f"• ⚔️ **ATK:** `{power_val:,}` | ❤️ **HP:** `{hp_val:,}`\n• 🛡️ **Trong Đội Hình (Lv.{user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP",
+            value=f"• ⚔️ **ATK:** `{power_val:,}` | ❤️ **HP:** `{hp_val:,}` | ⚡ **SPD:** `{get_card_speed('t2', 1, 0)}`\n• 🛡️ **Trong Đội Hình (Lv.{user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP | `{get_card_speed('t2', user_level, 0)}` SPD",
             inline=False
         )
         pas = card.get("passive", {})
@@ -10429,7 +10527,7 @@ class CharacterCheckView(discord.ui.View):
         hp_val = card["hp"] + (300 if is_kizuna_ace else 0)
         embed.add_field(
             name="⚔️ SỨC MẠNH & CHỈ SỐ:",
-            value=f"• ⚔️ **ATK:** `{power_val:,}` | ❤️ **HP:** `{hp_val:,}`\n• 🛡️ **Trong Đội Hình (Lv.{user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP",
+            value=f"• ⚔️ **ATK:** `{power_val:,}` | ❤️ **HP:** `{hp_val:,}` | ⚡ **SPD:** `{get_card_speed('t3', 1, 2 if is_kizuna_ace else 0)}`\n• 🛡️ **Trong Đội Hình (Lv.{user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP | `{get_card_speed('t3', user_level, 2 if is_kizuna_ace else 0)}` SPD",
             inline=False
         )
         skills_text = (
@@ -10472,7 +10570,8 @@ class CharacterCheckView(discord.ui.View):
         stats_text = (
             f"• ⚔️ **Sức Mạnh (ATK):** `{power_val:,}`\n"
             f"• ❤️ **Máu (HP):** `{hp_val:,}`\n"
-            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP"
+            f"• ⚡ **Tốc Độ (SPD):** `{get_card_speed('t4', 1, 0)}`\n"
+            f"• 🛡️ **Trong Đội Hình (Cấp {user_level}):** `{power_val + lvl_atk_buff:,}` ATK | `{hp_val + lvl_hp_buff:,}` HP | `{get_card_speed('t4', user_level, 0)}` SPD"
         )
         embed.add_field(name="⚔️ SỨC MẠNH & CHỈ SỐ:", value=stats_text, inline=False)
 
@@ -11245,14 +11344,23 @@ async def handle_battle(ctx_or_interaction):
                 p_molten_ground_turns = 0
                 turn_actions.append(f"🛡️ **[Wonder Guard]** **{pc['name']}** phản ngược **Mặt Đất Nung Chảy** sang sân đối thủ!")
 
-        # [UPDATE] Random 50/50 phe nào ra đòn trước mỗi hiệp
+        # [SPEED SYSTEM] Thẻ có speed cao hơn ra đòn trước
         if p_wg_active:
             p_t3_state["wonder_guard_turns"] -= 1
-        _atk_order = ["player", "opp"] if random.random() < 0.5 else ["opp", "player"]
-        if _atk_order[0] == "player":
-            turn_actions.append("🎲 **[Lượt ra đòn]** Hiệp này **bạn** ra đòn trước!")
+        _p_evo = 3 if pc.get("is_ace3") else (2 if pc.get("is_ace2") else 0)
+        _o_evo = 3 if oc.get("is_ace3") else (2 if oc.get("is_ace2") else 0)
+        _pc_spd = get_card_speed(pc["cid"], player["level"], _p_evo)
+        _oc_spd = get_card_speed(oc["cid"], opp_level, _o_evo)
+        if _pc_spd > _oc_spd:
+            _atk_order = ["player", "opp"]
+        elif _oc_spd > _pc_spd:
+            _atk_order = ["opp", "player"]
         else:
-            turn_actions.append(f"🎲 **[Lượt ra đòn]** Hiệp này **{opp_name}** ra đòn trước!")
+            _atk_order = ["player", "opp"] if random.random() < 0.5 else ["opp", "player"]
+        if _atk_order[0] == "player":
+            turn_actions.append(f"⚡ **[Tốc Độ]** **{pc['name']}** (SPD {_pc_spd}) nhanh hơn **{oc['name']}** (SPD {_oc_spd}) — ra đòn trước!")
+        else:
+            turn_actions.append(f"⚡ **[Tốc Độ]** **{oc['name']}** (SPD {_oc_spd}) nhanh hơn **{pc['name']}** (SPD {_pc_spd}) — ra đòn trước!")
         for _side in _atk_order:
             if _side == "player" and pc["current_hp"] <= 0:
                 continue
@@ -11444,7 +11552,7 @@ async def handle_battle(ctx_or_interaction):
     save_player(player)
 
     new_lvl = player["level"]
-    lvl_up_str = f"\n🎉 **LÊN CẤP {new_lvl}!** (+15 ATK & +45 HP buff)" if new_lvl > old_lvl else ""
+    lvl_up_str = f"\n🎉 **LÊN CẤP {new_lvl}!** (+15 ATK | +45 HP | +10 SPD/thẻ buff)" if new_lvl > old_lvl else ""
     embed = discord.Embed(title=f"⚔️ BATTLE ({r_cnt} HIỆP): {user.display_name} VS {opp_name}", color=0x10B981 if win else 0xEF4444)
 
     your_team_lines = [
@@ -12406,10 +12514,23 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
 
         
 
-        # [UPDATE] Random 50/50 bên nào ra đòn trước mỗi hiệp
-        _atk_order = ["chal", "targ"] if random.random() < 0.5 else ["targ", "chal"]
+        # [SPEED SYSTEM] Thẻ có speed cao hơn ra đòn trước (PvP)
+        _cc_evo = 3 if cc.get("is_ace3") else (2 if cc.get("is_ace2") else 0)
+        _tc_evo = 3 if tc.get("is_ace3") else (2 if tc.get("is_ace2") else 0)
+        _cc_spd = get_card_speed(cc["cid"], c_player["level"], _cc_evo)
+        _tc_spd = get_card_speed(tc["cid"], t_player["level"], _tc_evo)
+        if _cc_spd > _tc_spd:
+            _atk_order = ["chal", "targ"]
+        elif _tc_spd > _cc_spd:
+            _atk_order = ["targ", "chal"]
+        else:
+            _atk_order = ["chal", "targ"] if random.random() < 0.5 else ["targ", "chal"]
         _first_name = challenger.display_name if _atk_order[0] == "chal" else target.display_name
-        turn_actions.append(f"🎲 **[Lượt ra đòn]** Hiệp này **{_first_name}** ra đòn trước!")
+        _first_card  = cc if _atk_order[0] == "chal" else tc
+        _second_card = tc if _atk_order[0] == "chal" else cc
+        _first_spd   = _cc_spd if _atk_order[0] == "chal" else _tc_spd
+        _second_spd  = _tc_spd if _atk_order[0] == "chal" else _cc_spd
+        turn_actions.append(f"⚡ **[Tốc Độ]** **{_first_card['name']}** ({_first_name}, SPD {_first_spd}) nhanh hơn **{_second_card['name']}** (SPD {_second_spd}) — ra đòn trước!")
         for _side in _atk_order:
             if _side == "chal" and cc["current_hp"] <= 0:
                 continue
@@ -15009,7 +15130,7 @@ async def handle_item_use(ctx_or_interaction, item_id: str):
     if clean_id in EQUIPMENT_DB:
         await handle_equip_item(ctx_or_interaction, player, clean_id)
         return
-    if clean_id in ["ruong_halloween", "ruong_halloween_e", "chest_halloween"]:
+    if clean_id in ["ruong", "ruong_halloween", "ruong_halloween_e", "chest"]:
         clean_id = "ruong_halloween_e"
     if clean_id in ["potion", "magical", "magic_potion", "thuoc"]:
         clean_id = "magical_potion"
@@ -15027,34 +15148,7 @@ async def handle_item_use(ctx_or_interaction, item_id: str):
         else:
             await ctx_or_interaction.send(msg)
         return
-    # ===== RƯƠNG BÍ ẨN — Vật phẩm hiện khoá chưa dùng được =====
-    if clean_id in ("ruong_bi_an", "ruongbian", "ruong_bi", "ruong_secret", "chest", "ruong", "bianus"):
-        clean_id = "ruong_bi_an"
-        cnt_rb = p_items.get("ruong_bi_an", 0)
-        if cnt_rb <= 0:
-            msg = "❌ Bạn không có **Rương Bí Ẩn** trong kho đồ!"
-            if isinstance(ctx_or_interaction, discord.Interaction):
-                await ctx_or_interaction.response.send_message(msg, ephemeral=True)
-            else:
-                await ctx_or_interaction.send(msg)
-            return
-        # Rương vẫn còn trong kho, KHÔNG trừ — chỉ thông báo khoá
-        embed_rb = discord.Embed(
-            title="📦 RƯƠNG BÍ ẨN — ĐÃ BỊ KHOÁ",
-            description=(
-                "🔒 **Vật phẩm hiện khoá chưa dùng được.**\n\n"
-                f"Bạn đang sở hữu **{cnt_rb}x Rương Bí Ẩn 📦** trong kho đồ.\n"
-                "Rương này sẽ được mở khoá trong tương lai. Hãy giữ lại!\n\n"
-                "💡 *Bạn có thể `/item trade` để chuyển rương cho người khác.*"
-            ),
-            color=0x6B7280
-        )
-        embed_rb.set_footer(text="📦 Rương Bí Ẩn — Drop 1% từ Han Seiki the Prime One Phase 2")
-        if isinstance(ctx_or_interaction, discord.Interaction):
-            await ctx_or_interaction.response.send_message(embed=embed_rb)
-        else:
-            await ctx_or_interaction.send(embed=embed_rb)
-        return
+
     if clean_id == "ruong_halloween_e":
         p_items[clean_id] -= 1
         roll = random.random()
@@ -15111,14 +15205,13 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
     clean_vp = vat_pham.strip().lower()
     if clean_vp in ["thanhloi", "thanh_loi", "core"]: clean_vp = "thanh_loi"
     elif clean_vp in ["keo", "candy", "keo_halloween"]: clean_vp = "keo_halloween"
-    elif clean_vp in ["ruong_halloween", "ruong_halloween_e", "chest_halloween"]: clean_vp = "ruong_halloween_e"
-    elif clean_vp in ["ruong_bi_an", "ruongbian", "ruong_bi", "ruong_secret", "bianus", "ruong", "chest"]: clean_vp = "ruong_bi_an"
+    elif clean_vp in ["ruong", "ruong_halloween", "ruong_halloween_e"]: clean_vp = "ruong_halloween_e"
     elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
     elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)   # fenrir/nanh -> nanh_fenrir, gaia/giap -> giap_gaia
 
     if clean_vp not in ITEMS_DATABASE:
-        msg = f"❌ Mã vật phẩm `{vat_pham}` không tồn tại! (Hợp lệ: `thanh_loi`, `keo_halloween`, `ruong_halloween_e`, `ruong_bi_an`, `quat_giay`, `dia_ky_uc_jotaro`, `nanh_fenrir`, `giap_gaia`)."
+        msg = f"❌ Mã vật phẩm `{vat_pham}` không tồn tại! (Hợp lệ: `thanh_loi`, `keo_halloween`, `ruong_halloween_e`, `quat_giay`, `dia_ky_uc_jotaro`, `nanh_fenrir`, `giap_gaia`)."
         if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
         else: await ctx_or_interaction.send(msg)
         return
@@ -15667,6 +15760,7 @@ def build_jotaro_spawn_embed(cfg, author, is_admin, title):
     embed = discord.Embed(title=title, description=f"{admin_line}{reimu_line}⏱️ **{cfg['name']}**\n*{cfg['desc']}*", color=0x1D4ED8)
     embed.set_image(url=cfg["image"])
     embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP** *(Single Phase)*", inline=True)
+    embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"**{get_boss_speed('jotaro', 1):,}** *(Single Phase)*", inline=True)
     embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"**{cfg['power']:,} DMG** *(chia đều tiền tuyến)*", inline=True)
     embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
     embed.add_field(
@@ -16247,7 +16341,7 @@ async def execute_jotaro_raid(channel, raid_data):
             got.append(n_)
         save_player(p)
         new_lvl = p.get("level", 1)
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -16758,6 +16852,7 @@ async def spawn_prime_raid(channel, author, is_admin=False):
     )
     embed.set_image(url=PRIME_GIF_SPAWN)
     embed.add_field(name="❤️ Máu Boss (HP):", value=f"• Phase 1: **{cfg['hp']:,} HP**\n• Phase 2: **{PRIME_BOSS_PHASE2_CONFIG['hp']:,} HP**", inline=True)
+    embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"• Phase 1: **{get_boss_speed('han_seiki', 1):,}**\n• Phase 2: **{get_boss_speed('han_seiki', 2):,}** *(+25%)*", inline=True)
     embed.add_field(name="⚔️ Sát Thương Đánh Thường:", value=f"• Phase 1: **{cfg['power']:,} DMG** *(chia đều)*\n• Phase 2: **{PRIME_BOSS_PHASE2_CONFIG['power']:,} DMG** *(chia đều)*", inline=True)
     embed.add_field(name=f"👥 Người Tham Gia (1/{PRIME_MAX_PLAYERS}):", value=author.display_name, inline=False)
     embed.add_field(
@@ -17346,7 +17441,7 @@ async def execute_prime_raid(channel, raid_data):
             got.append(n_)
         save_player(p)
         new_lvl = p.get("level", 1)
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -20268,7 +20363,7 @@ async def execute_sukuna_raid(channel, raid_data):
             got.append("✨ **+3,500 XP** (90%)")
         save_player(p)
         new_lvl = p.get("level", 1)
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         p2_rewards_lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -21578,7 +21673,7 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
         p["xp"] += 100
         save_player(p)
         new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         p2_lines.append(f"🏆 **{p['username']}**:{lvl_txt} +{t_val:.0f} Vé + 100 XP\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -25539,6 +25634,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     embed.set_image(url=cfg["image"])
     embed.add_field(name="❤️ Máu Boss (HP):", value=f"• Phase 1: **{cfg['hp']:,} HP**\n• Phase 2: **{p2['hp']:,} HP**", inline=True)
     embed.add_field(name="⚔️ Sát Thương:", value=f"• Phase 1: **{cfg['power']:,} DMG** *(chia đều)*\n• Phase 2: **{p2['power']:,} DMG** *(chia đều)*", inline=True)
+    embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"• Phase 1: **{get_boss_speed('giorno', 1):,}**\n• Phase 2: **{get_boss_speed('giorno', 2):,}** *(+25%)*", inline=True)
     embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
     embed.add_field(
         name="🐞 Nội Tại & Kỹ Năng (Phase 2 giữ nguyên kỹ năng):",
@@ -26006,7 +26102,7 @@ async def execute_giorno_raid(channel, raid_data):
         got = _gio_reward_roll(p, 2, raid_data)
         save_player(p)
         new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + ("\n   └ ".join(got) if got else "Không có gì thêm"))
 
     final = discord.Embed(
@@ -28992,7 +29088,7 @@ async def execute_kenjaku_raid(channel, raid_data):
         got = _kj_reward(p, 2)
         save_player(p)
         new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -29076,6 +29172,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     embed.set_image(url=cfg["image"])
     embed.add_field(name="❤️ Máu Boss (HP):", value=f"• Phase 1: **{cfg['hp']:,} HP**\n• Phase 2: **{p2['hp']:,} HP**", inline=True)
     embed.add_field(name="⚔️ Sát Thương:", value=f"• Phase 1: **{cfg['power']:,} DMG** *(chia đều)*\n• Phase 2: **{p2['power']:,} DMG** *(chia đều)*", inline=True)
+    embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"• Phase 1: **{get_boss_speed('kenjaku', 1):,}**\n• Phase 2: **{get_boss_speed('kenjaku', 2):,}** *(+25%)*\n*(Body swap Phase 2: Boss giữ SPD gốc {BOSS_SPEED['kenjaku']:,})*", inline=True)
     embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
     embed.add_field(
         name="🕶️ Phase 1 - Nội Tại & Kỹ Năng:",
@@ -29941,32 +30038,6 @@ PRIME_BOSS_PHASE2_CONFIG = _ScaledBossCfg({
     "hp": 420000,
     "power": 55000,
 })
-# Skills Phase 2 riêng: giống Ace 2 Seiki card, không giới hạn số lần, DMG chia đều
-PRIME_P2_SKILLS = {
-    "technobabble": {
-        "name": "Technobabble",
-        "chance": 0.25,
-        "multiplier": 1.75,
-        "half_hp_multiplier": 2.0,
-        "gif": "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/ce/f6/90sF3oyd.gif"
-    },
-    "lore_bloat": {
-        "name": "Lore Bloat",
-        "chance": 0.25,
-        "direct_pct": 0.15,
-        "bleed_pct": 0.03,
-        "bleed_turns": 3,
-        "gif": "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/c1/4e/pKP9dGjrIC3CG3R2M.gif"
-    },
-    "bong_khai_niem": {
-        "name": "Bóng Khái Niệm",
-        "chance": 0.20,
-        "multiplier": 1.5,
-        "dmg_pct": 0.10,
-        "gif": "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/38/ec/4v5klqIf3v2WuSLgB.gif"
-    },
-    # Nhị Phân Vô Cực giữ nguyên từ base skills (xử lý riêng trong combat loop)
-}
 PRIME_P2_XP_MULT = 6.0
 
 try:
@@ -30003,11 +30074,6 @@ def _pr_reward(p, phase, raid_data=None):
                  ("seiki", 0.15, "🔮", "Mảnh Seiki", 10), ("fateria", 0.15, "⏳", "Fateria Shard", 20),
                  ("kizuna", 0.15, "🩸", "Mảnh Kizuna", 15)]
         xp_mult = PRIME_P2_XP_MULT
-        # 1% drop Rương Bí Ẩn
-        if random.random() < 0.01:
-            p.setdefault("items", {})
-            p["items"]["ruong_bi_an"] = p["items"].get("ruong_bi_an", 0) + 1
-            got.append("📦 **+1 Rương Bí Ẩn** (1% Drop Siêu Hiếm! 🎊)")
     for key, rate, emo, label, goal in rates:
         if random.random() < rate:
             sh[key] = sh.get(key, 0) + 1
@@ -30029,12 +30095,7 @@ def _pr_reward(p, phase, raid_data=None):
 async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
     base = PRIME_BOSS_CONFIG
     cfg = base if phase == 1 else PRIME_BOSS_PHASE2_CONFIG
-    sk = base["skills"]          # Phase 1: giữ nguyên skills gốc
-    sk2 = PRIME_P2_SKILLS        # Phase 2: skills mới (Ace 2 Seiki card)
-    # bleed state cho Lore Bloat Phase 2
-    if phase == 2:
-        for c in combatants:
-            c.setdefault("prime_p2_bleed", {})
+    sk = base["skills"]                          # kỹ năng giữ nguyên ở cả 2 phase
     max_hp = cfg["hp"] + boss_eq_hp("han_seiki")
     power = cfg["power"] + boss_eq_atk("han_seiki")
     color = 0xFACC15 if phase == 1 else 0xB45309
@@ -30116,38 +30177,16 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
                 if not B["locked_now"]:
                     roll = random.random()
                     acc = 0.0
-                    chosen = None
-
-                    if phase == 2:
-                        # =====================================================
-                        # PHASE 2: Skills mới (Ace 2 Seiki card, không giới hạn)
-                        # Nhị Phân Vô Cực vẫn giữ từ sk gốc
-                        # =====================================================
-                        for key in ("technobabble", "lore_bloat", "bong_khai_niem"):
-                            if B["erased"] == key:
-                                continue
-                            acc += sk2[key]["chance"]
-                            if roll < acc:
-                                chosen = key
-                                break
-                        # Nếu chưa chọn skill mới, roll thêm cho Nhị Phân
-                        if chosen is None:
-                            if B["erased"] != "nhi_phan" and roll < acc + sk["nhi_phan"]["chance"]:
-                                chosen = "nhi_phan"
-                    else:
-                        # Phase 1: giữ nguyên skills gốc
-                        for key in ("phan_chuyen", "gan_ghep", "nhi_phan"):
-                            if B["erased"] == key:
-                                continue
-                            acc += sk[key]["chance"]
-                            if roll < acc:
-                                chosen = key
-                                break
+                    for key in ("phan_chuyen", "gan_ghep", "nhi_phan"):
+                        if B["erased"] == key:
+                            continue
+                        acc += sk[key]["chance"]
+                        if roll < acc:
+                            chosen = key
+                            break
                 else:
                     action_log = "⛓️ **[Fate loop]** Kỹ năng của Han Seiki đang bị khóa, chỉ có thể đánh thường!\n"
-                    chosen = None
 
-                # =================== PHASE 1 SKILLS (giữ nguyên) ===================
                 if chosen == "phan_chuyen":
                     B["gif"] = sk["phan_chuyen"]["gif"]
                     total = int(power * sk["phan_chuyen"]["multiplier"])
@@ -30161,8 +30200,6 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
                     old = B["hp"]
                     B["hp"] = min(max_hp, B["hp"] + heal)
                     action_log += f"🧩 **[KỸ NĂNG] Han Seiki** thi triển **Gán ghép (15%)**! Tập hợp các khái niệm tự chữa trị **+{B['hp'] - old:,} HP** (20% máu tối đa)!"
-
-                # =================== NHỊPHÂN (cả 2 phase) ===================
                 elif chosen == "nhi_phan":
                     B["gif"] = sk["nhi_phan"]["gif"]
                     tc = random.choice(active)
@@ -30171,87 +30208,14 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
                     forced_kills.append(tac)
                     action_log += (f"♾️ **[KỸ NĂNG TỐI THƯỢNG] Han Seiki** tung **Nhị Phân Vô Cực khái niệm (15%)**! "
                                    f"**{tac['name']}** ({tc['username']}) bị **HẠ GỤC TỨC THÌ**, bỏ qua mọi kỹ năng phòng thủ!")
-
-                # =================== PHASE 2 SKILLS MỚI ===================
-                elif chosen == "technobabble":
-                    avg_hp_pct = sum(
-                        c["team_cards"][c["current_card_index"]]["current_hp"] /
-                        max(1, c["team_cards"][c["current_card_index"]]["max_hp"])
-                        for c in active
-                    ) / max(1, n)
-                    mult_tb = sk2["technobabble"]["half_hp_multiplier"] if avg_hp_pct < 0.50 else sk2["technobabble"]["multiplier"]
-                    total_tb = int(power * mult_tb)
-                    each_tb = max(100, total_tb // n)
-                    B["gif"] = sk2["technobabble"]["gif"]
-                    action_log += (
-                        f"⚡ **[KỸ NĂNG] Han Seiki Phase 2** tung **Technobabble (25%)**! "
-                        f"Đòn nghịch khái niệm ×{mult_tb} giáng **{total_tb:,} DMG**, chia đều **{each_tb:,} DMG** lên {n} thẻ"
-                        + (" *(Team HP < 50% → ×2.0!)*" if avg_hp_pct < 0.50 else "") + "!"
-                    )
-                    for c in active:
-                        _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each_tb, B, hit_logs, rounds)
-
-                elif chosen == "lore_bloat":
-                    B["gif"] = sk2["lore_bloat"]["gif"]
-                    action_log += (
-                        f"📖 **[KỸ NĂNG] Han Seiki Phase 2** phát động **Lore Bloat (25%)**! "
-                        f"Nhồi phản khái niệm vào **TẤT CẢ {n} lá bài**, gây **15% HP Tối Đa** ngay lập tức + **chảy máu 3% HP/lượt × 3 turn**!"
-                    )
-                    for c in active:
-                        ac_lb = c["team_cards"][c["current_card_index"]]
-                        direct_lb = int(ac_lb["max_hp"] * sk2["lore_bloat"]["direct_pct"])
-                        ac_lb["current_hp"] -= direct_lb
-                        # Lưu bleed
-                        c.setdefault("prime_p2_bleed", {})
-                        bk = id(ac_lb)
-                        c["prime_p2_bleed"][bk] = {
-                            "turns": sk2["lore_bloat"]["bleed_turns"],
-                            "pct": sk2["lore_bloat"]["bleed_pct"],
-                            "ac_ref": ac_lb
-                        }
-                        hit_logs.append(f"• 🩸 **{ac_lb['name']}** ({c['username']}) nhận **{direct_lb:,} DMG** + **chảy máu 3 lượt**!")
-
-                elif chosen == "bong_khai_niem":
-                    total_bng = int(power * sk2["bong_khai_niem"]["multiplier"])
-                    each_bng = max(100, total_bng // n)
-                    B["gif"] = sk2["bong_khai_niem"]["gif"]
-                    action_log += (
-                        f"🌑 **[KỸ NĂNG] Han Seiki Phase 2** khai triển **Bóng Khái Niệm (20%)**! "
-                        f"×1.5 sát thương tổng **{total_bng:,} DMG** chia đều **{each_bng:,} DMG** + **10% HP Tối Đa** + **XÓA KỸ NĂNG** lên {n} lá bài!"
-                    )
-                    for c in active:
-                        ac_bng = c["team_cards"][c["current_card_index"]]
-                        hp_bonus_bng = int(ac_bng["max_hp"] * sk2["bong_khai_niem"]["dmg_pct"])
-                        total_hit_bng = each_bng + hp_bonus_bng
-                        ac_bng["current_hp"] -= total_hit_bng
-                        erase_msg_bng = apply_bong_khai_niem_card(ac_bng)
-                        hit_logs.append(f"• 🌑 **{ac_bng['name']}** ({c['username']}) nhận **{total_hit_bng:,} DMG** + bị **xóa kỹ năng**! {erase_msg_bng}")
-
                 else:
-                    # Đánh thường (cả 2 phase)
                     each = max(100, power // n)
                     action_log += f"⚔️ Han Seiki đánh thường tổng **{power:,} DMG**, chia đều **{each:,} DMG** lên {n} thẻ tiền tuyến!"
                     for c in active:
                         _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
         if hit_logs:
             action_log += "\n" + "\n".join(hit_logs)
-        # --- Tick Lore Bloat bleed (Seiki Prime Phase 2) ---
-        if phase == 2:
-            for _c in active:
-                _bd = _c.get("prime_p2_bleed", {})
-                _exp = []
-                for _bk, _bdata in _bd.items():
-                    _ac_b = _bdata.get("ac_ref")
-                    if _ac_b is None or _ac_b["current_hp"] <= 0:
-                        _exp.append(_bk); continue
-                    _bh = int(_ac_b["max_hp"] * _bdata["pct"])
-                    _ac_b["current_hp"] -= _bh
-                    _bdata["turns"] -= 1
-                    action_log += f"\n🩸 **[Lore Bloat Bleed]** {_ac_b['name']} ({_c['username']}) chảy máu **{_bh:,} DMG** (Còn {_bdata['turns']} lượt)!"
-                    if _bdata["turns"] <= 0:
-                        _exp.append(_bk)
-                for _ek in _exp:
-                    _bd.pop(_ek, None)
+
         action_log += t7_raid_after_boss(active, action_log)
         kasen_restore_guard(active)
         tick_wonder_guard(active)
@@ -30373,12 +30337,8 @@ async def _pr2_execute_prime_raid(channel, raid_data):
         title="🚨 HAN SEIKI THE PRIME ONE THỨC TỈNH! (PHASE 2)",
         description=(
             "⚖️ *\"Công lý thật sự... giờ mới bắt đầu.\"*\n\n"
-            f"❤️ **Máu:** **`{p2_hp_max:,} HP`** | ⚔️ **Sát thương:** **`{p2_atk:,} DMG`** (chia đều)\n\n"
-            "⚡ **Technobabble (25%):** ×1.75 sát thương (×2.0 nếu team HP < 50%), chia đều, **không giới hạn lần**!\n"
-            "📖 **Lore Bloat (25%):** 15% HP tối đa tức thì + chảy máu 3%/lượt × 3 turn, **không giới hạn**!\n"
-            "🌑 **Bóng Khái Niệm (20%):** ×1.5 + 10% HP tối đa + xóa kỹ năng, **không giới hạn**!\n"
-            "♾️ **Nhị Phân Vô Cực (15%):** Hạ gục tức thì 1 thẻ bài, **giữ nguyên**!\n\n"
-            "📦 **Drop đặc biệt:** 1% cơ hội rơi **Rương Bí Ẩn** (mỗi người)!\n\n"
+            f"❤️ **Máu:** **`{p2_hp_max:,} HP`** | ⚔️ **Sát thương:** **`{p2_atk:,} DMG`** (chia đều)\n"
+            "🔄 Kỹ năng giữ nguyên, nhưng sát thương tăng theo chỉ số mới!\n\n"
             "✨ **PHÉP MÀU THANH TẨY:** Toàn bộ thẻ bài của dũng giả được **hồi sinh và hồi 100% sinh lực**!"
         ),
         color=0xB45309
@@ -30411,7 +30371,7 @@ async def _pr2_execute_prime_raid(channel, raid_data):
         got = _pr_reward(p, 2, raid_data)
         save_player(p)
         new_lvl = p.get("level", 1)
-        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else  ""
         lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
 
     final = discord.Embed(
@@ -31970,9 +31930,9 @@ class RaceBetView(discord.ui.View):
                 order.extend(crossed)
                 emb = discord.Embed(title=f"🏇 ĐANG ĐUA... (lượt {tick})", description=header + _race_lines(field, pos, speed, pick), color=0x3B82F6)
                 try:
-                    await interaction.message.edit(embed=emb)
-                except Exception as e:
-                    print(f"[RACE] lỗi cập nhật lượt {tick}: {type(e).__name__}: {e}", flush=True)
+                    await interaction.edit_original_response(embed=emb)
+                except Exception:
+                    pass
                 await asyncio.sleep(RACE_TICK_DELAY)
 
             rest = sorted([r for r in field if r not in order], key=lambda x: pos[x], reverse=True)
@@ -32016,9 +31976,8 @@ class RaceBetView(discord.ui.View):
             sr = _gamble_stat(p2, "race")
             fin.set_footer(text=f"Race: {sr['wins']}/{sr['games']} thắng • Lãi/lỗ tổng {sr['profit']:+,} xu")
             try:
-                await interaction.message.edit(embed=fin)
-            except Exception as e:
-                print(f"[RACE] lỗi sửa tin kết quả: {type(e).__name__}: {e}", flush=True)
+                await interaction.edit_original_response(embed=fin)
+            except Exception:
                 await interaction.channel.send(embed=fin)
         except Exception as e:
             print(f"[RACE] lỗi trận đua, hoàn cược: {e}", flush=True)
@@ -33511,7 +33470,8 @@ def _lv_notice_embed(raid_data, lv):
         description=(
             f"👑 Dũng giả cấp cao nhất: **Lv.{lv}**\n"
             f"🔺 **{name}** nhận buff cấp như người chơi: **+{get_level_hp_buff(lv):,} HP** & **+{get_level_atk_buff(lv):,} ATK** "
-            f"*(+45 HP / +15 ATK mỗi cấp)*!"
+            f"*(+45 HP / +15 ATK mỗi cấp)*!\n"
+            f"⚡ **Tốc Độ Boss:** `{get_boss_speed(raid_data.get('boss_type', ''), 1):,}` (Phase 1) → `{get_boss_speed(raid_data.get('boss_type', ''), 2):,}` (Phase 2 +25%)"
         ),
         color=0xF97316
     )
