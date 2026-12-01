@@ -31814,6 +31814,7 @@ T_CARD_BUTTONS = [
     ("t8",  "#t8 Sukuna",    "👹", "SukunaCardView"),
     ("t9",  "#t9 Chariot",   "🗡️", "ChariotCardView"),
     ("t10", "#t10 Yuta",     "💍", "YutaCardView"),
+    ("t11", "#t11 Allain",   "⚔️", "AllainCardView"),
 ]
 T_CARD_PER_PAGE = 5      # 5 thẻ T / trang (tối đa 6, đừng đặt lớn hơn vì Discord chỉ cho 5 nút / hàng)
 
@@ -37250,6 +37251,4 @@ def start_bot_safely():
 
 if __name__ == "__main__":
     if not DISCORD_TOKEN:
-        print("❌ LỖI: Chưa cấu hình DISCORD_TOKEN trong .env!", flush=True)
-    else:
-        start_bot_safely()
+        print("❌ LỖI: Chưa cấu hình DISCORD_TOKEN trong
