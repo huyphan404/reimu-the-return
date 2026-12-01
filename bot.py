@@ -37146,10 +37146,22 @@ async def execute_raid(channel, raid_data):
     active_raid = None
     boss_cooldown_until = max(boss_cooldown_until, time.time() + ALLAIN_BOSS_CONFIG["cooldown_seconds"])
     n = len(raid_data.get("participants", []) or [])
+    lv = _bs_top_level(raid_data)
+    multi = n >= 2
     f = boss_scale_factor(n)
+    tok_lv = _BOSS_LVL.set(lv)
+    tok_m = _BOSS_MULTI.set(multi)
     tok_s = _BOSS_SCALE.set(f)
     tok_r = _RG_RAID_CTX.set(True)
     try:
+        if lv > 1:
+            try:
+                emb = _lv_notice_embed(raid_data, lv)
+                if multi:
+                    emb.description += f"\n👥 Raid có **từ 2 người**: buff máu Boss **×{BOSS_LV_HP_MULT_MULTI:g}** (+{int(get_level_hp_buff(lv) * BOSS_LV_HP_MULT_MULTI):,} HP)!"
+                await channel.send(embed=emb)
+            except Exception:
+                pass
         if f > 1.0:
             try:
                 await channel.send(embed=_bs_notice_embed(raid_data, n, f))
@@ -37159,6 +37171,8 @@ async def execute_raid(channel, raid_data):
     finally:
         _RG_RAID_CTX.reset(tok_r)
         _BOSS_SCALE.reset(tok_s)
+        _BOSS_MULTI.reset(tok_m)
+        _BOSS_LVL.reset(tok_lv)
 
 _AL_PREV_SPAWN = spawn_boss_raid
 async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
