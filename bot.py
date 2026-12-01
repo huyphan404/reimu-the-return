@@ -37251,4 +37251,6 @@ def start_bot_safely():
 
 if __name__ == "__main__":
     if not DISCORD_TOKEN:
-        print("❌ LỖI: Chưa cấu hình DISCORD_TOKEN trong
+        print("❌ LỖI: Chưa cấu hình DISCORD_TOKEN trong .env!", flush=True)
+    else:
+        start_bot_safely()
