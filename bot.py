@@ -179,6 +179,7 @@ CARD_SPEED = {
     "t8": 525, # Sukuna
     "t9": 400, # Chariot (Silver Chariot)
     "t10": 500, # Yuta (nếu có)
+    "t11": 450, # Allain - Á Liên Song Kiếm
 }
 
 # Alias uppercase cho nhóm T
@@ -203,6 +204,7 @@ BOSS_SPEED = {
     "han_seiki": 5500,   # Prime – Han Seiki The Prime One
     "giorno":    5000,   # Giorno Giovanna
     "kenjaku":   4000,   # Kenjaku (Phase 2 body swap giữ base = 4000)
+    "allain":    3500,   # Allain - Á Liên Song Kiếm (single phase)
 }
 
 def get_boss_speed(boss_type: str, phase: int = 1) -> int:
@@ -1135,7 +1137,7 @@ EVOL_CONFIG = {
         "required_pulls": 60,
         "evol_gif": "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/3e/e0/xSNtB708MaDM.gif",
         "skill_name": "Perfect Freeze (Băng Đóng Tuyệt Đối)",
-        "skill_desc": "Kích hoạt 1 lần trong trận (Tỷ lệ 40%): Khiến đối phương bị đóng băng dẫn đến trong 2 turn tiếp theo có 45% không thể đánh trả, kèm GIF chiêu thức trực tiếp!",
+        "skill_desc": "Kích hoạt 1 lần trong trận (Tỷ lệ 40%): Khiến đối phương bị đóng băng, **giảm 25% SPD trong 2 turn tiếp theo**, kèm GIF chiêu thức trực tiếp!",
         "skill_gif": "https://static2.klipy.com/ii/e293a233a303a98e471f78d04e13a1b0/c3/f4/HRq1eslb.gif",
         "bonus_power": 300,
         "bonus_hp": 300
@@ -3747,11 +3749,12 @@ async def execute_raid(channel, raid_data):
                         sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN** mất lượt!"
                         break
 
-        if boss_freeze_debuff_turns > 0 and not boss_stunned:
+        boss_cirno_spd_active = False
+        if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
-            if not player_skills_locked and random.random() < 0.45:
-                boss_stunned = True
-                cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%), không thể hành động trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt duy trì)"
+            if not player_skills_locked:
+                boss_cirno_spd_active = True
+                cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt)"
         # --- [ALLY ESDEATH] Weissschnabel freeze (40% mất lượt) ---
         if esdeath_ally_freeze_turns > 0 and not boss_stunned:
             esdeath_ally_freeze_turns -= 1
@@ -4859,11 +4862,11 @@ async def execute_raid(channel, raid_data):
                         sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
                         break
 
-            if boss_freeze_debuff_turns > 0 and not boss_stunned:
+            boss_cirno_spd_active = False
+            if boss_freeze_debuff_turns > 0:
                 boss_freeze_debuff_turns -= 1
-                if random.random() < 0.45:
-                    boss_stunned = True
-                    cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị đóng băng cứng đờ (45%), không thể hành động trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt duy trì)"
+                boss_cirno_spd_active = True
+                cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị **giảm 25% SPD** trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt)"
 
             round_player_dmg = 0
             for c in active_combatants:
@@ -5469,11 +5472,11 @@ async def execute_raid(channel, raid_data):
                     sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
                     break
 
-        if boss_freeze_debuff_turns > 0 and not boss_stunned:
+        boss_cirno_spd_active = False
+        if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                boss_stunned = True
-                cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị đóng băng cứng đờ (45%), không thể hành động trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt duy trì)"
+            boss_cirno_spd_active = True
+            cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị **giảm 25% SPD** trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt)"
 
         round_player_dmg = 0
         for c in active_combatants:
@@ -6338,10 +6341,10 @@ async def execute_event_raid(channel, raid_data):
                     sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN**!"
                     break
 
-        if boss_freeze_debuff_turns > 0 and not boss_stunned:
+        boss_cirno_spd_active = False
+        if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                boss_stunned = True
+            boss_cirno_spd_active = True
 
         # 2. Toàn quân tung kỹ năng tấn công
         round_player_dmg = 0
@@ -6856,14 +6859,14 @@ async def execute_event_raid(channel, raid_data):
                         sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
                     break
 
-        if boss_freeze_debuff_turns > 0 and not boss_stunned:
+        boss_cirno_spd_active = False
+        if boss_freeze_debuff_turns > 0:
             if boss_wg_active:
                 boss_freeze_debuff_turns = 0
-                reflected_cc_logs.append("🛡️ **[Wonder Guard Boss]** Phản ngược hiệu ứng đóng băng **Perfect Freeze**!")
+                reflected_cc_logs.append("🛡️ **[Wonder Guard Boss]** Phản ngược hiệu ứng giảm tốc **Perfect Freeze**!")
             else:
                 boss_freeze_debuff_turns -= 1
-                if random.random() < 0.45:
-                    boss_stunned = True
+                boss_cirno_spd_active = True
 
         # Tính sát thương & Kỹ năng người chơi Phase 2
         round_player_dmg = 0
@@ -7569,19 +7572,24 @@ async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: st
         s_key = "kisami"
     elif s_key in ["sukuna", "t8", "finger", "ryomen"]:
         s_key = "sukuna"
+    elif s_key in ["yuta", "t10", "okkotsu"]:
+        s_key = "yuta"
+    elif s_key in ["allain", "t11", "alien", "songkiem"]:
+        s_key = "allain"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
     shards[s_key] = shards.get(s_key, 0) + so_luong
     save_player(target_player)
+    s_disp = SHARD_DISPLAY_NAMES.get(s_key, s_key)
     embed = discord.Embed(
         title="🔮 [ADMIN] ĐÃ CẤP MẢNH NHÂN VẬT THÀNH CÔNG!",
         description=(
             f"👑 **Admin:** {interaction.user.mention}\n"
             f"👤 **Người nhận:** {target.mention}\n"
-            f"💎 **Loại mảnh:** `{s_key}` (Mảnh Seiki Đệ Pháp Toàn Năng)\n"
+            f"💎 **Loại mảnh:** `{s_key}` ({s_disp})\n"
             f"🔢 **Số lượng cấp:** `+{so_luong}` mảnh (Tổng kho: `{shards[s_key]}` mảnh)\n\n"
-            f"💡 *Dùng `/t translate` để đổi 10 mảnh thành Thẻ [T] #t1 Seiki!*"
+            f"💡 *Dùng `/t translate loai_shard:{s_key}` để đổi thẻ!*"
         ),
         color=0x8B5CF6
     )
@@ -7614,12 +7622,16 @@ async def prefix_admin_add_shard(ctx, loai_shard: str = "seiki", quantity: int =
         s_key = "kisami"
     elif s_key in ["sukuna", "t8", "finger", "ryomen"]:
         s_key = "sukuna"
+    elif s_key in ["yuta", "t10", "okkotsu"]:
+        s_key = "yuta"
+    elif s_key in ["allain", "t11", "alien", "songkiem"]:
+        s_key = "allain"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
     shards[s_key] = shards.get(s_key, 0) + quantity
     save_player(target_player)
-    await ctx.send(f"🔮 Đã cấp **+{quantity} Mảnh `{s_key}`** cho {target.mention} (Tổng kho: {shards[s_key]}/10)! Dùng `/t translate` để đổi thẻ.")
+    await ctx.send(f"🔮 Đã cấp **+{quantity} Mảnh `{s_key}`** cho {target.mention} (Tổng kho: {shards[s_key]})! Dùng `/t translate loai_shard:{s_key}` để đổi thẻ.")
 
 # ==============================================================================
 # LỆNH ADMIN: /admin_remove_shard - XOÁ MẢNH (SHARD) CỦA NGƯỜI CHƠI KHÁC
@@ -7633,7 +7645,10 @@ SHARD_DISPLAY_NAMES = {
     "jotaro": "Jotaro Shards",
     "kanae": "Kanae Shards",
     "kisami": "Kisami Shards",
-    "sukuna": "Sukuna Finger"
+    "sukuna": "Sukuna Finger",
+    "chariot": "Chariot Shards",
+    "yuta": "Yuta Shards",
+    "allain": "Allain Shards"
 }
 
 def normalize_shard_key(raw: str):
@@ -7655,7 +7670,13 @@ def normalize_shard_key(raw: str):
     if s in ["sukuna", "finger", "sukuna_finger", "ngontay", "ngon_tay"]:
         return "sukuna"
     if s in ["jotaro", "t5", "kujo", "jotaro_shard"]:
-        return "jotaro"    
+        return "jotaro"
+    if s in ["chariot", "t9", "silverchariot", "silver_chariot", "scr"]:
+        return "chariot"
+    if s in ["yuta", "t10", "okkotsu", "yuta_shard"]:
+        return "yuta"
+    if s in ["allain", "t11", "alien", "songkiem", "allain_shard"]:
+        return "allain"
     return None
 
 def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
@@ -7686,6 +7707,8 @@ def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
     app_commands.Choice(name="Kisami Shards (kisami)", value="kisami"),
     app_commands.Choice(name="Sukuna Finger (sukuna)", value="sukuna"),
     app_commands.Choice(name="Chariot Shards (chariot)", value="chariot"),
+    app_commands.Choice(name="Yuta Shards (yuta)", value="yuta"),
+    app_commands.Choice(name="Allain Shards (allain)", value="allain"),
     app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi")
 ])
 async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
@@ -9520,7 +9543,7 @@ async def handle_collection(ctx_or_interaction):
 
     t_lines = []
     shards_cnt = player.get("shards", {}).get("seiki", 0)
-    for t_cid in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10"]:
+    for t_cid in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11"]:
         if t_cid in CARDS_DATA:
             t_card = CARDS_DATA[t_cid]
             t_cnt = player["inventory"].get(t_cid, 0)
@@ -9576,6 +9599,11 @@ async def handle_collection(ctx_or_interaction):
                 t_shard_info = f"   └ 💍 **Yuta Shards:** `{_ys}/{T10_SHARDS_UNLOCK}` mảnh"
                 if _ys >= T10_SHARDS_UNLOCK:
                     t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:yuta` để đổi ngay!)*"
+            elif t_cid == "t11":
+                _as = player.get("shards", {}).get("allain", 0)
+                t_shard_info = f"   └ ⚔️ **Allain Shards:** `{_as}/{T11_SHARDS_UNLOCK}` mảnh"
+                if _as >= T11_SHARDS_UNLOCK:
+                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:allain` để đổi ngay!)*"
             elif t_cid == "t4":
                 fateria_shards = player.get("shards", {}).get("fateria", 0)
                 t_shard_info = f"   └ ⏳ **Mảnh Fateria:** `{fateria_shards}/20` mảnh"
@@ -9982,7 +10010,8 @@ class ShardGroup(app_commands.Group, name="t", description="Quản lý kho mản
         app_commands.Choice(name="Kisami Shards (10 mảnh -> Thẻ [T] #t7 Kisami)", value="kisami"),
         app_commands.Choice(name="Sukuna Finger (10 ngón -> Thẻ [T] #t8 Sukuna)", value="sukuna"),
         app_commands.Choice(name="Chariot Shards (15 mảnh -> Thẻ [T] #t9 Silver Chariot)", value="chariot"),
-        app_commands.Choice(name="Yuta Shards (5 mảnh -> Thẻ [T] #t10 Yuta)", value="yuta")
+        app_commands.Choice(name="Yuta Shards (5 mảnh -> Thẻ [T] #t10 Yuta)", value="yuta"),
+        app_commands.Choice(name="Allain Shards (10 mảnh -> Thẻ [T] #t11 Allain)", value="allain")
     ])
     async def slash_t_translate(self, interaction: discord.Interaction, loai_shard: str = "seiki"):
         await handle_translate_shard(interaction, loai_shard)
@@ -10583,7 +10612,7 @@ class CharacterCheckView(discord.ui.View):
             "🪆 **Skill 2 - Clone attack (40% - tối đa 2 lần/trận):** Random 1/3 chiêu con rối:\n"
             "  • ⚡ **Thunder blaze:** Ngọn lửa chớp điện gây **2.3x DMG** chia đều sát thương.\n"
             "  • 🗡️ **The fallen hero:** Trảm kích ánh sáng **1.5x DMG** + **giảm 30% Heal**.\n"
-            "  • ❄️ **Ice spear:** Giáo băng **1.5x DMG** + khiến đối phương **40% không tấn công trong 2 lượt sau**."
+            "  • ❄️ **Ice spear:** Giáo băng **1.5x DMG** + **40% choáng** và **60% giảm 25% SPD** trong **2 lượt sau**."
         )
         embed.add_field(name="⏳ BỘ KỸ NĂNG KHUÔN MẪU SỐ PHẬN:", value=skills_text, inline=False)
 
@@ -10930,28 +10959,25 @@ async def handle_battle(ctx_or_interaction):
             battle_logs.append(msg_b)
             turn_actions.append(msg_b)
 
-        if o_freeze_debuff_turns > 0 and not stunned_oc:
+        if o_freeze_debuff_turns > 0:
             o_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                stunned_oc = True
-                msg_fz = f"❄️ **[Perfect Freeze]** **{oc['name']}** bị đóng băng cứng đờ (45%), không thể phản công trong hiệp này! (Còn {o_freeze_debuff_turns} turn duy trì)"
-                battle_logs.append(msg_fz)
-                turn_actions.append(msg_fz)
+            oc["cirno_spd_debuff"] = 0.25
+            msg_fz = f"❄️ **[Perfect Freeze]** **{oc['name']}** bị **giảm 25% SPD** trong hiệp này! (Còn {o_freeze_debuff_turns} turn)"
+            battle_logs.append(msg_fz)
+            turn_actions.append(msg_fz)
 
-        if p_freeze_debuff_turns > 0 and not stunned_pc:
+        if p_freeze_debuff_turns > 0:
             p_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                stunned_pc = True
-                msg_fz = f"❄️ **[Perfect Freeze]** **{pc['name']}** bị đóng băng cứng đờ (45%), không thể tấn công trong hiệp này! (Còn {p_freeze_debuff_turns} turn duy trì)"
-                battle_logs.append(msg_fz)
-                turn_actions.append(msg_fz)
-                
+            pc["cirno_spd_debuff"] = 0.25
+            msg_fz = f"❄️ **[Perfect Freeze]** **{pc['name']}** bị **giảm 25% SPD** trong hiệp này! (Còn {p_freeze_debuff_turns} turn)"
+            battle_logs.append(msg_fz)
+            turn_actions.append(msg_fz)
 
-        # [SPEED] Xác định bên nhanh hơn ngay từ đầu turn
-        _p_evo = 3 if pc.get("is_ace3") else (2 if pc.get("is_ace2") else 0)
-        _o_evo = 3 if oc.get("is_ace3") else (2 if oc.get("is_ace2") else 0)
-        _pc_spd = get_card_speed(pc["cid"], player["level"], _p_evo)
-        _oc_spd = get_card_speed(oc["cid"], opp_level, _o_evo)
+        # [SPEED] Áp dụng toàn bộ buff/debuff tốc độ (Patchouli / Cirno / Fateria / Kisami / Allain)
+        if pc.get("t7_state", {}).get("noretal_left", 0) > 0:
+            oc["kisami_spd_debuff"] = 0.30
+        _pc_spd = get_effective_card_speed(pc, player["level"])
+        _oc_spd = get_effective_card_speed(oc, opp_level)
         _opp_goes_first = (_oc_spd > _pc_spd)
         
         if pc["cid"] == 18 and pc["is_ace2"] and not p_sakuya:
@@ -11173,6 +11199,9 @@ async def handle_battle(ctx_or_interaction):
             if random.random() < 0.40:
                 stunned_oc = True
                 turn_actions.append(f"❄️ **[Ice spear - #t4 Fateria]** **{oc['name']}** bị giáo băng cầm chân (40%), không thể tấn công trong lượt này!")
+            if random.random() < 0.60:
+                oc["fateria_spd_debuff"] = 0.25
+                turn_actions.append(f"❄️ **[Ice spear - #t4 Fateria]** **{oc['name']}** bị **giảm 25% SPD** (60%) trong hiệp này! (Còn {o_ice_spear_turns} lượt)")
         if str(pc["cid"]).lower() == "t4":
             _t4 = t4_combat_turn(p_t4_state, pc, f"**{oc['name']}**", heal_mult=1.0, enemy_fate_loop_turns=o_fate_lock_turns)
             curr_pc_power = int(curr_pc_power * _t4["multiplier"])
@@ -11296,8 +11325,8 @@ async def handle_battle(ctx_or_interaction):
             _k7 = t7_combat_turn(pc.setdefault("t7_state", {}), pc, oc["hp"], oc["power"], f"**{oc['name']}**",
                                  is_ace2=pc.get("is_ace2", False), skills_locked=stunned_pc)
             curr_pc_power = int(curr_pc_power * _k7["multiplier"]) + _k7["bonus"]
-            if _k7["noretal"]:
-                stunned_oc = True
+            if _k7.get("spd_debuff", 0) > 0:
+                oc["kisami_spd_debuff"] = _k7["spd_debuff"]
             if _k7["refract"]:
                 t7_refract_set(player_cards, pc, 3)
             if _k7["gif"] and not turn_image:
@@ -11364,15 +11393,17 @@ async def handle_battle(ctx_or_interaction):
                 p_molten_ground_turns = 0
                 turn_actions.append(f"🛡️ **[Wonder Guard]** **{pc['name']}** phản ngược **Mặt Đất Nung Chảy** sang sân đối thủ!")
 
-        # [SPEED SYSTEM] Speed đã tính ở đầu turn (_opp_goes_first / _pc_spd / _oc_spd)
+        # [SPEED SYSTEM] Cập nhật lại tốc độ hiệu dụng (gồm mọi buff/debuff phát sinh trong turn)
         if p_wg_active:
             p_t3_state["wonder_guard_turns"] -= 1
-        if _opp_goes_first:
+        _pc_spd = get_effective_card_speed(pc, player["level"])
+        _oc_spd = get_effective_card_speed(oc, opp_level)
+        if _oc_spd > _pc_spd:
             _atk_order = ["opp", "player"]
-        elif _pc_spd == _oc_spd:
-            _atk_order = ["player", "opp"] if random.random() < 0.5 else ["opp", "player"]
-        else:
+        elif _pc_spd > _oc_spd:
             _atk_order = ["player", "opp"]
+        else:
+            _atk_order = ["player", "opp"] if random.random() < 0.5 else ["opp", "player"]
         if _atk_order[0] == "player":
             turn_actions.append(f"⚡ **[Tốc Độ]** **{pc['name']}** (SPD {_pc_spd}) nhanh hơn **{oc['name']}** (SPD {_oc_spd}) — ra đòn trước!")
         else:
@@ -11840,19 +11871,17 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
 
         if t_freeze_debuff_turns > 0:
             t_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                t_stunned = True
-                msg_fz = f"❄️ **[Perfect Freeze]** **{tc['name']}** ({target.display_name}) bị đóng băng cứng đờ (45%), không thể ra đòn trong hiệp này! (Còn {t_freeze_debuff_turns} turn duy trì)"
-                pvp_logs.append(msg_fz)
-                turn_actions.append(msg_fz)
+            tc["cirno_spd_debuff"] = 0.25
+            msg_fz = f"❄️ **[Perfect Freeze]** **{tc['name']}** ({target.display_name}) bị **giảm 25% SPD** trong hiệp này! (Còn {t_freeze_debuff_turns} turn)"
+            pvp_logs.append(msg_fz)
+            turn_actions.append(msg_fz)
 
         if c_freeze_debuff_turns > 0:
             c_freeze_debuff_turns -= 1
-            if random.random() < 0.45:
-                c_stunned = True
-                msg_fz = f"❄️ **[Perfect Freeze]** **{cc['name']}** ({challenger.display_name}) bị đóng băng cứng đờ (45%), không thể ra đòn trong hiệp này! (Còn {c_freeze_debuff_turns} turn duy trì)"
-                pvp_logs.append(msg_fz)
-                turn_actions.append(msg_fz)
+            cc["cirno_spd_debuff"] = 0.25
+            msg_fz = f"❄️ **[Perfect Freeze]** **{cc['name']}** ({challenger.display_name}) bị **giảm 25% SPD** trong hiệp này! (Còn {c_freeze_debuff_turns} turn)"
+            pvp_logs.append(msg_fz)
+            turn_actions.append(msg_fz)
 
         if cc["cid"] == 18 and cc["is_ace2"] and not c_sakuya:
             if random.random() < 0.40:
@@ -12395,19 +12424,25 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
             if not c_stunned and random.random() < 0.40:
                 c_stunned = True
                 turn_actions.append(f"❄️ **[Ice spear]** **{cc['name']}** ({challenger.display_name}) bị giáo băng cầm chân (40%), không thể tấn công lượt này!")
+            if random.random() < 0.60:
+                cc["fateria_spd_debuff"] = 0.25
+                turn_actions.append(f"❄️ **[Ice spear]** **{cc['name']}** ({challenger.display_name}) bị **giảm 25% SPD** (60%) trong hiệp này!")
         if t_ice_spear_turns > 0:
             t_ice_spear_turns -= 1
             if not t_stunned and random.random() < 0.40:
                 t_stunned = True
                 turn_actions.append(f"❄️ **[Ice spear]** **{tc['name']}** ({target.display_name}) bị giáo băng cầm chân (40%), không thể tấn công lượt này!")
+            if random.random() < 0.60:
+                tc["fateria_spd_debuff"] = 0.25
+                turn_actions.append(f"❄️ **[Ice spear]** **{tc['name']}** ({target.display_name}) bị **giảm 25% SPD** (60%) trong hiệp này!")
 
         # ===== [T7 KISAMI] PVP =====
         if str(cc["cid"]).lower() == "t7":
             _k7a = t7_combat_turn(cc.setdefault("t7_state", {}), cc, tc["max_hp"], tc["power"], f"**{tc['name']}** ({target.display_name})",
                                   is_ace2=cc.get("is_ace2", False), skills_locked=c_stunned)
             c_curr_power = int(c_curr_power * _k7a["multiplier"]) + _k7a["bonus"]
-            if _k7a["noretal"]:
-                t_stunned = True
+            if _k7a.get("spd_debuff", 0) > 0:
+                tc["kisami_spd_debuff"] = _k7a["spd_debuff"]
             if _k7a["refract"]:
                 t7_refract_set(c_cards, cc, 3)
             if _k7a["gif"] and not turn_image:
@@ -12418,8 +12453,8 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
             _k7b = t7_combat_turn(tc.setdefault("t7_state", {}), tc, cc["max_hp"], cc["power"], f"**{cc['name']}** ({challenger.display_name})",
                                   is_ace2=tc.get("is_ace2", False), skills_locked=t_stunned)
             t_curr_power = int(t_curr_power * _k7b["multiplier"]) + _k7b["bonus"]
-            if _k7b["noretal"]:
-                c_stunned = True
+            if _k7b.get("spd_debuff", 0) > 0:
+                cc["kisami_spd_debuff"] = _k7b["spd_debuff"]
             if _k7b["refract"]:
                 t7_refract_set(t_cards, tc, 3)
             if _k7b["gif"] and not turn_image:
@@ -12544,11 +12579,9 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
 
         
 
-        # [SPEED SYSTEM] Thẻ có speed cao hơn ra đòn trước (PvP)
-        _cc_evo = 3 if cc.get("is_ace3") else (2 if cc.get("is_ace2") else 0)
-        _tc_evo = 3 if tc.get("is_ace3") else (2 if tc.get("is_ace2") else 0)
-        _cc_spd = get_card_speed(cc["cid"], c_player["level"], _cc_evo)
-        _tc_spd = get_card_speed(tc["cid"], t_player["level"], _tc_evo)
+        # [SPEED SYSTEM] Thẻ có speed cao hơn ra đòn trước (PvP — gồm mọi buff/debuff SPD)
+        _cc_spd = get_effective_card_speed(cc, c_player["level"])
+        _tc_spd = get_effective_card_speed(tc, t_player["level"])
         if _cc_spd > _tc_spd:
             _atk_order = ["chal", "targ"]
         elif _tc_spd > _cc_spd:
@@ -13351,6 +13384,8 @@ async def prefix_boss_status(ctx, *args):
     app_commands.Choice(name="Reimu Dị Hình - 2 Phase Siêu Cấp", value="reimu"),
     app_commands.Choice(name="Kujo Jotaro - Stone Ocean (110k HP / 9k5 DMG)", value="jotaro"),
     app_commands.Choice(name="Giorno Giovanna - Trùm Mafia Nước Ý", value="giorno"),
+    app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 6k7 DMG)", value="allain"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_boss: str = "random"):
@@ -13359,7 +13394,7 @@ async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_b
         return
     if action == "spawn":
         b_type = None if loai_boss == "random" else loai_boss
-        boss_label = "Fateria" if b_type == "fateria" else ("Mahoraga" if b_type == "mahoraga" else ("Seiki Dị Hình" if b_type == "seiki" else ("Reimu Dị Hình" if b_type == "reimu" else "Boss Raid ngẫu nhiên")))
+        boss_label = RAID_BOSS_LABELS.get(b_type, b_type or "Boss Raid ngẫu nhiên")
         await interaction.response.send_message(f"⚡ Đang cưỡng chế triệu hồi {boss_label}...", ephemeral=True)
         await admin_spawn_boss(interaction.channel, interaction.user, boss_type=b_type)
     elif action == "reset":
@@ -13373,6 +13408,7 @@ async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_b
     app_commands.Choice(name="Seiki Dị Hình - Dị Tà Đệ Nhất Pháp Sư", value="seiki"),
     app_commands.Choice(name="Reimu Dị Hình - 2 Phase Siêu Cấp", value="reimu"),
     app_commands.Choice(name="Kujo Jotaro - Stone Ocean (110k HP / 9k5 DMG)", value="jotaro"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 6k7 DMG)", value="allain"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_admin_boss_spawn(interaction: discord.Interaction, loai_boss: str = "random"):
@@ -13380,7 +13416,7 @@ async def slash_admin_boss_spawn(interaction: discord.Interaction, loai_boss: st
         await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN HẠN!**", ephemeral=True)
         return
     b_type = None if loai_boss == "random" else loai_boss
-    boss_label = "Fateria" if b_type == "fateria" else ("Mahoraga" if b_type == "mahoraga" else ("Seiki Dị Hình" if b_type == "seiki" else ("Reimu Dị Hình" if b_type == "reimu" else "Boss Raid ngẫu nhiên")))
+    boss_label = RAID_BOSS_LABELS.get(b_type, b_type or "Boss Raid ngẫu nhiên")
     await interaction.response.send_message(f"⚡ Đang triệu hồi {boss_label}...", ephemeral=True)
     await admin_spawn_boss(interaction.channel, interaction.user, boss_type=b_type)
 
@@ -15238,6 +15274,7 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
     elif clean_vp in ["ruong", "ruong_halloween", "ruong_halloween_e"]: clean_vp = "ruong_halloween_e"
     elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
     elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
+    elif clean_vp in ["quy_kiem", "quykiem", "kiem_quy", "kiemquy"]: clean_vp = "quy_kiem"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)   # fenrir/nanh -> nanh_fenrir, gaia/giap -> giap_gaia
 
     if clean_vp not in ITEMS_DATABASE:
@@ -15319,6 +15356,7 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
         app_commands.Choice(name="Magical Potion 🧪 (magical_potion)", value="magical_potion"),
         app_commands.Choice(name="Quả Lọ 🏺 (qua_lo)", value="qua_lo"),
         app_commands.Choice(name="Katana Tân Thủ ⚔️ (katana)", value="katana"),
+        app_commands.Choice(name="Quỷ Kiếm 🩸 (quy_kiem)", value="quy_kiem"),
         app_commands.Choice(name="Chain Armor 🔗 (chain_armor)", value="chain_armor")
     ])
     async def slash_item_use_cmd(self, interaction: discord.Interaction, item_id: str):
@@ -15340,6 +15378,7 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
         app_commands.Choice(name="Magical Potion 🧪 (magical_potion)", value="magical_potion"),
         app_commands.Choice(name="Quả Lọ 🏺 (qua_lo)", value="qua_lo"),
         app_commands.Choice(name="Katana Tân Thủ ⚔️ (katana)", value="katana"),
+        app_commands.Choice(name="Quỷ Kiếm 🩸 (quy_kiem)", value="quy_kiem"),
         app_commands.Choice(name="Chain Armor 🔗 (chain_armor)", value="chain_armor")
     ])
     async def slash_item_trade_cmd(self, interaction: discord.Interaction, user: discord.Member, vat_pham: str, so_luong: int = 1):
@@ -15475,6 +15514,7 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         app_commands.Choice(name="Quạt Giấy 🪭 (quat_giay)", value="quat_giay"),
         app_commands.Choice(name="Nanh Fenrir 🐺 (nanh_fenrir)", value="nanh_fenrir"),
         app_commands.Choice(name="Liềm Hỗn Mang 🌙 (liem_hon_mang)", value="liem_hon_mang"),
+        app_commands.Choice(name="Quỷ Kiếm 🩸 (quy_kiem)", value="quy_kiem"),
         app_commands.Choice(name="Giáp Gaia 🛡️ (giap_gaia)", value="giap_gaia")
     ])
     async def slash_admin_give_item(self, interaction: discord.Interaction, vat_pham: str, so_luong: int = 1, nguoi_dung: Optional[Union[discord.Member, discord.User]] = None):
@@ -15539,6 +15579,8 @@ async def prefix_admin_give_item(ctx, vat_pham: str = "thanh_loi", so_luong: int
     elif clean_vp in ["crystal", "tinhthe"]: clean_vp = "crystal"
     elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
     elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
+    elif clean_vp in ["quy_kiem", "quykiem", "kiem_quy", "kiemquy"]: clean_vp = "quy_kiem"
+    else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)
 
     if clean_vp not in ITEMS_DATABASE:
         await ctx.send(f"❌ Mã vật phẩm `{vat_pham}` không tồn tại! (Hợp lệ: `thanh_loi`, `keo_halloween`, `ruong_halloween_e`)")
@@ -16158,11 +16200,11 @@ async def execute_jotaro_raid(channel, raid_data):
             if applied > 0:
                 B["hp"] = max(0, B["hp"] - applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if random.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         frozen_now = players_freeze > 0
         if frozen_now:
@@ -17111,6 +17153,7 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
     app_commands.Choice(name="Han Seiki the Prime One (Yêu cầu Lv.50)", value="han_seiki"),
     app_commands.Choice(name="Giorno Giovanna - Trùm Mafia Nước Ý", value="giorno"),
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm (Single Phase)", value="allain"),
 ])
 async def slash_raid(interaction: discord.Interaction, boss: str = "han_seiki"):
     await handle_raid_open(interaction, boss)
@@ -17258,11 +17301,11 @@ async def execute_prime_raid(channel, raid_data):
             if applied > 0:
                 B["hp"] = max(0, B["hp"] - applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if random.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- Lượt đánh của người chơi (Passive: giảm 20% sát thương nhận vào) ----------
         round_dmg = 0
@@ -18184,13 +18227,13 @@ def t7_combat_turn(st: dict, card: dict, target_max_hp: int, target_power: int, 
         st["burn_left"] = left - 1
         logs.append(f"🔥 **{tag}** - **Nhiệt băng**: {target_name} bị bỏng, mất **{d:,} HP** (3% Máu Tối Đa)! *(Còn {left - 1} turn)*")
 
-    # 3) 40% địch không đánh trả (Nhiệt băng, 2 turn)
+    # 3) Giảm 30% tốc độ của địch (Nhiệt băng, 2 turn — bỏ 40% stun)
+    spd_debuff = 0.0
     left = st.get("noretal_left", 0)
     if left > 0:
         st["noretal_left"] = left - 1
-        if random.random() < 0.40:
-            noretal = True
-            logs.append(f"🧊 **{tag}** - **Nhiệt băng**: {target_name} bị đóng băng đột ngột (40%), **không thể đánh trả** hiệp này!")
+        spd_debuff = 0.30
+        logs.append(f"🧊 **{tag}** - **Nhiệt băng**: {target_name} bị **giảm 30% SPD** trong hiệp này! *(Còn {left - 1} turn)*")
 
     # 4) Ảo ảnh hương: 20% địch tự đánh vào mình
     left = st.get("selfhurt_left", 0)
@@ -18235,7 +18278,7 @@ def t7_combat_turn(st: dict, card: dict, target_max_hp: int, target_power: int, 
                     st["noretal_left"] = 2
                     mult = 2.0
                     gif = KISAMI_GIF_NHIETBANG
-                    logs.append(f"🔥❄️ **{tag}** tung **Nhiệt băng**! Oxy cháy dữ dội rồi đóng băng đột ngột: **×2.0 DMG**, {target_name} bị bỏng **3% Máu Tối Đa** và **40% không đánh trả** trong 2 turn!")
+                    logs.append(f"🔥❄️ **{tag}** tung **Nhiệt băng**! Oxy cháy dữ dội rồi đóng băng đột ngột: **×2.0 DMG**, {target_name} bị bỏng **3% Máu Tối Đa** và **giảm 30% SPD trong 2 turn**!")
                 else:
                     st["kx_uses"] = st.get("kx_uses", 0) + 1
                     refract = True
@@ -18249,7 +18292,7 @@ def t7_combat_turn(st: dict, card: dict, target_max_hp: int, target_power: int, 
         mult = 1.5
         logs.append(f"⚗️ **{tag}** - **Cộng dồn hóa học**: đòn đánh thường **×1.5 sát thương**!")
 
-    return {"multiplier": mult, "bonus": bonus, "noretal": noretal, "refract": refract, "gif": gif, "logs": logs}
+    return {"multiplier": mult, "bonus": bonus, "noretal": noretal, "spd_debuff": spd_debuff, "refract": refract, "gif": gif, "logs": logs}
 
 
 def t7_has_reduce(card: dict) -> bool:
@@ -18486,7 +18529,7 @@ def execute_kisami_ace2(player):
         description=(
             "⚗️ **HÓA HỌC THỨC TỈNH - BỘ KỸ NĂNG ACE 2:**\n\n"
             "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đòn đánh thường **×1.5 sát thương**.\n"
-            "🔥❄️ **Nhiệt băng:** **×2.0 DMG**, địch bị bỏng **3% Máu Tối Đa** và **40% không đánh trả** (2 turn).\n"
+            "🔥❄️ **Nhiệt băng:** **×2.0 DMG**, địch bị bỏng **3% Máu Tối Đa** và **giảm 30% SPD** (2 turn).\n"
             "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) **40% né chiêu địch trong 3 turn**, hết tác dụng nếu Kisami chết.\n\n"
             f"📉 **Chi phí:** {KISAMI_SHARDS_ACE2} Kisami Shards (còn `{shards['kisami']}`)\n"
             "💪 **Buff Ace 2:** +300 ATK & +300 HP vĩnh viễn!"
@@ -18544,7 +18587,7 @@ class KisamiCardView(discord.ui.View):
             skills = (
                 "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đánh thường ×1.5 sát thương.\n"
                 "🧪 **Dịch ma thuật (Passive):** Giảm 10% sát thương nhận từ các chiêu." + ("" if KISAMI_ACE2_KEEP_REDUCTION else " *(không áp dụng ở Ace 2)*") + "\n"
-                "🔥❄️ **Nhiệt băng:** ×2.0 DMG, địch bỏng 3% Máu Tối Đa + 40% không đánh trả (2 turn).\n"
+                "🔥❄️ **Nhiệt băng:** ×2.0 DMG, địch bỏng 3% Máu Tối Đa + giảm 30% SPD (2 turn).\n"
                 "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) 40% né chiêu địch trong 3 turn, hết tác dụng nếu Kisami chết."
             )
         else:
@@ -18933,6 +18976,7 @@ async def handle_equip_item(ctx_or_interaction, player, item_id: str):
 @app_commands.choices(vu_khi=[
     app_commands.Choice(name="Nanh Fenrir 🐺", value="nanh_fenrir"),
     app_commands.Choice(name="Liềm Hỗn Mang 🌙", value="liem_hon_mang"),
+    app_commands.Choice(name="Quỷ Kiếm 🩸", value="quy_kiem"),
     app_commands.Choice(name="Katana Tân Thủ ⚔️", value="katana"),
 ])
 async def slash_weapond(interaction: discord.Interaction, vu_khi: Optional[str] = None):
@@ -18947,10 +18991,11 @@ async def prefix_weapond(ctx, vu_khi: str = None):
 # ==============================================================================
 # [UPDATE SHARD TRADE] /shard trade your: their:  (TRAO ĐỔI MẢNH GIỮA 2 NGƯỜI CHƠI)
 # ==============================================================================
-SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "thanh_loi"]
+SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "chariot", "yuta", "allain", "thanh_loi"]
 SHARD_EMOJIS = {
     "seiki": "🔮", "mahoraga": "🔱", "kizuna": "🩸", "fateria": "⏳",
-    "jotaro": "⏱️", "kanae": "🌸", "kisami": "☠️", "sukuna": "🫳", "thanh_loi": "👑"
+    "jotaro": "⏱️", "kanae": "🌸", "kisami": "☠️", "sukuna": "🫳",
+    "chariot": "🗡️", "yuta": "💍", "allain": "⚔️", "thanh_loi": "👑"
 }
 
 def get_shard_count(player: dict, key: str) -> int:
@@ -20059,11 +20104,11 @@ async def _sk_run_phase(channel, battle_msg, combatants, phase, all_turns):
             if applied > 0:
                 B["hp"] = max(0, B["hp"] - applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if random.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- Lượt đánh của người chơi (hỗ trợ TOÀN BỘ lá bài) ----------
         round_dmg = 0
@@ -21447,11 +21492,11 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
             if _applied > 0:
                 B["hp"] = max(0, B["hp"] - _applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{_applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if random.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- LƯỢT ĐÁNH CỦA NGƯỜI CHƠI (hỗ trợ toàn bộ lá bài) ----------
         hp_before_atk = B["hp"]
@@ -22362,7 +22407,7 @@ def t4_combat_turn(t4_state: dict, card_data: dict, target_name: str, heal_mult:
             logs.append(f"🗡️ **[#t4] Fateria** - **Clone attack ({n_use}/2): The fallen hero**! Trảm kích ánh sáng **{multiplier:g}x DMG** và **giảm 30% Heal** của {target_name}!{bonus_txt}")
         else:
             ice_spear_triggered = True
-            logs.append(f"❄️ **[#t4] Fateria** - **Clone attack ({n_use}/2): Ice spear**! Giáo băng **{multiplier:g}x DMG** khiến {target_name} có **40% không thể tấn công trong 2 lượt sau**!{bonus_txt}")
+            logs.append(f"❄️ **[#t4] Fateria** - **Clone attack ({n_use}/2): Ice spear**! Giáo băng **{multiplier:g}x DMG** khiến {target_name} bị **40% choáng** và **60% giảm 25% SPD** trong **2 lượt sau**!{bonus_txt}")
 
     if reg is not None:
         reg["hp_mark"] = card_data.get("current_hp")     # mốc máu để tính né tránh
@@ -22883,7 +22928,7 @@ def ally_build(player: dict, aid: str) -> dict:
     lvl = player.get("level", 1)
     act = get_active_equipment(player)
     w = act.get("weapon")
-    w_atk = FENRIR_ATK if w == "nanh_fenrir" else (LIEM_ATK if w == LIEM_ID else 0)
+    w_atk = FENRIR_ATK if w == "nanh_fenrir" else (LIEM_ATK if w == LIEM_ID else (QUY_KIEM_ATK if w == QUY_KIEM_ID else (KATANA_ATK if w == KATANA_ID else 0)))
     a_hp = GAIA_HP if act.get("armor") == "giap_gaia" else 0
     atk = d["base_atk"] + int(ALLY_BUFF_RATIO * (get_level_atk_buff(lvl) + w_atk))
     hp = (d["base_hp"] + int(ALLY_BUFF_RATIO * (get_level_hp_buff(lvl) + a_hp))) if d["role"] == "tank" else 0
@@ -25815,11 +25860,11 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
             if _applied > 0:
                 B["hp"] = max(0, B["hp"] - _applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{_applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B.get("freeze", 0) > 0:
             B["freeze"] -= 1
-            if _gio_rand.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- LƯỢT ĐÁNH NGƯỜI CHƠI ----------
         hp_before = B["hp"]
@@ -26189,7 +26234,7 @@ PAT_RAID_TRUE_CAP_PCT = 0.25       # trần tổng sát thương % máu (Bỏng)
 _PAT_SKILL_TEXT = (
     "🌿 **Phép nguyên tố (25% - tối đa 1 lần/trận):** Gây **×1.75 sát thương**. Sau đòn đánh có thể kích hoạt 1 trong 3 hiệu ứng (mỗi hiệu ứng 10%):\n"
     "🔥 **Bỏng:** mục tiêu mất **3% Máu Tối Đa mỗi turn** (tối đa 2 turn).\n"
-    "❄️ **Đóng băng:** **40%** mục tiêu **không thể phản đòn**.\n"
+    "❄️ **Đóng băng:** **vĩnh viễn giảm 15% SPD** của mục tiêu.\n"
     "🌍 **Thổ:** turn sau mục tiêu bị **trừ 15% tỉ lệ kích hoạt skill**."
 )
 EVOL_CONFIG[22] = {
@@ -26331,7 +26376,7 @@ def _pat_set_gif(gif):
 
 # ---------------------------- 6. LÕI SKILL CHO BOSS (RAID / EVENT / STORY) ----------------------------
 def pat_boss_turn(card, boss_max_hp, cap_fn=None, earth_setter=None, skills_locked=False):
-    res = {"mult": 1.0, "bonus": 0, "stun": False, "gif": None, "logs": []}
+    res = {"mult": 1.0, "bonus": 0, "stun": False, "spd_debuff_perm": 0.0, "gif": None, "logs": []}
     st = card.setdefault("pat_state", {})
     tag = "[Ace 2] [#25] Patchouli"
     boss_max_hp = max(1, int(boss_max_hp or 1))
@@ -26345,14 +26390,7 @@ def pat_boss_turn(card, boss_max_hp, cap_fn=None, earth_setter=None, skills_lock
             res["bonus"] += d
             res["logs"].append(f"🔥 **{tag}** - **Bỏng**: Boss mất **{d:,} HP** (3% Máu Tối Đa)! (Còn {st['burn_left']} turn)")
 
-    # Đóng băng đang chạy (1 turn)
-    if st.get("freeze_left", 0) > 0:
-        st["freeze_left"] -= 1
-        if _pat_rand.random() < PAT_NORETALIATE:
-            res["stun"] = True
-            res["logs"].append(f"❄️ **{tag}** - **Đóng băng** (40%): Boss bị đóng băng, **không thể phản đòn** trong hiệp này!")
-
-    # Skill chính
+    # Skill chính (giữ nguyên rate gốc 25% và 10% mỗi hiệu ứng)
     if (not skills_locked and st.get("used", 0) < PAT_SKILL_MAX
             and card.get("erased_skill") != "patchouli_element"
             and _pat_rand.random() < PAT_SKILL_CHANCE):
@@ -26365,8 +26403,9 @@ def pat_boss_turn(card, boss_max_hp, cap_fn=None, earth_setter=None, skills_lock
             st["burn_left"] = PAT_BURN_TURNS
             res["logs"].append("🔥 **Hiệu ứng Bỏng** (10%)! Boss sẽ cháy **3% Máu Tối Đa mỗi turn** trong **2 turn** tới!")
         elif r < 2 * PAT_EFFECT_CHANCE:
-            st["freeze_left"] = 1
-            res["logs"].append("❄️ **Hiệu ứng Đóng băng** (10%)! Turn sau Boss có **40% không thể phản đòn**!")
+            st["pat_perm_slow"] = True
+            res["spd_debuff_perm"] = 0.15
+            res["logs"].append("❄️ **Hiệu ứng Đóng băng** (10%)! **Vĩnh viễn giảm 15% SPD** của Boss!")
         elif r < 3 * PAT_EFFECT_CHANCE and earth_setter is not None:
             earth_setter()
             res["logs"].append("🌍 **Hiệu ứng Thổ** (10%)! Turn sau skill của Boss bị **yếu đi 15%**!")
@@ -26508,22 +26547,14 @@ def _pat_duel_skill(att, tgt, tgt_mark, logs):
         tgt["pat_burn"] = PAT_BURN_TURNS
         logs.append(f"🔥 **Hiệu ứng Bỏng** (10%)! **{tname}** bị thiêu đốt **3% Máu Tối Đa mỗi turn** trong 2 turn!")
     elif r < 2 * PAT_EFFECT_CHANCE:
-        tgt["pat_frozen"] = 2
-        logs.append(f"❄️ **Hiệu ứng Đóng băng** (10%)! Turn sau **{tname}** có **40% không thể phản đòn**!")
+        tgt["pat_spd_debuff"] = 0.15
+        logs.append(f"❄️ **Hiệu ứng Đóng băng** (10%)! **Vĩnh viễn giảm 15% SPD** của **{tname}**!")
     elif r < 3 * PAT_EFFECT_CHANCE:
         tgt["pat_earth"] = 2
         logs.append(f"🌍 **Hiệu ứng Thổ** (10%)! Turn sau **{tname}** bị **trừ 15% tỉ lệ kích hoạt skill**!")
 
 _PAT_PREV_FENRIR_POST = eq_fenrir_post
 def eq_fenrir_post(att, tgt, tgt_mark, logs):
-    # (a) Đối thủ đang bị Đóng băng: 40% đòn đánh trả bị vô hiệu
-    try:
-        if att.get("pat_frozen", 0) == 1 and tgt_mark is not None and tgt.get("current_hp", 0) < tgt_mark:
-            if _pat_rand.random() < PAT_NORETALIATE:
-                tgt["current_hp"] = tgt_mark
-                logs.append(f"❄️ **[Phép nguyên tố - Đóng băng]** **{att.get('name', 'Đối thủ')}** bị đóng băng nên **không thể phản đòn** (40%)!")
-    except Exception as e:
-        print(f"[PAT] lỗi freeze duel: {e}", flush=True)
     _PAT_PREV_FENRIR_POST(att, tgt, tgt_mark, logs)
     # (b) Patchouli tung skill
     try:
@@ -27807,13 +27838,14 @@ TRAIN_BOSSES = {
     "han_seiki": ("Han Seiki the Prime One", 10, "PRIME_BOSS_CONFIG"),
     "kizuna":    ("Kizuna - Huyết Ma Đế (Event)", 6, "EVENT_BOSS_CONFIG"),
     "sukuna":    ("Ryomen Sukuna (Event)", 10, "SUKUNA_BOSS_CONFIG"),
+    "allain":    ("Allain - Á Liên Song Kiếm", 6, "ALLAIN_BOSS_CONFIG"),
 }
 TRAIN_ALIASES = {
     "reimu": "reimu", "reimudihinh": "reimu", "seiki": "seiki", "seikidihinh": "seiki",
     "jotaro": "jotaro", "kujo": "jotaro", "mahoraga": "mahoraga", "fateria": "fateria",
     "giorno": "giorno", "giovanna": "giorno",
     "hanseiki": "han_seiki", "prime": "han_seiki", "primeone": "han_seiki",
-    "kizuna": "kizuna", "sukuna": "sukuna",
+    "kizuna": "kizuna", "sukuna": "sukuna", "allain": "allain", "alien": "allain", "songkiem": "allain",
 }
 
 def _train_norm_boss(raw):
@@ -28066,6 +28098,19 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
     if not _prime_prepare_team(player):
         await _train_reply(ctx_or_interaction, "⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!")
         return
+
+    # [FIX 403] Kiểm tra quyền gửi tin nhắn & embed của Bot trước khi mở phòng / trừ cooldown
+    guild = getattr(channel, "guild", None)
+    if guild is not None and guild.me is not None:
+        perms = channel.permissions_for(guild.me)
+        if not (perms.view_channel and perms.send_messages and perms.embed_links):
+            await _train_reply(
+                ctx_or_interaction,
+                "⛔ **Bot thiếu quyền trong kênh này!** (Cần quyền `Xem kênh`, `Gửi tin nhắn`, `Nhúng liên kết`).\n"
+                "💡 Hãy cấp quyền cho Bot hoặc dùng `/train` ở kênh khác nhé!"
+            )
+            return
+
     if not is_adm:
         player["last_train_time"] = time.time()
     save_player(player)
@@ -28087,7 +28132,21 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
         await ctx_or_interaction.send(text)
     view = TrainJoinView(rd)
     rd["view"] = view
-    msg = await channel.send(embed=_train_room_embed(key, lvl, user, is_adm), view=view)
+    try:
+        msg = await channel.send(embed=_train_room_embed(key, lvl, user, is_adm), view=view)
+    except discord.Forbidden:
+        if active_train is rd:
+            active_train = None
+        if not is_adm:
+            player["last_train_time"] = 0.0
+            save_player(player)
+        err_txt = (
+            "⛔ **Không thể mở phòng `/train` (Lỗi 403 Missing Access)!**\n"
+            "• Bot không có quyền gửi tin nhắn vào kênh/thread này. Phòng đã tự hủy & hoàn lại cooldown."
+        )
+        if is_inter:
+            await ctx_or_interaction.followup.send(err_txt, ephemeral=True)
+        return
     rd["msg"] = msg
     rd["task"] = asyncio.create_task(train_lifecycle(channel, rd, view))
 
@@ -28104,6 +28163,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
     app_commands.Choice(name="Han Seiki the Prime One", value="han_seiki"),
     app_commands.Choice(name="Kizuna - Huyết Ma Đế (Event)", value="kizuna"),
     app_commands.Choice(name="Ryomen Sukuna (Event)", value="sukuna"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm", value="allain"),
 ])
 async def slash_train(interaction: discord.Interaction, boss: str, level: int = 1):
     await handle_train(interaction, boss, level)
@@ -28770,11 +28830,11 @@ async def _kj_run_phase(channel, battle_msg, combatants, phase, all_turns):
             if _ap > 0:
                 B["hp"] = max(0, B["hp"] - _ap)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{_ap:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if _kj_rand.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- Hiệu ứng Boss đè lên người chơi (cháy / độc) ----------
         if B["burn"]:
@@ -30162,11 +30222,11 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
             if applied > 0:
                 B["hp"] = max(0, B["hp"] - applied)
                 boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            if random.random() < 0.45:
-                B["stunned"] = True
-                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị đóng băng cứng đờ (45%)! (Còn {B['freeze']} lượt duy trì)")
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---- Lượt đánh người chơi (Passive: giảm 20% sát thương nhận vào) ----
         round_dmg = 0
@@ -35575,6 +35635,1597 @@ async def handle_story_extra(ctx_or_interaction):
     await _handle_story_extra_base(ctx_or_interaction)
 
 # ===================== HẾT  KHỐI TOUHOU 7 - STAGE 1 =====================
+
+# ==============================================================================
+# [UPDATE] HỆ THỐNG BUFF/DEBUFF TỐC ĐỘ • RAID SPEED ORDER • THẺ T #t11 ALLAIN
+# ==============================================================================
+import sys as _t11_sys
+
+# ==============================================================================
+# 1. HỆ THỐNG TỐC ĐỘ HIỆU DỤNG (BUFF & DEBUFF SPD DÙNG CHUNG MỌI CHẾ ĐỘ)
+# ==============================================================================
+def _spd_round_half_up(val: float) -> int:
+    return int(val + 0.5) if val >= 0 else -int(-val + 0.5)
+
+def get_card_skill_speed_bonus(card: dict, level: int = 1) -> int:
+    """Trả về số điểm Speed cộng thêm TỪ SKILL (KHÔNG tính speed gốc / level / ace)."""
+    if not isinstance(card, dict):
+        return 0
+    evo = 3 if card.get("is_ace3") else (2 if card.get("is_ace2") else 0)
+    base = get_card_speed(card.get("cid", 1), level, evo)
+    buff_pct = float(card.get("spd_buff_pct", 0.0) or 0.0)
+    buff_flat = int(card.get("spd_buff_flat", 0) or 0)
+    return max(0, _spd_round_half_up(base * buff_pct) + buff_flat)
+
+def get_effective_card_speed(card: dict, level: int = 1) -> int:
+    """Tính tổng Speed thực tế của thẻ = Base + Skill Buff - Skill Debuff (Patchouli/Cirno/Fateria/Kisami)."""
+    if not isinstance(card, dict):
+        return 400
+    evo = 3 if card.get("is_ace3") else (2 if card.get("is_ace2") else 0)
+    base = get_card_speed(card.get("cid", 1), level, evo)
+    skill_bonus = get_card_skill_speed_bonus(card, level)
+    debuff_pct = (
+        float(card.get("pat_spd_debuff", 0.0) or 0.0)       # Patchouli: -15% vĩnh viễn
+        + float(card.get("cirno_spd_debuff", 0.0) or 0.0)   # Cirno: -25% (2 turn)
+        + float(card.get("fateria_spd_debuff", 0.0) or 0.0) # Fateria: -25% (60% trong 2 turn)
+        + float(card.get("kisami_spd_debuff", 0.0) or 0.0)  # Kisami: -30% (2 turn)
+        + float(card.get("spd_debuff_pct", 0.0) or 0.0)     # debuff tốc độ khác nếu có
+    )
+    mult = max(0.10, 1.0 - debuff_pct)
+    return max(1, _spd_round_half_up((base + skill_bonus) * mult))
+
+def get_effective_boss_speed(boss_type: str, phase: int = 1, debuff_pct: float = 0.0, kenjaku_swap: bool = False, buff_pct: float = 0.0) -> int:
+    """Tính Speed thực tế của Boss Raid (Kenjaku body swap Phase 2 giữ base gốc 4,000)."""
+    if boss_type == "kenjaku" and kenjaku_swap:
+        base = BOSS_SPEED.get("kenjaku", 4000)
+    else:
+        base = get_boss_speed(boss_type, phase)
+    bonus = _spd_round_half_up(base * max(0.0, float(buff_pct or 0.0)))
+    mult = max(0.10, 1.0 - max(0.0, float(debuff_pct or 0.0)))
+    return max(1, _spd_round_half_up((base + bonus) * mult))
+
+
+# ==============================================================================
+# 2. CẤU HÌNH & ĐĂNG KÝ THẺ T MỚI: #t11 ALLAIN - Á LIÊN SONG KIẾM
+# ==============================================================================
+T11_BASE_POWER     = 550
+T11_BASE_HP        = 6000
+T11_BASE_SPEED     = 450
+T11_SHARDS_UNLOCK  = 10     # Đổi số mảnh mở khóa Ace 1 nếu muốn
+T11_SHARDS_ACE2    = 15     # Đổi số mảnh tiến hóa Ace 2 nếu muốn
+T11_ACE2_PRESTIGE  = 3      # Đổi Prestige yêu cầu Ace 2 nếu muốn
+T11_RAID_TRUE_CAP_PCT = 0.25  # Trần sát thương % máu (Kiếm Tất Sát!) cộng dồn lên Boss Raid
+
+T11_DOUBLE_TEAM_GIF = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/88/1d/z3GITME8qP9jPWIm.gif"
+T11_TAKIEM_GIF      = "https://static2.klipy.com/ii/f87f46a2c5aeaeed4c68910815f73eaf/c6/bb/c8PmA9JY.gif"
+T11_EVOL_GIF        = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/79/96/IVrrbDaTD7YiG2qG1n.gif"
+T11_TATSAT_GIF      = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/59/43/kRUWF2jqsMAzqu.gif"
+T11_UNLOCK_GIF      = T11_DOUBLE_TEAM_GIF   # Có thể thay ảnh đại diện Ace 1 tại đây
+
+T11_DT_CHANCE       = 0.25   # Double Team: 25%, tối đa 1 lần, 2 turn (40% né + +5% SPD)
+T11_DT_DODGE        = 0.40
+T11_DT_SPD_PCT      = 0.05
+T11_DT_TURNS        = 2
+T11_DT_MAX          = 1
+
+T11_TK_CHANCE       = 0.25   # Tà Kiếm: 25%, tối đa 2 lần, 1.5x (3.0x khi có tốc chạy bổ sung)
+T11_TK_BASE_MULT    = 1.5
+T11_TK_BOOST_MULT   = 3.0
+T11_TK_MAX          = 2
+
+T11_TS_CHANCE       = 0.25   # Ace 2 - Kiếm Tất Sát!: 25%, gây 25% HP tối đa địch + giảm 30% ST nhận 2 turn
+T11_TS_HP_PCT       = 0.25
+T11_TS_DR_PCT       = 0.30
+T11_TS_DR_TURNS     = 2
+
+T11_SHARD_ALIASES = ("allain", "t11", "alien", "aliên", "aliensongkiem", "songkiem", "allain_shard", "allain_shards")
+
+CARD_SPEED["t11"] = T11_BASE_SPEED
+CARD_SPEED["T11"] = T11_BASE_SPEED
+
+CARDS_DATA["t11"] = {
+    "id": "t11", "name": "Allain - Á Liên Song Kiếm", "rank": "T",
+    "power": T11_BASE_POWER, "hp": T11_BASE_HP,
+    "image": T11_UNLOCK_GIF, "unlock_gif": T11_UNLOCK_GIF,
+    "passive": {
+        "name": "Song Hành • Cuồng Bạo",
+        "desc": (
+            "• **Song Hành:** Cứ 5 SPD cộng thêm từ skill (không tính SPD gốc) cộng **+5% sát thương** (quy tròn); reset khi mất buff SPD.\n"
+            "• **Cuồng Bạo:** Từ turn 4 trở đi nếu chưa bị hạ, tự động kích hoạt đặc tính **Tà Kiếm vĩnh viễn**."
+        )
+    },
+    "skills": {
+        "double_team": {"name": "Double Team", "chance": T11_DT_CHANCE, "gif": T11_DOUBLE_TEAM_GIF},
+        "ta_kiem": {"name": "Tà Kiếm", "chance": T11_TK_CHANCE, "gif": T11_TAKIEM_GIF},
+    }
+}
+CARD_ALIASES.update({
+    "allain": "t11", "t11": "t11", "alien": "t11", "aliensongkiem": "t11", "songkiem": "t11"
+})
+T_ACE2_PRESTIGE_REQ["t11"] = T11_ACE2_PRESTIGE
+T_PRESTIGE_NAMES["t11"] = "Allain"
+if "t11" not in EVOL_ORDER:
+    EVOL_ORDER.append("t11")
+EVOL_T_SHARD["t11"] = ("allain", T11_SHARDS_UNLOCK)
+CHARACTER_DETAILS["t11"] = {
+    "title": "Á Liên Song Kiếm (Nhóm T-Đặc Biệt)",
+    "skill_name": "Song Hành • Cuồng Bạo • Double Team • Tà Kiếm • Kiếm Tất Sát!",
+    "skill_desc": f"Allain - Á Liên Song Kiếm ({T11_BASE_POWER} ATK / {T11_BASE_HP:,} HP / {T11_BASE_SPEED} SPD). Mở khóa bằng {T11_SHARDS_UNLOCK} Allain Shards."
+}
+EVOL_CONFIG["t11"] = {
+    "id": "t11", "key": "allain", "name": "Allain - Á Liên Song Kiếm",
+    "title": "[#t11] Allain - Á Liên Song Kiếm - Ace 2 ⭐⭐", "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": 0, "required_pulls": 0, "required_shards": T11_SHARDS_ACE2,
+    "evol_gif": T11_EVOL_GIF,
+    "skill_name": "Kiếm Tất Sát! (Ace 2)",
+    "skill_desc": "25% gây 25% máu tối đa của đối phương và giảm 30% sát thương phải nhận trong 2 turn tới.",
+    "bonus_power": 300, "bonus_hp": 300
+}
+try:
+    KJ_SW["t11"] = {
+        "s1": [{"n": "Tà Kiếm", "ch": .25, "m": 1.5, "t": "one"}],
+        "s2": [{"n": "Tà Kiếm", "ch": .25, "m": 1.5, "t": "one"},
+               {"n": "Kiếm Tất Sát!", "ch": .25, "m": 1.0, "pct_max": .25, "t": "one"}]
+    }
+except Exception:
+    pass
+try:
+    _LIEM_FUNC_VARS["t11_combat_turn"] = "card"
+except Exception:
+    pass
+
+
+# ==============================================================================
+# 3. LÕI KỸ NĂNG THẺ #t11 ALLAIN (DÙNG CHUNG RAID / STORY / BATTLE / PVP)
+# ==============================================================================
+def _t11_is(card) -> bool:
+    try:
+        return str(card.get("cid")).lower() == "t11"
+    except Exception:
+        return False
+
+def _t11_interrupt_by_stun(card: dict, logs: list):
+    """Ngắt ngay trạng thái Double Team và Cuồng Bạo nếu Allain dính choáng."""
+    if not _t11_is(card):
+        return
+    st = card.setdefault("t11_state", {})
+    tag = "[Ace 2] [#t11] Allain" if card.get("is_ace2") else "[T] [#t11] Allain"
+    if st.get("dt_turns", 0) > 0:
+        st["dt_turns"] = 0
+        card["spd_buff_pct"] = max(0.0, float(card.get("spd_buff_pct", 0.0)) - T11_DT_SPD_PCT)
+        logs.append(f"💫 **{tag}** bị choáng! Trạng thái **Double Team** (né 40% & +5% SPD) bị **NGẮT** ngay lập tức!")
+    if st.get("cuong_bao_active"):
+        st["cuong_bao_active"] = False
+        st["cuong_bao_broken"] = True
+        logs.append(f"💫 **{tag}** bị choáng! Trạng thái **Cuồng Bạo** bị **NGẮT**!")
+
+def _t11_song_hanh_bonus(card: dict, owner_level: int = 1):
+    """Tính Passive Song Hành: cứ 5 điểm SPD từ skill -> +5% DMG (quy tròn). Reset nếu mất buff SPD."""
+    if card.get("erased_skill") == "t11_song_hanh":
+        return 0, 0.0
+    bonus_spd = get_card_skill_speed_bonus(card, owner_level)
+    if bonus_spd <= 0:
+        return 0, 0.0
+    steps = _spd_round_half_up(bonus_spd / 5.0)
+    return bonus_spd, steps * 0.05
+
+def _t11_tick_end_turn(card: dict, logs: list = None):
+    """Giảm thời gian duy trì Double Team & Giảm 30% ST ở cuối mỗi hiệp."""
+    if not _t11_is(card):
+        return
+    st = card.get("t11_state")
+    if not st:
+        return
+    if st.get("dt_turns", 0) > 0:
+        st["dt_turns"] -= 1
+        if st["dt_turns"] <= 0:
+            st["dt_turns"] = 0
+            card["spd_buff_pct"] = max(0.0, float(card.get("spd_buff_pct", 0.0)) - T11_DT_SPD_PCT)
+            if logs is not None:
+                logs.append("💨 **[#t11 Allain - Double Team]** Hết 2 turn phân thân (+5% SPD & Song Hành đã reset).")
+    if st.get("dr30_turns", 0) > 0:
+        st["dr30_turns"] -= 1
+
+def t11_combat_turn(card: dict, enemy_max_hp: int, owner_level: int = 1,
+                    is_ace2: bool = False, skills_locked: bool = False,
+                    is_stunned: bool = False, cap_fn=None):
+    """
+    Lượt chiến đấu của Allain (#t11) dùng chung cho Raid / Story / Battle / PvP.
+    Trả về: multiplier, bonus (true dmg Kiếm Tất Sát!), gif, logs.
+    """
+    res = {"multiplier": 1.0, "bonus": 0, "gif": None, "logs": []}
+    logs = res["logs"]
+    st = card.setdefault("t11_state", {})
+    erased = card.get("erased_skill")
+    cap = cap_fn if cap_fn else (lambda amt, label: int(amt))
+    tag = "[Ace 2] [#t11] Allain" if is_ace2 else "[T] [#t11] Allain"
+    enemy_max_hp = max(1, int(enemy_max_hp or 1))
+
+    # Nếu bị choáng -> ngắt Double Team & Cuồng Bạo ngay lập tức
+    if is_stunned:
+        _t11_interrupt_by_stun(card, logs)
+        return res
+
+    # Đếm số turn trụ trên sân cho Passive Cuồng Bạo (từ turn 4 trở đi)
+    st["turns_alive"] = st.get("turns_alive", 0) + 1
+    if (st["turns_alive"] >= 4 and not st.get("cuong_bao_active")
+            and not st.get("cuong_bao_broken") and erased != "t11_cuong_bao"):
+        st["cuong_bao_active"] = True
+        logs.append(f"🔥 **{tag}** kích hoạt **Passive - Cuồng Bạo** (Turn {st['turns_alive']})! Tự động duy trì đặc tính **Tà Kiếm vĩnh viễn**!")
+
+    # Roll skill chủ động (tối đa 1 chiêu / hiệp)
+    tk_triggered = False
+    if not skills_locked:
+        opts = []
+        if erased != "t11_double_team" and st.get("dt_used", 0) < T11_DT_MAX and st.get("dt_turns", 0) <= 0:
+            opts.append(("dt", T11_DT_CHANCE))
+        if erased != "t11_ta_kiem" and st.get("tk_used", 0) < T11_TK_MAX and not st.get("cuong_bao_active"):
+            opts.append(("tk", T11_TK_CHANCE))
+        if is_ace2 and erased != "t11_tatsat":
+            opts.append(("ts", T11_TS_CHANCE))
+        random.shuffle(opts)
+        for key, ch in opts:
+            if random.random() >= ch:
+                continue
+            if key == "dt":
+                st["dt_used"] = st.get("dt_used", 0) + 1
+                st["dt_turns"] = T11_DT_TURNS
+                card["spd_buff_pct"] = float(card.get("spd_buff_pct", 0.0)) + T11_DT_SPD_PCT
+                res["gif"] = T11_DOUBLE_TEAM_GIF
+                logs.append(
+                    f"👥 **{tag}** kích hoạt **Double Team** (25%)! Phân thân tạo **40% né tránh** & **+5% SPD** trong **2 turn**! *(1 lần/trận)*"
+                )
+            elif key == "tk":
+                st["tk_used"] = st.get("tk_used", 0) + 1
+                tk_triggered = True
+                res["gif"] = T11_TAKIEM_GIF
+            elif key == "ts":
+                raw_ts = int(enemy_max_hp * T11_TS_HP_PCT)
+                applied_ts = int(cap(raw_ts, "Kiếm Tất Sát! (Allain)"))
+                res["bonus"] += applied_ts
+                st["dr30_turns"] = T11_TS_DR_TURNS
+                res["gif"] = T11_TATSAT_GIF
+                logs.append(
+                    f"⚔️💥 **{tag}** tung tuyệt kỹ **[Ace 2] Kiếm Tất Sát!** (25%)! "
+                    f"Gây **{applied_ts:,} DMG (25% Máu Tối Đa)** và **giảm 30% sát thương nhận vào trong 2 turn**!"
+                )
+            break
+
+    # Tính Passive Song Hành (mọi nguồn tốc chạy bổ sung từ skill, KHÔNG tính speed gốc)
+    bonus_spd, sh_pct = _t11_song_hanh_bonus(card, owner_level)
+    has_spd_boost = bonus_spd > 0
+    sh_mult = 1.0 + sh_pct
+    if sh_pct > 0:
+        logs.append(f"⚡ **{tag}** - **Song Hành**: +{bonus_spd} SPD từ skill → cộng thêm **+{int(round(sh_pct * 100))}% sát thương**!")
+
+    # Áp dụng đặc tính Tà Kiếm (từ Skill Tà Kiếm HOẶC Passive Cuồng Bạo)
+    if tk_triggered or st.get("cuong_bao_active"):
+        tk_mult = T11_TK_BOOST_MULT if has_spd_boost else T11_TK_BASE_MULT
+        res["multiplier"] = tk_mult * sh_mult
+        if tk_triggered:
+            boost_txt = " *(đang có tốc chạy bổ sung → ×3!)*" if has_spd_boost else " *(×1.5 gốc)*"
+            logs.append(
+                f"🗡️ **{tag}** tung **Tà Kiếm** (25%) *(Lần {st['tk_used']}/{T11_TK_MAX})*! "
+                f"Chém liên hoàn **×{tk_mult:g} DMG**{boost_txt}"
+                + (f" × Song Hành = **×{res['multiplier']:.2f}**!" if sh_pct > 0 else "!")
+            )
+        else:
+            res["gif"] = res["gif"] or T11_TAKIEM_GIF
+            boost_txt = " *(tốc chạy bổ sung → ×3!)*" if has_spd_boost else ""
+            logs.append(
+                f"🔥🗡️ **{tag}** - **Cuồng Bạo (Tà Kiếm vĩnh viễn)**: chém liên hoàn **×{tk_mult:g} DMG**{boost_txt}"
+                + (f" × Song Hành = **×{res['multiplier']:.2f}**!" if sh_pct > 0 else "!")
+            )
+    else:
+        res["multiplier"] = sh_mult
+
+    return res
+
+
+# ==============================================================================
+# 4. RAID SPEED ORDER + HOOK ALLAIN & DEBUFF SPD TRONG TOÀN BỘ 12 VÒNG RAID
+# ==============================================================================
+def _raid_spd_get_ctx(active, B=None):
+    """Lưu trạng thái tốc độ Boss theo từng phase Raid (tự reset khi sang Phase 2)."""
+    if B is not None:
+        return B.setdefault("_raid_spd_ctx", {})
+    if active:
+        return active[0].setdefault("t3_state", {}).setdefault("_raid_spd_ctx", {})
+    return {}
+
+def _raid_spd_eval(active, boss_type, phase, rnd, L=None, B=None):
+    """Tính Boss SPD hiệu dụng vs Tiền tuyến Max SPD (1 lần mỗi hiệp)."""
+    ctx = _raid_spd_get_ctx(active, B)
+    if ctx.get("last_rnd") == rnd:
+        return ctx
+    ctx["last_rnd"] = rnd
+    ctx["round_notes"] = []
+    ctx["boss_type"] = boss_type
+    ctx["phase"] = phase
+    ctx["fateria_slow_this_turn"] = False
+
+    # Kiểm tra Fateria Ice Spear 60% giảm 25% SPD của Boss (buff mới)
+    ice_active = bool((L and L.get("boss_ice_spear_this_turn")) or (B and B.get("ice", 0) > 0))
+    if ice_active and random.random() < 0.60:
+        ctx["fateria_slow_this_turn"] = True
+        ctx["round_notes"].append("❄️ **[Ice spear - #t4 Fateria]** Giáo băng làm chậm Boss **-25% SPD** (60%) trong hiệp này!")
+
+    # Tổng hợp mọi debuff SPD đè lên Boss
+    debuff_parts = []
+    total_debuff = 0.0
+    if ctx.get("pat_perm_slow"):
+        total_debuff += 0.15
+        debuff_parts.append("Patchouli -15%")
+    if (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")):
+        total_debuff += 0.25
+        debuff_parts.append("Cirno -25%")
+    if ctx["fateria_slow_this_turn"]:
+        total_debuff += 0.25
+        debuff_parts.append("Fateria -25%")
+    if ctx.get("kisami_slow_rnd") == rnd:
+        total_debuff += 0.30
+        debuff_parts.append("Kisami -30%")
+
+    boss_buff_pct = float((B.get("boss_spd_buff_pct", 0.0) if B else 0.0) or 0.0)
+    if boss_buff_pct > 0:
+        debuff_parts.insert(0, f"Buff +{int(round(boss_buff_pct * 100))}% SPD")
+    kj_swap = bool(boss_type == "kenjaku" and phase == 2)
+    boss_spd = get_effective_boss_speed(boss_type, phase, total_debuff, kenjaku_swap=kj_swap, buff_pct=boss_buff_pct)
+
+    max_team_spd = 0
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx >= len(cards):
+            continue
+        ac = cards[idx]
+        spd = get_effective_card_speed(ac, c.get("level", 1))
+        ac["_raid_spd_val"] = spd
+        ac["_raid_boss_faster"] = (boss_spd > spd)
+        ac["_raid_round_dmg"] = 0
+        if spd > max_team_spd:
+            max_team_spd = spd
+
+    ctx["boss_spd"] = boss_spd
+    ctx["max_team_spd"] = max_team_spd
+    ctx["boss_goes_first"] = (boss_spd > max_team_spd)
+    ctx["debuff_txt"] = (f" *({', '.join(debuff_parts)})*" if debuff_parts else "")
+    return ctx
+
+# ---- 4A. HOOK RAID THƯỜNG / EVENT (Reimu, Seiki, Mahoraga, Fateria P1, Kizuna) ----
+_T11_PREV_RAID_ATTACK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _T11_PREV_RAID_ATTACK(
+        c, ac, card_dmg, boss_stunned, turn_image, notif, active, L
+    )
+    try:
+        boss_type = L.get("boss_type") or ("kizuna" if "kizuna" in str(L.get("boss_cfg", {}).get("name", "")).lower() else "reimu")
+        phase = 2 if ("p2_hp" in L and L.get("p2_rounds", 0) > 0) else 1
+        rnd = L.get("p2_rounds") if phase == 2 else L.get("p1_rounds", 1)
+        ctx = _raid_spd_get_ctx(active)
+
+        # Ghi nhận Patchouli vĩnh viễn -15% SPD & Kisami -30% SPD cho Boss
+        if ac.get("pat_state", {}).get("pat_perm_slow"):
+            ctx["pat_perm_slow"] = True
+        if str(ac.get("cid")).lower() == "t7" and (c.get("t3_state", {}).get("t7", {}).get("noretal_left", 0) > 0 or "giảm 30% SPD" in str(notif or "")):
+            ctx["kisami_slow_rnd"] = rnd
+
+        # Allain #t11 tấn công
+        if _t11_is(ac):
+            max_hp = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
+            cap_total = int(max_hp * T11_RAID_TRUE_CAP_PCT)
+            def cap_fn(amt, label):
+                used = sum(x.get("t11_true_used", 0) for x in (active or []))
+                ok = max(0, min(int(amt), cap_total - used))
+                c["t11_true_used"] = c.get("t11_true_used", 0) + ok
+                return ok
+            r = t11_combat_turn(
+                ac, max_hp, owner_level=c.get("level", 1),
+                is_ace2=bool(ac.get("is_ace2")),
+                skills_locked=bool(L.get("player_skills_locked")),
+                is_stunned=False, cap_fn=cap_fn
+            )
+            card_dmg = int(card_dmg * r["multiplier"]) + r["bonus"]
+            if r["gif"] and not turn_image:
+                turn_image = r["gif"]
+            if r["logs"]:
+                notif = (notif + "\n" if notif else "") + "\n".join(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t11_hp_mark"] = ac.get("current_hp", 0)
+
+        # Đánh giá tốc độ Raid (Boss vs Tiền tuyến)
+        ctx = _raid_spd_eval(active, boss_type, phase, rnd, L=L, B=None)
+        ac["_raid_round_dmg"] = card_dmg
+
+        # Áp dụng stun bị đẩy từ lượt trước (nếu có)
+        if ctx.get("deferred_stun_rnd") == rnd:
+            boss_stunned = True
+        # Nếu Boss nhanh hơn toàn đội mà bị stun trong hiệp này -> Boss vẫn ra chiêu trước, đẩy stun sang hiệp sau!
+        elif boss_stunned and ctx["boss_goes_first"]:
+            boss_stunned = False
+            ctx["deferred_stun_rnd"] = rnd + 1
+            if ctx.get("deferred_logged_rnd") != rnd:
+                ctx["deferred_logged_rnd"] = rnd
+                ctx["round_notes"].append("⚡ **[Tốc Độ Raid]** Boss nhanh hơn nên vẫn ra chiêu TRƯỚC trong hiệp này (hiệu ứng choáng dời sang hiệp kế tiếp)!")
+    except Exception as e:
+        print(f"[T11/SPD] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+# ---- 4B. HOOK RAID DẠNG B (Jotaro, Han Seiki, Sukuna, Giorno, Kenjaku, Fateria P2) ----
+_T11_PREV_JT_ATTACK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _T11_PREV_JT_ATTACK(c, ac, dmg, B, notes)
+    try:
+        active = B.get("active", [])
+        boss_type = B.get("boss_type") or "jotaro"
+        bname_low = str(B.get("boss_name", "")).lower()
+        phase = 2 if ("phase 2" in bname_low or "requiem" in bname_low or "đoạt xác" in bname_low or "thức tỉnh" in bname_low or B.get("phase") == 2) else 1
+        rnd = B.get("_spd_rnd", 0)
+        if active and c is active[0]:
+            rnd += 1
+            B["_spd_rnd"] = rnd
+        ctx = _raid_spd_get_ctx(active, B)
+
+        if ac.get("pat_state", {}).get("pat_perm_slow"):
+            ctx["pat_perm_slow"] = True
+        if str(ac.get("cid")).lower() == "t7" and (c.get("t3_state", {}).get("t7", {}).get("noretal_left", 0) > 0 or any("giảm 30% SPD" in str(x) for x in notes[-4:])):
+            ctx["kisami_slow_rnd"] = rnd
+
+        # Allain #t11 tấn công
+        if _t11_is(ac):
+            def cap_fn(amt, label):
+                applied, B["true_accum"], _cm = apply_raid_true_damage(int(amt), B["true_accum"], B["true_cap"], label)
+                return applied
+            r = t11_combat_turn(
+                ac, B["max_hp"], owner_level=c.get("level", 1),
+                is_ace2=bool(ac.get("is_ace2")),
+                skills_locked=False, is_stunned=False, cap_fn=cap_fn
+            )
+            dmg = int(dmg * r["multiplier"]) + r["bonus"]
+            if r["gif"] and not B.get("gif"):
+                B["gif"] = r["gif"]
+            notes.extend(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t11_hp_mark"] = ac.get("current_hp", 0)
+
+        # Đánh giá tốc độ Raid
+        ctx = _raid_spd_eval(active, boss_type, phase, rnd, L=None, B=B)
+        ac["_raid_round_dmg"] = dmg
+
+        if ctx.get("deferred_stun_rnd") == rnd:
+            B["stunned"] = True
+        elif B.get("stunned") and ctx["boss_goes_first"]:
+            B["stunned"] = False
+            ctx["deferred_stun_rnd"] = rnd + 1
+            if ctx.get("deferred_logged_rnd") != rnd:
+                ctx["deferred_logged_rnd"] = rnd
+                ctx["round_notes"].append("⚡ **[Tốc Độ Raid]** Boss nhanh hơn nên vẫn ra chiêu TRƯỚC trong hiệp này (hiệu ứng choáng dời sang hiệp kế tiếp)!")
+    except Exception as e:
+        print(f"[T11/SPD] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+# ---- 4C. SAU ĐÒN BOSS RAID: LOG TỐC ĐỘ + HỦY ĐÒN THẺ CHẬM BỊ HẠ + NÉ 40% / GIẢM 30% ST ALLAIN ----
+_T11_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _T11_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        # 1) Phòng thủ của Allain (#t11): 40% né tránh (Double Team) & giảm 30% ST (Kiếm Tất Sát!) + ngắt buff khi dính choáng
+        blog_low = str(boss_log or "").lower()
+        boss_stun_aoe = any(k in blog_low for k in ("time stop", "ngưng động", "triển khai lĩnh vực", "stun toàn bộ", "đóng băng toàn bộ"))
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            if not _t11_is(ac):
+                continue
+            st = ac.get("t11_state", {})
+            mark = ac.pop("t11_hp_mark", None)
+            if mark is not None:
+                lost = mark - ac.get("current_hp", mark)
+                if lost > 0:
+                    if st.get("dt_turns", 0) > 0 and random.random() < T11_DT_DODGE:
+                        ac["current_hp"] = max(ac["current_hp"], mark)
+                        extra.append(f"👥 **[#t11 Allain - Double Team]** ({c['username']}) phân thân **né hoàn toàn** đòn của Boss (40%)!")
+                    elif st.get("dr30_turns", 0) > 0:
+                        refund = int(lost * T11_TS_DR_PCT)
+                        if refund > 0:
+                            ac["current_hp"] = min(ac.get("max_hp", mark), ac["current_hp"] + refund)
+                            extra.append(f"🛡️ **[Ace 2] [#t11 Allain - Kiếm Tất Sát]** ({c['username']}) giảm 30% sát thương nhận (hoàn **+{refund:,} HP**)!")
+            if boss_stun_aoe or ac.get("giorno_stun", 0) > 0 or ac.get("esdeath_stun_turns", 0) > 0:
+                _t11_interrupt_by_stun(ac, extra)
+            _t11_tick_end_turn(ac, extra)
+
+        # 2) Lấy ngữ cảnh tốc độ Raid từ frame gọi hàm (hỗ trợ cả 2 dạng Raid L và B)
+        fr = _t11_sys._getframe(1)
+        try:
+            loc = fr.f_locals
+            B_loc = loc.get("B") if isinstance(loc.get("B"), dict) else None
+            ctx = _raid_spd_get_ctx(active, B_loc)
+            if ctx and "boss_spd" in ctx:
+                bspd = ctx["boss_spd"]
+                tspd = ctx["max_team_spd"]
+                dtxt = ctx.get("debuff_txt", "")
+                if ctx["boss_goes_first"]:
+                    extra.append(f"⚡ **[Tốc Độ Raid]** Boss (SPD **{bspd:,}**{dtxt}) > Tiền tuyến (Max SPD **{tspd:,}**) — **Boss ra đòn & tung skill TRƯỚC!**")
+                else:
+                    extra.append(f"⚡ **[Tốc Độ Raid]** Tiền tuyến (Max SPD **{tspd:,}**) ≥ Boss (SPD **{bspd:,}**{dtxt}) — **Đội hình ra đòn & tung skill TRƯỚC!**")
+                for n in ctx.get("round_notes", []):
+                    extra.append(n)
+
+                # Nếu Boss nhanh hơn 1 thẻ tiền tuyến VÀ hạ gục thẻ đó ngay trong hiệp -> hoàn lại DMG thẻ đó đã đánh!
+                for c in (active or []):
+                    cards = c.get("team_cards", [])
+                    idx = c.get("current_card_index", 0)
+                    if idx >= len(cards):
+                        continue
+                    ac = cards[idx]
+                    slower = ac.pop("_raid_boss_faster", False)
+                    dealt = int(ac.pop("_raid_round_dmg", 0) or 0)
+                    if slower and dealt > 0 and ac.get("current_hp", 0) <= 0:
+                        if B_loc is not None and B_loc.get("hp", 0) > 0:
+                            B_loc["hp"] = min(B_loc["max_hp"], B_loc["hp"] + dealt)
+                            c["total_dmg"] = max(0, c.get("total_dmg", 0) - dealt)
+                            extra.append(f"⚡ **[Tốc Độ Raid]** Boss nhanh hơn và hạ gục **{ac['name']}** ({c['username']}) trước khi kịp ra đòn → hủy **{dealt:,} DMG**!")
+                        elif globals().get("_FA_FRAME_OK"):
+                            hp_key = "p2_hp" if ("p2_hp" in loc and loc.get("p2_rounds", 0) > 0) else ("p1_hp" if "p1_hp" in loc else None)
+                            mx_key = "p2_max_hp" if hp_key == "p2_hp" else "p1_max_hp"
+                            if hp_key and loc.get(hp_key, 0) > 0:
+                                new_hp = min(loc.get(mx_key, loc[hp_key] + dealt), loc[hp_key] + dealt)
+                                _fa_frame_write(fr, {hp_key: new_hp})
+                                c["total_dmg"] = max(0, c.get("total_dmg", 0) - dealt)
+                                extra.append(f"⚡ **[Tốc Độ Raid]** Boss nhanh hơn và hạ gục **{ac['name']}** ({c['username']}) trước khi kịp ra đòn → hủy **{dealt:,} DMG**!")
+        finally:
+            del fr
+    except Exception as e:
+        print(f"[T11/SPD] lỗi raid_after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+
+# ==============================================================================
+# 5. HOOK ALLAIN (#t11) TRONG /story, /battle, /pvp
+# ==============================================================================
+# ---- 5A. STORY ----
+_T11_PREV_STORY_APPLY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _T11_PREV_STORY_APPLY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if _t11_is(pc):
+            owner_lvl = 1
+            try:
+                f = _t11_sys._getframe(1)
+                for _ in range(4):
+                    if f is None:
+                        break
+                    p_loc = f.f_locals.get("player")
+                    if isinstance(p_loc, dict) and "level" in p_loc:
+                        owner_lvl = p_loc["level"]
+                        break
+                    f = f.f_back
+                del f
+            except Exception:
+                pass
+            r = t11_combat_turn(pc, boss_max_hp, owner_level=owner_lvl, is_ace2=bool(pc.get("is_ace2")))
+            card_dmg = int(card_dmg * r["multiplier"]) + r["bonus"]
+            gif = gif or r["gif"]
+            logs.extend(r["logs"])
+            st = pc.get("t11_state", {})
+            if not guard and st.get("dt_turns", 0) > 0 and random.random() < T11_DT_DODGE:
+                guard = True
+                logs.append("👥 **[#t11 Allain - Double Team]** Phân thân **né hoàn toàn** đòn phản công (40%)!")
+    except Exception as e:
+        print(f"[T11] lỗi story_apply: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+_T11_PREV_TAKE_DMG = eq_take_damage
+def eq_take_damage(card, dmg, logs=None, skill=False):
+    """Story: giảm 30% sát thương nhận của Allain Ace 2 (Kiếm Tất Sát!) & tick thời hạn."""
+    try:
+        if _t11_is(card):
+            st = card.get("t11_state", {})
+            if st.get("dr30_turns", 0) > 0 and dmg > 0:
+                cut = int(dmg * T11_TS_DR_PCT)
+                dmg = max(0, dmg - cut)
+                if logs is not None:
+                    logs.append(f"🛡️ **[Ace 2] [#t11 Allain - Kiếm Tất Sát]** Giảm 30% sát thương nhận (-{cut:,} DMG)!")
+            _t11_tick_end_turn(card, logs)
+    except Exception as e:
+        print(f"[T11] lỗi take_dmg story: {e}", flush=True)
+    return _T11_PREV_TAKE_DMG(card, dmg, logs, skill)
+
+# ---- 5B. BATTLE & PVP ----
+def _t11_duel_hook(card, cards, actions, fr):
+    name = fr.f_code.co_name
+    loc = fr.f_locals
+    enemy, own_stun, owner_lvl = None, False, 1
+    if name == "handle_battle" and loc.get("pc") is card:
+        enemy = loc.get("oc")
+        own_stun = bool(loc.get("stunned_pc"))
+        owner_lvl = (loc.get("player") or {}).get("level", 1)
+    elif name == "run_pvp_match":
+        if loc.get("cc") is card:
+            enemy = loc.get("tc")
+            own_stun = bool(loc.get("c_stunned"))
+            owner_lvl = (loc.get("c_player") or {}).get("level", 1)
+        elif loc.get("tc") is card:
+            enemy = loc.get("cc")
+            own_stun = bool(loc.get("t_stunned"))
+            owner_lvl = (loc.get("t_player") or {}).get("level", 1)
+    if enemy is None:
+        return
+    if own_stun:
+        _t11_interrupt_by_stun(card, actions)
+        return
+    cur_img = loc.get("turn_image")
+    tmax = int(enemy.get("max_hp") or enemy.get("hp") or 1)
+    r = t11_combat_turn(card, tmax, owner_level=owner_lvl, is_ace2=bool(card.get("is_ace2")), is_stunned=False)
+    actions.extend(r["logs"])
+    extra = int(card.get("power", 0) * (r["multiplier"] - 1.0)) + r["bonus"]
+    if extra > 0 and enemy.get("current_hp", 0) > 0:
+        enemy["current_hp"] = max(0, enemy["current_hp"] - extra)
+        actions.append(f"⚔️ **{card['name']}** gây thêm **{extra:,} DMG** lên **{enemy['name']}** (Song Hành / Tà Kiếm / Kiếm Tất Sát)!")
+    if r["gif"] and not cur_img and globals().get("_FA_FRAME_OK"):
+        _fa_frame_write(fr, {"turn_image": r["gif"]})
+
+_T11_PREV_DUEL_DEFEND = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    out = _T11_PREV_DUEL_DEFEND(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if _t11_is(front):
+            fr = _t11_sys._getframe(1)
+            try:
+                _t11_duel_hook(front, cards, actions, fr)
+            finally:
+                del fr
+    except Exception as e:
+        print(f"[T11] lỗi duel hook: {e}", flush=True)
+    return out
+
+_T11_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    try:
+        if _t11_is(card) and mark is not None:
+            st = card.get("t11_state", {})
+            lost = mark - card.get("current_hp", mark)
+            if lost > 0:
+                if st.get("dt_turns", 0) > 0 and random.random() < T11_DT_DODGE:
+                    card["current_hp"] = mark
+                    logs.append(f"👥 **[#t11 Allain - Double Team]** Phân thân **né hoàn toàn** đòn của đối thủ (40%)!")
+                elif st.get("dr30_turns", 0) > 0:
+                    refund = int(lost * T11_TS_DR_PCT)
+                    if refund > 0:
+                        mx = card.get("max_hp") or card.get("hp") or mark
+                        card["current_hp"] = min(mx, card["current_hp"] + refund)
+                        logs.append(f"🛡️ **[Ace 2] [#t11 Allain - Kiếm Tất Sát]** Giảm 30% sát thương nhận (hoàn **+{refund:,} HP**)!")
+            _t11_tick_end_turn(card, logs)
+        # Xóa các debuff SPD theo từng turn (giữ lại pat_spd_debuff vĩnh viễn của Patchouli)
+        for _dk in ("cirno_spd_debuff", "fateria_spd_debuff", "kisami_spd_debuff"):
+            card.pop(_dk, None)
+    except Exception as e:
+        print(f"[T11] lỗi gaia_post: {e}", flush=True)
+    return _T11_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+
+# ---- 5C. RESET PHASE 2 & BÓNG KHÁI NIỆM ----
+_T11_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _T11_PREV_RESET(c)
+    c["t11_true_used"] = 0
+    if isinstance(c.get("t3_state"), dict):
+        c["t3_state"].pop("_raid_spd_ctx", None)
+    for card in c.get("team_cards", []):
+        for k in ("t11_state", "t11_hp_mark", "spd_buff_pct", "spd_buff_flat",
+                  "pat_spd_debuff", "cirno_spd_debuff", "fateria_spd_debuff", "kisami_spd_debuff"):
+            card.pop(k, None)
+
+_T11_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t11_is(target_card) and not target_card.get("erased_skill"):
+        pool = [("t11_song_hanh", "Song Hành"), ("t11_cuong_bao", "Cuồng Bạo"),
+                ("t11_double_team", "Double Team"), ("t11_ta_kiem", "Tà Kiếm")]
+        if target_card.get("is_ace2"):
+            pool.append(("t11_tatsat", "Kiếm Tất Sát!"))
+        key, name = random.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _T11_PREV_ERASE(target_card)
+
+
+# ==============================================================================
+# 6. ĐỔI MẢNH (/t translate), TIẾN HÓA (/evol), VÀ XEM THẺ (/check t11)
+# ==============================================================================
+_T11_PREV_TRANSLATE = handle_translate_shard
+async def handle_translate_shard(ctx_or_interaction, loai_shard: str = "seiki"):
+    key = str(loai_shard or "").lower().strip()
+    if key not in T11_SHARD_ALIASES:
+        return await _T11_PREV_TRANSLATE(ctx_or_interaction, loai_shard)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    shards = player.setdefault("shards", {})
+    cur = shards.get("allain", 0)
+    card = CARDS_DATA["t11"]
+    if cur < T11_SHARDS_UNLOCK:
+        msg = f"❌ **Không đủ mảnh!** Bạn có **{cur}/{T11_SHARDS_UNLOCK} Allain Shards**."
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return
+    shards["allain"] = cur - T11_SHARDS_UNLOCK
+    unl = player.setdefault("unlocked_cards", [])
+    if "t11" not in unl:
+        unl.append("t11")
+    inv = player.setdefault("inventory", {})
+    inv["t11"] = inv.get("t11", 0) + 1
+    save_player(player)
+    embed = discord.Embed(
+        title="⚔️ QUY ĐỔI THÀNH CÔNG: ALLAIN - Á LIÊN SONG KIẾM!",
+        description=(
+            f"✨ **Chúc mừng {user.mention}!** Bạn đã dung hợp **{T11_SHARDS_UNLOCK} Allain Shards**!\n\n"
+            f"🎴 **THẺ NHẬN ĐƯỢC:** **[T] #t11 Allain - Á Liên Song Kiếm**\n"
+            f"• ⚔️ ATK **{card['power']:,}** | ❤️ HP **{card['hp']:,}** | ⚡ SPD **{T11_BASE_SPEED:,}**\n"
+            f"• ⚡ **Passive - Song Hành:** Cứ 5 SPD từ skill → +5% sát thương (quy tròn)\n"
+            f"• 🔥 **Passive - Cuồng Bạo:** Từ turn 4 tự động kích hoạt đặc tính **Tà Kiếm vĩnh viễn**\n"
+            f"• 👥 **Double Team (25%):** 40% né tránh & +5% SPD trong 2 turn (1 lần/trận)\n"
+            f"• 🗡️ **Tà Kiếm (25%):** ×1.5 DMG (×3 nếu đang có tốc chạy bổ sung, tối đa 2 lần)\n\n"
+            f"📦 **Mảnh còn lại:** `{shards['allain']}` | 🎒 **Kho thẻ:** `{inv['t11']}` lá"
+        ),
+        color=0x06B6D4
+    )
+    embed.set_image(url=T11_UNLOCK_GIF)
+    embed.set_footer(text="Dùng /team add id_the:t11 để đưa Allain vào đội hình!")
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed)
+    else:
+        await ctx_or_interaction.send(embed=embed)
+
+def execute_allain_ace2(player):
+    _blk = ace2_prestige_block(player, "t11")
+    if _blk:
+        return False, _blk, None
+    if is_card_ace2(player, "t11"):
+        return False, "⚠️ **[#t11] Allain - Á Liên Song Kiếm** đã đạt **Ace 2 ⭐⭐** từ trước rồi!", None
+    if not is_card_unlocked(player, "t11") and player.get("inventory", {}).get("t11", 0) <= 0:
+        return False, (
+            f"❌ **Bạn chưa mở khóa thẻ [#t11] Allain (Ace 1)!**\n"
+            f"• Thu thập **{T11_SHARDS_UNLOCK} Allain Shards** rồi dùng `/t translate loai_shard:allain` trước."
+        ), None
+    shards = player.setdefault("shards", {})
+    cur = shards.get("allain", 0)
+    if cur < T11_SHARDS_ACE2:
+        return False, f"❌ **Chưa đủ Allain Shards để tiến hóa Ace 2!** ({cur}/{T11_SHARDS_ACE2})", None
+    shards["allain"] = cur - T11_SHARDS_ACE2
+    player.setdefault("evolutions", {})["t11"] = 2
+    save_player(player)
+    embed = discord.Embed(
+        title="🌟 TIẾN HÓA THÀNH CÔNG: [#t11] ALLAIN - Á LIÊN SONG KIẾM - ACE 2 ⭐⭐!",
+        description=(
+            "⚔️ **SONG KIẾM THỨC TỈNH - MỞ KHÓA TUYỆT KỸ ACE 2:**\n\n"
+            "⚔️💥 **Kiếm Tất Sát! (25%):** Gây **25% Máu Tối Đa** của đối phương, đồng thời **giảm 30% sát thương phải nhận trong 2 turn tới**!\n"
+            "*(Giữ nguyên toàn bộ Passive Song Hành, Cuồng Bạo & kỹ năng Double Team, Tà Kiếm)*\n\n"
+            f"📉 **Chi phí:** {T11_SHARDS_ACE2} Allain Shards (còn `{shards['allain']}`)\n"
+            "💪 **Buff Ace 2:** +300 ATK | +300 HP | +100 SPD vĩnh viễn!"
+        ),
+        color=0x06B6D4
+    )
+    embed.set_image(url=T11_EVOL_GIF)
+    embed.set_footer(text="Touhou Evolution System • Allain Ace 2 Activated • Card ID #t11")
+    return True, "", embed
+
+_T11_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower() in ("t11", "allain", "alien", "songkiem"):
+        return execute_allain_ace2(player)
+    return _T11_PREV_EXEC_EVOL(player, cid)
+
+_T11_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t11" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        pr = player.get("prestige", 0)
+        own = is_card_unlocked(player, "t11") or inv.get("t11", 0) > 0
+        have = shards.get("allain", 0)
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t11] Allain - Á Liên Song Kiếm (Ace 1)"),
+            _rq(have >= T11_SHARDS_ACE2, f"Allain Shards: {have}/{T11_SHARDS_ACE2}"),
+            _rq(pr >= T11_ACE2_PRESTIGE, f"Prestige {T11_ACE2_PRESTIGE}+ (hiện tại P{pr})"),
+        ]
+        if _raw_ace2(player, "t11"):
+            return rows, ("done" if is_card_ace2(player, "t11") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _T11_PREV_EVOL_REQ(player, key, stage)
+
+class AllainCardView(discord.ui.View):
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.back_index = back_index
+        self.show_ace = show_ace
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        if self.show_ace:
+            toggle = discord.ui.Button(label="⭐ Xem Bản Ace 1", style=discord.ButtonStyle.secondary, emoji="🔄", row=0)
+        else:
+            toggle = discord.ui.Button(label="🌟 Xem Ace 2 ⭐⭐", style=discord.ButtonStyle.success, emoji="✨", row=0)
+        toggle.callback = self.on_toggle
+        self.add_item(toggle)
+        back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
+        back.callback = self.on_back
+        self.add_item(back)
+
+    def get_embed(self):
+        card = CARDS_DATA["t11"]
+        player = get_player(self.user_id) if self.user_id else None
+        lvl = player.get("level", 1) if player else 1
+        owned = player.get("inventory", {}).get("t11", 0) if player else 0
+        shards = player.get("shards", {}).get("allain", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = card["power"] + (ACE_POWER_BUFF if ace else 0)
+        hp = card["hp"] + (ACE_HP_BUFF if ace else 0)
+        spd_base = get_card_speed("t11", 1, evo)
+        spd_team = get_card_speed("t11", lvl, evo)
+        embed = discord.Embed(
+            title="🌟 [Ace 2 ⭐⭐] #t11 ALLAIN - Á LIÊN SONG KIẾM" if ace else "⚔️ [THẺ ĐẶC BIỆT NHÓM T] #t11 ALLAIN - Á LIÊN SONG KIẾM",
+            description=(
+                "🔥 **Đang xem: ACE 2 ⭐⭐** *(+300 ATK / +300 HP / +100 SPD)*" if ace else
+                f"✨ Mở khóa bằng **{T11_SHARDS_UNLOCK} Allain Shards** (`/t translate loai_shard:allain`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐!**"
+            ),
+            color=0x06B6D4
+        )
+        embed.set_image(url=T11_EVOL_GIF if ace else T11_UNLOCK_GIF)
+        embed.add_field(
+            name="⚔️ SỨC MẠNH & CHỈ SỐ:",
+            value=(
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_base:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_team:,}` SPD"
+            ),
+            inline=False
+        )
+        skills = (
+            "⚡ **Passive - Song Hành:** Dưới mọi hình thức tăng tốc chạy từ skill (không tính SPD gốc), cứ **5 SPD cộng thêm** → **+5% sát thương** (quy tròn). Tự reset nếu buff SPD biến mất.\n"
+            "🔥 **Passive - Cuồng Bạo:** Từ **turn thứ 4** nếu chưa bị hạ, tự động kích hoạt đặc tính **Tà Kiếm vĩnh viễn**.\n"
+            "👥 **Skill 1 - Double Team (25%, tối đa 1 lần):** Phân thân tạo **40% né tránh** và **+5% SPD** trong **2 turn**.\n"
+            "🗡️ **Skill 2 - Tà Kiếm (25%, tối đa 2 lần):** Chém liên tục gây **×1.5 DMG** (tính cả buff), hoặc **×3.0 DMG** nếu đang có trạng thái tốc chạy bổ sung.\n"
+            "⚠️ *Lưu ý: Trạng thái Double Team / Cuồng Bạo sẽ bị **ngắt** nếu dính hiệu ứng choáng!*"
+        )
+        if ace:
+            skills += (
+                "\n\n🌟 **KỸ NĂNG ĐỘC QUYỀN ACE 2:**\n"
+                "⚔️💥 **Kiếm Tất Sát! (25%):** Gây **25% Máu Tối Đa** của đối phương, đồng thời giúp Allain **giảm 30% sát thương phải nhận trong 2 turn tới**!"
+            )
+        embed.add_field(name="🔮 BỘ KỸ NĂNG:", value=skills, inline=False)
+        if player:
+            pr = player.get("prestige", 0)
+            if is_card_ace2(player, "t11"):
+                badge = "🌟 ĐÃ THỨC TỈNH ACE 2"
+            elif owned > 0 and shards >= T11_SHARDS_ACE2 and pr >= T11_ACE2_PRESTIGE:
+                badge = "🟢 Đủ điều kiện! Dùng `/evol id_hoac_ten:t11`"
+            else:
+                badge = f"🔴 Chưa đủ (Mảnh {shards}/{T11_SHARDS_ACE2} | Prestige P{pr}/{T11_ACE2_PRESTIGE})"
+            embed.add_field(
+                name="🎒 TÚI ĐỒ CỦA BẠN:",
+                value=f"• Sở hữu: **{owned}** lá\n• ⚔️ Allain Shards: **{shards}**\n• Cảnh giới: **{badge}**",
+                inline=False
+            )
+        embed.set_footer(text="Thẻ nhóm T đặc biệt • Hoạt động trong Raid, Event, Battle, PvP, Story")
+        return embed
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
+
+    async def on_back(self, interaction: discord.Interaction):
+        v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
+        await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
+
+_T11_PREV_CHECK = handle_check_character
+async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
+    s = str(nhan_vat or "").strip().lower().replace("#", "").replace(" ", "")
+    if s in ("t11", "allain", "alien", "aliensongkiem", "songkiem"):
+        user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+        av = AllainCardView(user.id, 0)
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            await ctx_or_interaction.response.send_message(embed=av.get_embed(), view=av)
+        else:
+            await ctx_or_interaction.send(embed=av.get_embed(), view=av)
+        return
+    return await _T11_PREV_CHECK(ctx_or_interaction, nhan_vat)
+
+# ===================== HẾT KHỐI SPEED + RAID SPEED + ALLAIN (#t11) =====================
+
+# ==============================================================================
+# [UPDATE] VŨ KHÍ MỚI: QUỶ KIẾM (quy_kiem) • BOSS RAID: ALLAIN - Á LIÊN SONG KIẾM
+# ==============================================================================
+import random as _al_boss_rand
+
+# ==============================================================================
+# 1. VŨ KHÍ MỚI: QUỶ KIẾM (+55 ATK, HÚT MÁU 15% ĐÁNH THƯỜNG / 5% SKILL, TRADE ĐƯỢC)
+# ==============================================================================
+QUY_KIEM_ID          = "quy_kiem"
+QUY_KIEM_ATK         = 55
+QUY_KIEM_NORMAL_HEAL = 0.15
+QUY_KIEM_SKILL_HEAL  = 0.05
+QUY_KIEM_IMG         = (
+    "https://media.discordapp.net/attachments/1527157582115111077/1577367304885248110/image.png"
+    "?ex=6b104d47&is=6b0efbc7&hm=7050ef33cb4340bdadfa942e81d2750d93efc3f5b62e3d2616b02214b02fb662"
+    "&format=webp&quality=lossless&width=256&height=256"
+)
+
+EQUIPMENT_DB[QUY_KIEM_ID] = {
+    "id": QUY_KIEM_ID, "name": "Quỷ Kiếm 🩸", "slot": "weapon", "slot_name": "Vũ khí tấn công",
+    "image": QUY_KIEM_IMG, "color": 0x991B1B,
+    "desc": (
+        f"**+{QUY_KIEM_ATK} ATK** cho toàn đội.\n"
+        "• ⚔️ **Đòn đánh thường:** Hồi máu bằng **15% lượng sát thương** gây ra.\n"
+        "• ✨ **Kỹ năng (Skill):** Hồi máu bằng **5% lượng sát thương** gây ra."
+    )
+}
+EQUIP_ALIASES.update({
+    "quy_kiem": QUY_KIEM_ID, "quykiem": QUY_KIEM_ID, "kiem_quy": QUY_KIEM_ID,
+    "kiemquy": QUY_KIEM_ID, "quỷ kiếm": QUY_KIEM_ID, "kiếm quỷ": QUY_KIEM_ID,
+})
+ITEMS_DATABASE[QUY_KIEM_ID] = {
+    "id": QUY_KIEM_ID, "name": "Quỷ Kiếm 🩸", "usable": True, "tradeable": True,
+    "desc": EQUIPMENT_DB[QUY_KIEM_ID]["desc"] + " (Dùng `/weapond` hoặc `/item use quy_kiem` để trang bị; trade được)"
+}
+
+# Cập nhật _pick_weapon để hỗ trợ Quỷ Kiếm khi gõ /weapond
+_QK_PREV_PICK_WEAPON = _pick_weapon
+def _pick_weapon(player: dict, raw=None) -> str:
+    if raw:
+        k = str(raw).strip().lower()
+        mapped = EQUIP_ALIASES.get(k, k)
+        if mapped == QUY_KIEM_ID:
+            return QUY_KIEM_ID
+        return _QK_PREV_PICK_WEAPON(player, raw)
+    act = get_active_equipment(player)
+    items = player.get("items", {})
+    have = [w for w in ("nanh_fenrir", LIEM_ID, QUY_KIEM_ID, KATANA_ID) if items.get(w, 0) >= 1]
+    if act.get("weapon") in have and len(have) <= 1:
+        return act["weapon"]
+    for w in have:
+        if w != act.get("weapon"):
+            return w
+    return act.get("weapon") or QUY_KIEM_ID
+
+# Cộng +55 ATK & gắn cờ eq_quy_kiem cho toàn đội
+_QK_PREV_APPLY_EQ = apply_equipment_to_cards
+def apply_equipment_to_cards(player: dict, cards: list):
+    _QK_PREV_APPLY_EQ(player, cards)
+    try:
+        if get_active_equipment(player).get("weapon") == QUY_KIEM_ID:
+            for card in cards:
+                card["power"] += QUY_KIEM_ATK
+                card["eq_quy_kiem"] = True
+    except Exception as e:
+        print(f"[QUY_KIEM] lỗi apply_equipment: {e}", flush=True)
+
+def _qk_lifesteal(card: dict, dealt_dmg: int, is_skill: bool, logs: list = None, label_prefix: str = "") -> int:
+    """Hồi máu từ Quỷ Kiếm: 15% cho đòn đánh thường, 5% cho skill."""
+    if not card.get("eq_quy_kiem") or dealt_dmg <= 0 or card.get("current_hp", 0) <= 0:
+        return 0
+    mx = int(card.get("max_hp") or card.get("hp") or 1)
+    if card["current_hp"] >= mx:
+        return 0
+    rate = QUY_KIEM_SKILL_HEAL if is_skill else QUY_KIEM_NORMAL_HEAL
+    heal = int(dealt_dmg * rate)
+    if heal <= 0:
+        return 0
+    before = card["current_hp"]
+    card["current_hp"] = min(mx, before + heal)
+    gained = card["current_hp"] - before
+    if gained > 0 and logs is not None:
+        pct_txt = "5% skill" if is_skill else "15% đánh thường"
+        logs.append(f"🩸 **{label_prefix}[Quỷ Kiếm]** **{card['name']}** hút máu hồi **+{gained:,} HP** ({pct_txt})!")
+    return gained
+
+# Hook Quỷ Kiếm vào /battle & /pvp (eq_fenrir_post chạy sau mỗi đòn tấn công)
+_QK_PREV_FENRIR_POST = eq_fenrir_post
+def eq_fenrir_post(att, tgt, tgt_mark, logs):
+    _QK_PREV_FENRIR_POST(att, tgt, tgt_mark, logs)
+    try:
+        if att.get("eq_quy_kiem") and tgt_mark is not None and att.get("current_hp", 0) > 0:
+            dealt = max(0, tgt_mark - tgt.get("current_hp", tgt_mark))
+            if dealt > 0:
+                is_skill = dealt > int(att.get("power", 0))
+                _qk_lifesteal(att, dealt, is_skill, logs)
+    except Exception as e:
+        print(f"[QUY_KIEM] lỗi duel lifesteal: {e}", flush=True)
+
+# Hook Quỷ Kiếm vào /story
+_QK_PREV_STORY_APPLY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _QK_PREV_STORY_APPLY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if pc.get("eq_quy_kiem") and card_dmg > 0 and pc.get("current_hp", 0) > 0:
+            is_skill = card_dmg > int(pc.get("power", 0))
+            _qk_lifesteal(pc, card_dmg, is_skill, logs)
+    except Exception as e:
+        print(f"[QUY_KIEM] lỗi story lifesteal: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+# Hook Quỷ Kiếm vào /raid thường & Event Raid
+_QK_PREV_RAID_ATTACK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _QK_PREV_RAID_ATTACK(
+        c, ac, card_dmg, boss_stunned, turn_image, notif, active, L
+    )
+    try:
+        if ac.get("eq_quy_kiem") and card_dmg > 0 and ac.get("current_hp", 0) > 0:
+            is_skill = card_dmg > int(ac.get("power", 0))
+            _l = []
+            _qk_lifesteal(ac, card_dmg, is_skill, _l, label_prefix=f"({c['username']}) ")
+            if _l:
+                notif = (notif + "\n" if notif else "") + "\n".join(_l)
+    except Exception as e:
+        print(f"[QUY_KIEM] lỗi raid lifesteal: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+# Hook Quỷ Kiếm vào /raid dạng B (Jotaro, Prime, Sukuna, Giorno, Kenjaku, Fateria P2, Allain)
+_QK_PREV_JT_ATTACK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _QK_PREV_JT_ATTACK(c, ac, dmg, B, notes)
+    try:
+        if ac.get("eq_quy_kiem") and dmg > 0 and ac.get("current_hp", 0) > 0:
+            is_skill = dmg > int(ac.get("power", 0))
+            _qk_lifesteal(ac, dmg, is_skill, notes, label_prefix=f"({c['username']}) ")
+    except Exception as e:
+        print(f"[QUY_KIEM] lỗi jt lifesteal: {e}", flush=True)
+    return dmg
+
+
+# ==============================================================================
+# 2. BOSS RAID MỚI: ALLAIN - Á LIÊN SONG KIẾM (SINGLE PHASE)
+# ==============================================================================
+ALLAIN_BOSS_IMG = (
+    "https://media.discordapp.net/attachments/1527157582115111077/1577362494761082880/"
+    "d17f2dc5296369eccd40d7411b2a7576.png?ex=6b1048cc&is=6b0ef74c&hm="
+    "fe6753d7818686ab4333cefd268f8870cc2d61f6e4ee92274c7753c26dab7f79&format=webp&quality=lossless&width=216&height=384"
+)
+# Đồng bộ ảnh đại diện Ace 1 của thẻ #t11 Allain dùng chung ảnh chính thức của Allain
+CARDS_DATA["t11"]["image"] = ALLAIN_BOSS_IMG
+CARDS_DATA["t11"]["unlock_gif"] = ALLAIN_BOSS_IMG
+T11_UNLOCK_GIF = ALLAIN_BOSS_IMG
+
+ALLAIN_BOSS_CONFIG = _ScaledBossCfg({
+    "id": "allain",
+    "name": "Allain - Á Liên Song Kiếm",
+    "desc": "Kiếm khách song kiếm tốc biến với phân thân né đòn, hút máu Cuồng Huyết và những nhát chém tất sát!",
+    "reimu_quote": "Tốc độ song kiếm đó... nhanh đến mức để lại tàn ảnh! Mọi người đừng để hắn tích tốc độ!",
+    "image": ALLAIN_BOSS_IMG,
+    "hp": 100000,
+    "power": 6700,
+    "speed": 3500,
+    "max_players": 6,
+    "cooldown_seconds": 15 * 60,
+})
+BOSS_SPEED["allain"] = 3500
+RAID_BOSS_LABELS["allain"] = "Allain - Á Liên Song Kiếm"
+RAID_BOSS_ALIASES.update({
+    "allain": "allain", "alien": "allain", "aliên": "allain",
+    "songkiem": "allain", "aliensongkiem": "allain", "t11": "allain"
+})
+
+ALLAIN_BOSS_MAX_ROUNDS   = 50
+ALLAIN_BOSS_XP_FLAT      = 2000
+ALLAIN_BOSS_XP_MULT      = 1.5
+ALLAIN_BOSS_XP_MULT_CH   = 0.50
+ALLAIN_BOSS_SHARD_CH     = 0.05
+ALLAIN_BOSS_QUYKIEM_CH   = 0.01
+
+ALLAIN_BOSS_DT_CHANCE    = 0.25   # Double Team: 25%, không giới hạn, 2 turn (40% né + +5% SPD)
+ALLAIN_BOSS_TK_CHANCE    = 0.25   # Tà Kiếm: 25%, không giới hạn, 1.5x (3.0x khi có buff tốc chạy), chia đều
+ALLAIN_BOSS_TS_CHANCE    = 0.10   # Kiếm Tất Sát!: 10%, 25% max HP TẤT CẢ đối phương + giảm 30% ST nhận 2 turn
+ALLAIN_BOSS_LIFESTEAL    = 0.05   # Passive Cuồng Huyết: hồi 5% lượng sát thương gây ra
+
+def _allain_boss_song_hanh(spd_buff_pct: float):
+    """Passive Song Hành của Boss Allain (không tính speed gốc 3,500; cứ 5 SPD từ skill -> +5% DMG quy tròn)."""
+    if spd_buff_pct <= 0:
+        return 0, 0.0
+    bonus_spd = _spd_round_half_up(BOSS_SPEED["allain"] * spd_buff_pct)
+    if bonus_spd <= 0:
+        return 0, 0.0
+    steps = _spd_round_half_up(bonus_spd / 5.0)
+    return bonus_spd, steps * 0.05
+
+def _allain_boss_reward(p: dict):
+    got = []
+    p["xp"] = p.get("xp", 0) + ALLAIN_BOSS_XP_FLAT
+    got.append(f"✨ **+{ALLAIN_BOSS_XP_FLAT:,} XP** (100%)")
+    if _al_boss_rand.random() < ALLAIN_BOSS_XP_MULT_CH:
+        _l, xp_in, needed, _r = get_level_progress(p.get("xp", 0), p.get("prestige", 0))
+        gain = int(xp_in * ALLAIN_BOSS_XP_MULT)
+        if gain > 0:
+            p["xp"] += gain
+            got.append(f"✨ **+{gain:,} XP** (50% - ×{ALLAIN_BOSS_XP_MULT:g} XP cấp hiện tại [{xp_in:,}/{needed:,}])")
+    if _al_boss_rand.random() < ALLAIN_BOSS_SHARD_CH:
+        sh = p.setdefault("shards", {})
+        sh["allain"] = sh.get("allain", 0) + 1
+        got.append(f"⚔️ **+1 Allain Shard** (5% Hiếm! Kho: {sh['allain']})")
+    if _al_boss_rand.random() < ALLAIN_BOSS_QUYKIEM_CH:
+        it = p.setdefault("items", {})
+        it[QUY_KIEM_ID] = it.get(QUY_KIEM_ID, 0) + 1
+        got.append("🩸 **+1 Quỷ Kiếm** (1% Cực Hiếm! Vũ khí mới — dùng `/weapond` để trang bị!)")
+    return got
+
+async def execute_allain_raid(channel, raid_data):
+    participants = raid_data["participants"]
+    if not participants:
+        await channel.send("⚔️ Allain - Á Liên Song Kiếm đã rời đi vì không có ai nghênh chiến...")
+        return
+    cfg = ALLAIN_BOSS_CONFIG
+    combatants = []
+    for uid in participants:
+        p = get_player(uid)
+        team_ids = p.get("team", [])
+        if not team_ids:
+            unlocked = p.get("unlocked_cards", [])
+            if unlocked:
+                team_ids = unlocked[:4]
+            else:
+                inv = p.get("inventory", {})
+                team_ids = [cid for cid, cnt in inv.items() if cnt > 0][:4]
+        atk_b = get_level_atk_buff(p["level"])
+        hp_b = get_level_hp_buff(p["level"])
+        team_cards = []
+        for cid in team_ids:
+            if cid in CARDS_DATA:
+                c = CARDS_DATA[cid]
+                ace = is_card_ace2(p, cid)
+                pw = c["power"] + atk_b + (ACE_POWER_BUFF if ace else 0)
+                hp = c["hp"] + hp_b + (ACE_HP_BUFF if ace else 0)
+                team_cards.append({
+                    "cid": cid,
+                    "name": f"[Ace 2 ⭐⭐] {format_card_id(cid)} {c['name']}" if ace else f"{format_card_id(cid)} {c['name']}",
+                    "power": pw, "max_hp": hp, "current_hp": hp, "is_ace2": ace
+                })
+        apply_sakuya_ace3_to_cards(p, team_cards)
+        apply_equipment_to_cards(p, team_cards)
+        combatants.append({
+            "uid": uid, "username": p["username"], "level": p["level"],
+            "team_cards": team_cards, "current_card_index": 0,
+            "is_alive": len(team_cards) > 0, "total_dmg": 0,
+            "yukari_station_used": False, "yukari_lastword_used": False,
+            "sakuya_stun_used": False, "reimu_invul_used": False, "marisa_spark_used": False,
+            "flandre_used": False, "reisen_used": False, "cirno_freeze_used": False,
+            "seiki_seal_used": False, "seiki_spark_used": False, "seiki_heal_used": False,
+            "seiki_used_turn": -1, "seiki_invul_turn": -1, "t4_invul_turn": -1, "used_turn": -1,
+            "seal_used": False, "bong_used": False, "med_used": False,
+            "mahoraga_adapt_turns": 0, "t3_state": {}, "t4_state": {}, "t5_state": {}, "t6_state": {}, "s3_state": {}
+        })
+
+    max_hp = cfg["hp"]
+    power = cfg["power"]
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
+        "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
+        "true_cap": int(max_hp * 0.50), "true_accum": 0,
+        "boss_type": "allain", "boss_name": cfg["name"], "active": [],
+        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+    }
+
+    init_embed = discord.Embed(
+        title="⚔️ ĐẠI CHIẾN BẮT ĐẦU: ALLAIN - Á LIÊN SONG KIẾM",
+        description=(
+            f"🌸 **Reimu:** *\"{cfg['reimu_quote']}\"*\n\n"
+            f"🔥 **{len(combatants)} Dũng Giả** đã dàn trận nghênh chiến! Theo dõi từng hiệp trực tiếp bên dưới!"
+        ),
+        color=0x06B6D4
+    )
+    init_embed.set_thumbnail(url=cfg["image"])
+    init_embed.add_field(
+        name=f"❤️ Máu {cfg['name']}:",
+        value=f"`{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP** | ⚡ SPD **{BOSS_SPEED['allain']:,}**",
+        inline=False
+    )
+    battle_msg = await channel.send(embed=init_embed)
+    await asyncio.sleep(2.0)
+
+    rounds = 0
+    dt_turns = 0
+    dr30_turns = 0
+    all_turns = []
+
+    while B["hp"] > 0 and rounds < ALLAIN_BOSS_MAX_ROUNDS:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        front = [c["team_cards"][c["current_card_index"]] for c in active]
+        n = len(front)
+        B["stunned"] = False
+        B["gif"] = None
+        B["active"] = active
+        B["locked_now"] = B["fate"] > 0
+        if B["fate"] > 0:
+            B["fate"] -= 1
+        B["boss_spd_buff_pct"] = T11_DT_SPD_PCT if dt_turns > 0 else 0.0
+        notes = []
+        boss_fx = []
+
+        # ---------- Debuff đang đè lên Boss ----------
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _al_boss_rand.random() < 0.20:
+                B["hp"] = max(0, B["hp"] - power)
+                boss_fx.append(f"🌀 **[Red Eye Mind]** Boss mất kiểm soát, tự gây **{power:,} DMG** lên bản thân! (Còn {B['mind']} lượt)")
+        if B["molten"] > 0:
+            B["molten"] -= 1
+            applied, B["true_accum"], _cap = apply_raid_true_damage(int(max_hp * 0.02), B["true_accum"], B["true_cap"], "Bỏng Mặt Đất (Utsuho)")
+            if applied > 0:
+                B["hp"] = max(0, B["hp"] - applied)
+                boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
+
+        # ---------- Lượt đánh của người chơi ----------
+        round_dmg = 0
+        dodged_logs = []
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            d = _jt_player_attack(c, ac, rounds, B, notes)
+            # Double Team của Boss: 40% né hoàn toàn đòn đánh của từng thẻ tiền tuyến
+            if dt_turns > 0 and d > 0 and _al_boss_rand.random() < T11_DT_DODGE:
+                dodged_logs.append(f"👥 **[Double Team - Né 40%]** Boss Allain phân thân **né hoàn toàn** đòn của **{ac['name']}** ({c['username']})!")
+                d = 0
+            round_dmg += d
+            c["total_dmg"] += d
+
+        # Giảm 30% sát thương nhận (Kiếm Tất Sát! 2 turn)
+        actual_dmg = round_dmg
+        if dr30_turns > 0 and actual_dmg > 0:
+            reduced = int(actual_dmg * T11_TS_DR_PCT)
+            actual_dmg = max(0, actual_dmg - reduced)
+            boss_fx.append(f"🛡️ **[Kiếm Tất Sát - Giảm 30% ST]** Boss Allain giảm **-{reduced:,} DMG** (chỉ nhận **{actual_dmg:,} DMG**)! *(Còn {dr30_turns - 1} turn)*")
+
+        B["hp"] = max(0, B["hp"] - actual_dmg)
+        player_atk_str = f"Toàn quân gây **{actual_dmg:,} DMG** lên Allain!"
+        if dodged_logs:
+            player_atk_str += "\n" + "\n".join(dodged_logs)
+
+        # ---------- Lượt hành động của Boss Allain ----------
+        action_log = ""
+        hit_logs = []
+        dt_cast_now = False
+        dr_cast_now = False
+
+        if B["hp"] <= 0:
+            action_log = "💥 **Allain - Á Liên Song Kiếm đã bị đánh bại! Tàn ảnh song kiếm tan biến!**"
+        else:
+            ice_block = False
+            if B["ice"] > 0:
+                B["ice"] -= 1
+                if _al_boss_rand.random() < 0.40:
+                    ice_block = True
+
+            # Bị choáng -> NGẮT ngay trạng thái Double Team (buff tốc chạy & né 40%)
+            if B["stunned"] or ice_block:
+                if dt_turns > 0:
+                    dt_turns = 0
+                    B["boss_spd_buff_pct"] = 0.0
+                    boss_fx.append("💫 **[Ngắt Trạng Thái]** Boss Allain bị choáng → hiệu ứng **Double Team** (né 40% & +5% SPD / Song Hành) bị **NGẮT** ngay lập tức!")
+                if B["stunned"]:
+                    action_log = "❄️ Allain bị choáng/ngưng động, không thể ra đòn trong hiệp này!"
+                else:
+                    action_log = "❄️ **[Ice spear]** Giáo băng cầm chân Allain (40%), Boss không thể tấn công lượt này!"
+            else:
+                # Passive Song Hành (tính từ buff SPD hiện tại, KHÔNG tính speed gốc 3,500)
+                bonus_spd, sh_pct = _allain_boss_song_hanh(B["boss_spd_buff_pct"])
+                sh_mult = 1.0 + sh_pct
+                if sh_pct > 0:
+                    boss_fx.append(f"⚡ **[Passive - Song Hành]** Boss Allain có **+{bonus_spd} SPD** từ skill → cộng thêm **+{int(round(sh_pct * 100))}% sát thương**!")
+
+                # Roll kỹ năng Boss (Double Team 25% | Tà Kiếm 25% | Kiếm Tất Sát! 10%)
+                chosen = None
+                if not B["locked_now"]:
+                    opts = []
+                    if dt_turns <= 0 and B["erased"] != "double_team":
+                        opts.append(("dt", ALLAIN_BOSS_DT_CHANCE))
+                    if B["erased"] != "ta_kiem":
+                        opts.append(("tk", ALLAIN_BOSS_TK_CHANCE))
+                    if B["erased"] != "kiem_tat_sat":
+                        opts.append(("ts", ALLAIN_BOSS_TS_CHANCE))
+                    roll = _al_boss_rand.random()
+                    acc = 0.0
+                    for key, ch in opts:
+                        acc += ch
+                        if roll < acc:
+                            chosen = key
+                            break
+                else:
+                    action_log = "⛓️ **[Fate loop]** Kỹ năng của Allain bị khóa, chỉ có thể đánh thường!\n"
+
+                # Ghi nhận máu tiền tuyến trước khi Boss đánh (để tính Cuồng Huyết 5%)
+                hp_marks = [c["team_cards"][c["current_card_index"]]["current_hp"] for c in active]
+
+                if chosen == "dt":
+                    dt_turns = 2
+                    dt_cast_now = True
+                    B["boss_spd_buff_pct"] = T11_DT_SPD_PCT
+                    B["gif"] = T11_DOUBLE_TEAM_GIF
+                    action_log += (
+                        "👥 **[KỸ NĂNG] Allain** kích hoạt **Double Team (25%)**! "
+                        "Phân thân tạo **40% né tránh** và **+5% SPD (+175 SPD → kích hoạt Song Hành)** trong **2 turn**!"
+                    )
+                elif chosen == "tk":
+                    B["gif"] = T11_TAKIEM_GIF
+                    has_boost = dt_turns > 0
+                    tk_mult = T11_TK_BOOST_MULT if has_boost else T11_TK_BASE_MULT
+                    total = int(power * tk_mult * sh_mult)
+                    each = max(100, total // n)
+                    boost_txt = " *(đang tăng tốc → ×3!)*" if has_boost else " *(×1.5 gốc)*"
+                    sh_txt = f" × Song Hành (+{int(round(sh_pct * 100))}%)" if sh_pct > 0 else ""
+                    action_log += (
+                        f"🗡️ **[KỸ NĂNG] Allain** tung **Tà Kiếm (25%)**{boost_txt}{sh_txt}! "
+                        f"Chém liên hoàn tổng **{total:,} DMG**, chia đều **{each:,} DMG** lên {n} thẻ tiền tuyến!"
+                    )
+                    for c in active:
+                        _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds)
+                elif chosen == "ts":
+                    B["gif"] = T11_TATSAT_GIF
+                    dr30_turns = 2
+                    dr_cast_now = True
+                    action_log += (
+                        "⚔️💥 **[KỸ NĂNG] Allain** tung **Kiếm Tất Sát! (10%)**! "
+                        "Gây **25% Máu Tối Đa** lên **TOÀN BỘ tiền tuyến** và **giảm 30% sát thương Boss phải nhận trong 2 turn tới**!"
+                    )
+                    for c in active:
+                        ac = c["team_cards"][c["current_card_index"]]
+                        ts_dmg = max(1, int(ac["max_hp"] * T11_TS_HP_PCT))
+                        _jt_boss_hit(c, ac, ts_dmg, B, hit_logs, rounds)
+                else:
+                    total = int(power * sh_mult)
+                    each = max(100, total // n)
+                    sh_txt = f" *(Song Hành +{int(round(sh_pct * 100))}%)*" if sh_pct > 0 else ""
+                    action_log += f"⚔️ Allain đánh thường tổng **{total:,} DMG**{sh_txt}, chia đều **{each:,} DMG** lên {n} thẻ tiền tuyến!"
+                    for c in active:
+                        _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
+
+                # Passive Cuồng Huyết: hồi 5% lượng sát thương thực tế đã gây ra
+                dealt_total = 0
+                for idx_c, c in enumerate(active):
+                    ac = c["team_cards"][c["current_card_index"]]
+                    dealt_total += max(0, hp_marks[idx_c] - ac["current_hp"])
+                if dealt_total > 0 and B["hp"] > 0:
+                    heal_amt = int(dealt_total * ALLAIN_BOSS_LIFESTEAL * B.get("heal_mult", 1.0))
+                    if heal_amt > 0:
+                        old_hp = B["hp"]
+                        B["hp"] = min(max_hp, B["hp"] + heal_amt)
+                        gained = B["hp"] - old_hp
+                        if gained > 0:
+                            boss_fx.append(f"🩸 **[Passive - Cuồng Huyết]** Boss Allain gây **{dealt_total:,} DMG** → hồi **+{gained:,} HP** (5% sát thương gây ra)!")
+
+        if hit_logs:
+            action_log += "\n" + "\n".join(hit_logs)
+
+        # Tick thời hạn Double Team & Giảm 30% ST (không giảm ở ngay turn vừa cast để đủ 2 turn trọn vẹn)
+        if dt_turns > 0 and not dt_cast_now:
+            dt_turns -= 1
+            if dt_turns <= 0:
+                dt_turns = 0
+                B["boss_spd_buff_pct"] = 0.0
+                boss_fx.append("💨 **[Double Team]** Phân thân của Boss Allain tan biến (+5% SPD & Song Hành đã reset).")
+        if dr30_turns > 0 and not dr_cast_now:
+            dr30_turns -= 1
+
+        # ---------- Sau lượt Boss: Raid Speed Log + Né/Phản + Thay thẻ ----------
+        action_log += t7_raid_after_boss(active, action_log)
+        kasen_restore_guard(active)
+        tick_wonder_guard(active)
+        restore_t4_save_loop(active, rounds)
+
+        push_logs = []
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                _g = sakuya3_raid_revive(c, push_logs)
+                if _g:
+                    B["gif"] = _g
+                    continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** ({c['username']}) gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        status = []
+        for c in combatants:
+            if c["current_card_index"] < len(c["team_cards"]):
+                cur = c["team_cards"][c["current_card_index"]]
+                status.append(f"• **{c['username']}**: {cur['name']} (❤️ {max(0, cur['current_hp']):,}/{cur['max_hp']:,} HP)")
+            else:
+                status.append(f"• **{c['username']}**: ☠️ Đã tử trận")
+
+        status_str = "\n".join(status)
+        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False)]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes)), False))
+        if boss_fx:
+            fields.append(("🌀 Nội Tại & Hiệu Ứng Boss:", _jt_cut("\n".join(boss_fx)), False))
+        fields.append(("👺 Phản Kích Của Boss:", _jt_cut(action_log), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs)), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut(status_str), False))
+
+        round_embed = discord.Embed(
+            title=f"⚔️ HIỆP {rounds} - ALLAIN - Á LIÊN SONG KIẾM",
+            description=f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**",
+            color=0x06B6D4
+        )
+        for fname, fval, finl in fields:
+            round_embed.add_field(name=fname, value=fval, inline=finl)
+        if B["gif"]:
+            round_embed.set_image(url=B["gif"])
+        else:
+            round_embed.set_thumbnail(url=cfg["image"])
+
+        all_turns.append({
+            "round": rounds, "phase": 1,
+            "title": f"Hiệp {rounds}: Allain - Á Liên Song Kiếm",
+            "short_label": f"H{rounds} - Allain",
+            "short_desc": f"Boss còn {B['hp']:,} HP",
+            "desc": f"⚔️ **{cfg['name']}**\n❤️ Máu Boss: `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**",
+            "color": 0x06B6D4, "image": B["gif"], "fields": fields
+        })
+        try:
+            await battle_msg.edit(embed=round_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(3.0)
+
+    # ---------- KẾT QUẢ TRẬN ĐẤU ----------
+    if B["hp"] > 0:
+        fail = discord.Embed(
+            title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC ALLAIN - Á LIÊN SONG KIẾM!",
+            description=(
+                f"⚔️ Trận chiến kết thúc sau **{rounds} hiệp** — Allain còn **{B['hp']:,}/{max_hp:,} HP**.\n"
+                "⏳ Hồi chiêu Boss **15 phút** đã kích hoạt!"
+            ),
+            color=0xEF4444
+        )
+        fail.set_thumbnail(url=cfg["image"])
+        await channel.send(embed=fail, view=OpenDetailsView(all_turns))
+        return
+
+    total_dmg = sum(c["total_dmg"] for c in combatants)
+    lines = []
+    for uid in participants:
+        p = get_player(uid)
+        old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        got = _allain_boss_reward(p)
+        save_player(p)
+        new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else ""
+        lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
+
+    final = discord.Embed(
+        title="🏆 KẾT QUẢ ĐẠI CHIẾN: ALLAIN - Á LIÊN SONG KIẾM - TOÀN THẮNG!",
+        description=(
+            "🌸 **Reimu thở phào:** *\"Chà, thanh song kiếm đó nhanh thật đấy! May mà cả đội đã trụ vững!\"*\n\n"
+            f"⚔️ **Hạ gục sau:** **{rounds} hiệp** *(Single Phase)*\n"
+            f"💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**\n"
+            "⏳ **Hồi chiêu Boss tiếp theo:** **15 phút**"
+        ),
+        color=0x10B981
+    )
+    final.set_thumbnail(url=cfg["image"])
+    chunk, clen, idx = [], 0, 1
+    for ln in lines:
+        if chunk and clen + len(ln) > 950:
+            final.add_field(name=f"🎁 Phần Thưởng (nhóm {idx}):", value="\n".join(chunk), inline=False)
+            chunk, clen, idx = [], 0, idx + 1
+        chunk.append(_jt_cut(ln, 900))
+        clen += len(ln) + 1
+    if chunk:
+        final.add_field(name=f"🎁 Phần Thưởng (nhóm {idx}):", value="\n".join(chunk), inline=False)
+    await channel.send(embed=final, view=OpenDetailsView(all_turns))
+
+
+# ==============================================================================
+# 3. DISPATCH TRẬN & SPAWN PHÒNG CHỜ BOSS ALLAIN
+# ==============================================================================
+_AL_PREV_EXECUTE_RAID = execute_raid
+async def execute_raid(channel, raid_data):
+    global active_raid, boss_cooldown_until
+    if raid_data.get("boss_type") != "allain":
+        return await _AL_PREV_EXECUTE_RAID(channel, raid_data)
+    active_raid = None
+    boss_cooldown_until = max(boss_cooldown_until, time.time() + ALLAIN_BOSS_CONFIG["cooldown_seconds"])
+    n = len(raid_data.get("participants", []) or [])
+    f = boss_scale_factor(n)
+    tok_s = _BOSS_SCALE.set(f)
+    tok_r = _RG_RAID_CTX.set(True)
+    try:
+        if f > 1.0:
+            try:
+                await channel.send(embed=_bs_notice_embed(raid_data, n, f))
+            except Exception:
+                pass
+        await execute_allain_raid(channel, raid_data)
+    finally:
+        _RG_RAID_CTX.reset(tok_r)
+        _BOSS_SCALE.reset(tok_s)
+
+_AL_PREV_SPAWN = spawn_boss_raid
+async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
+    global active_raid, boss_cooldown_until
+    if boss_type != "allain":
+        return await _AL_PREV_SPAWN(channel, author, boss_type=boss_type, admin=admin)
+
+    if active_raid is not None:
+        if active_raid.get("task") and not active_raid["task"].done():
+            active_raid["task"].cancel()
+        active_raid = None
+
+    cfg = ALLAIN_BOSS_CONFIG
+    raid_data = {
+        "channel_id": channel.id, "boss_type": "allain", "boss_config": cfg,
+        "participants": [], "names": [],
+        "created_at": datetime.now().isoformat(), "created_timestamp": time.time(),
+        "start_event": asyncio.Event(), "started": False, "closed": False,
+        "msg": None, "view": None, "task": None
+    }
+    active_raid = raid_data
+    is_admin = (author is not None) and admin
+    title = ("🚨 [ADMIN TRIỆU HỒI] BOSS RAID: ALLAIN - Á LIÊN SONG KIẾM!" if is_admin
+             else "🚨 BOSS RAID: ALLAIN - Á LIÊN SONG KIẾM!")
+    admin_line = f"👑 **Được triệu hồi bởi Admin:** {author.mention}\n\n" if is_admin else ""
+    embed = discord.Embed(
+        title=title,
+        description=f"{admin_line}🌸 **Reimu:** *\"{cfg['reimu_quote']}\"*\n\n⚔️ **{cfg['name']} xuất hiện!**\n*{cfg['desc']}*",
+        color=0x06B6D4
+    )
+    embed.set_image(url=cfg["image"])
+    embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP** *(Single Phase)*", inline=True)
+    embed.add_field(name="⚔️ Sát Thương:", value=f"**{cfg['power']:,} DMG** *(chia đều tiền tuyến)*", inline=True)
+    embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"**{get_boss_speed('allain', 1):,}** *(Single Phase)*", inline=True)
+    embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
+    embed.add_field(
+        name="⚔️ Nội Tại & Bộ Kỹ Năng:",
+        value=(
+            "• ⚡ **Song Hành (Passive):** Cứ **5 SPD cộng thêm từ skill** (không tính SPD gốc) → **+5% sát thương** (quy tròn); reset khi mất buff SPD.\n"
+            "• 🩸 **Cuồng Huyết (Passive):** Hồi máu bằng **5% lượng sát thương gây ra**.\n"
+            "• 👥 **Double Team (25% - không giới hạn):** Phân thân **40% né tránh** & **+5% SPD** trong **2 turn** *(bị ngắt nếu dính choáng)*.\n"
+            "• 🗡️ **Tà Kiếm (25% - không giới hạn):** Chém liên hoàn **×1.5 DMG** (hoặc **×3.0 DMG** khi đang tăng tốc), chia đều tiền tuyến.\n"
+            "• ⚔️💥 **Kiếm Tất Sát! (10%):** Gây **25% Máu Tối Đa của TẤT CẢ đối phương** & giảm **30% sát thương Boss nhận vào trong 2 turn tới**!"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="🎁 Phần Thưởng Chiến Thắng:",
+        value=(
+            f"• ✨ **{ALLAIN_BOSS_XP_FLAT:,} XP** (100%) | **50%** nhận thêm **×{ALLAIN_BOSS_XP_MULT:g} XP** cấp hiện tại\n"
+            "• ⚔️ **5%** rơi **Allain Shard** *(đổi thẻ [T] #t11 Allain)*\n"
+            "• 🩸 **1%** rơi vũ khí **Quỷ Kiếm** *(+55 ATK, hút máu 15% đánh thường / 5% skill — trade được)*"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="⏱️ Thời Gian Chuẩn Bị (2 Phút):",
+        value="Có **2 phút** để bấm **'Tham Gia'**. Hết giờ sẽ tự khai màn nếu có người tham gia!",
+        inline=False
+    )
+    embed.set_footer(text=f"Bấm 'Tham Gia' để xuất trận • Miễn phí • {'Admin Force Spawn' if is_admin else 'Mở bằng /raid'}")
+    view = RaidJoinView(raid_data)
+    raid_data["view"] = view
+    msg = await channel.send(embed=embed, view=view)
+    raid_data["msg"] = msg
+    raid_data["task"] = asyncio.create_task(raid_timer_lifecycle(channel, raid_data, view))
+
+# ===================== HẾT KHỐI QUỶ KIẾM + BOSS RAID ALLAIN =====================
 
 import sys
 
