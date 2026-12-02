@@ -13385,7 +13385,7 @@ async def prefix_boss_status(ctx, *args):
     app_commands.Choice(name="Kujo Jotaro - Stone Ocean (110k HP / 9k5 DMG)", value="jotaro"),
     app_commands.Choice(name="Giorno Giovanna - Trùm Mafia Nước Ý", value="giorno"),
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
-    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 6k7 DMG)", value="allain"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 9k DMG)", value="allain"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_boss: str = "random"):
@@ -13408,7 +13408,7 @@ async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_b
     app_commands.Choice(name="Seiki Dị Hình - Dị Tà Đệ Nhất Pháp Sư", value="seiki"),
     app_commands.Choice(name="Reimu Dị Hình - 2 Phase Siêu Cấp", value="reimu"),
     app_commands.Choice(name="Kujo Jotaro - Stone Ocean (110k HP / 9k5 DMG)", value="jotaro"),
-    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 6k7 DMG)", value="allain"),
+    app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 9k DMG)", value="allain"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_admin_boss_spawn(interaction: discord.Interaction, loai_boss: str = "random"):
@@ -36701,11 +36701,12 @@ ALLAIN_BOSS_CONFIG = _ScaledBossCfg({
     "reimu_quote": "Tốc độ song kiếm đó... nhanh đến mức để lại tàn ảnh! Mọi người đừng để hắn tích tốc độ!",
     "image": ALLAIN_BOSS_IMG,
     "hp": 100000,
-    "power": 6700,
+    "power": 9000,
     "speed": 3500,
     "max_players": 6,
     "cooldown_seconds": 15 * 60,
 })
+EQUIP_BOSS["allain"] = (QUY_KIEM_ID, "giap_gaia")   # Boss Allain trang bị Quỷ Kiếm + Giáp Gaia
 BOSS_SPEED["allain"] = 3500
 RAID_BOSS_LABELS["allain"] = "Allain - Á Liên Song Kiếm"
 RAID_BOSS_ALIASES.update({
@@ -36801,14 +36802,16 @@ async def execute_allain_raid(channel, raid_data):
             "mahoraga_adapt_turns": 0, "t3_state": {}, "t4_state": {}, "t5_state": {}, "t6_state": {}, "s3_state": {}
         })
 
-    max_hp = cfg["hp"]
-    power = cfg["power"]
+    # Trang bị của Boss Allain: Giáp Gaia (+800 HP, -5% ST skill, hồi 1.5% HP khi nhận ST) & Quỷ Kiếm (+55 ATK, hút máu 15% đánh thường / 5% skill)
+    max_hp = cfg["hp"] + GAIA_HP
+    power = cfg["power"] + QUY_KIEM_ATK
     B = {
         "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
         "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
         "true_cap": int(max_hp * 0.50), "true_accum": 0,
         "boss_type": "allain", "boss_name": cfg["name"], "active": [],
         "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+        "eq_gaia": True, "eq_quy_kiem": True,
     }
 
     init_embed = discord.Embed(
@@ -36890,6 +36893,14 @@ async def execute_allain_raid(channel, raid_data):
 
         B["hp"] = max(0, B["hp"] - actual_dmg)
         player_atk_str = f"Toàn quân gây **{actual_dmg:,} DMG** lên Allain!"
+        # Trang bị Giáp Gaia của Boss: hồi 1,5% máu tối đa khi chịu sát thương
+        if B.get("eq_gaia") and B["hp"] > 0 and actual_dmg > 0:
+            _gh = int(max_hp * GAIA_HEAL_PCT * B.get("heal_mult", 1.0))
+            if _gh > 0:
+                _gold = B["hp"]
+                B["hp"] = min(max_hp, B["hp"] + _gh)
+                if B["hp"] > _gold:
+                    boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Allain chịu sát thương và hồi **+{B['hp'] - _gold:,} HP** (1,5% máu tối đa)!")
         if dodged_logs:
             player_atk_str += "\n" + "\n".join(dodged_logs)
 
@@ -36991,19 +37002,31 @@ async def execute_allain_raid(channel, raid_data):
                     for c in active:
                         _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
 
-                # Passive Cuồng Huyết: hồi 5% lượng sát thương thực tế đã gây ra
+                # Passive Cuồng Huyết (5%) + Trang bị Quỷ Kiếm (15% đánh thường / 5% skill)
                 dealt_total = 0
                 for idx_c, c in enumerate(active):
                     ac = c["team_cards"][c["current_card_index"]]
                     dealt_total += max(0, hp_marks[idx_c] - ac["current_hp"])
                 if dealt_total > 0 and B["hp"] > 0:
-                    heal_amt = int(dealt_total * ALLAIN_BOSS_LIFESTEAL * B.get("heal_mult", 1.0))
+                    hm = B.get("heal_mult", 1.0)
+                    heal_amt = int(dealt_total * ALLAIN_BOSS_LIFESTEAL * hm)
                     if heal_amt > 0:
                         old_hp = B["hp"]
                         B["hp"] = min(max_hp, B["hp"] + heal_amt)
                         gained = B["hp"] - old_hp
                         if gained > 0:
                             boss_fx.append(f"🩸 **[Passive - Cuồng Huyết]** Boss Allain gây **{dealt_total:,} DMG** → hồi **+{gained:,} HP** (5% sát thương gây ra)!")
+                    if B.get("eq_quy_kiem"):
+                        qk_is_skill = chosen in ("tk", "ts")
+                        qk_rate = QUY_KIEM_SKILL_HEAL if qk_is_skill else QUY_KIEM_NORMAL_HEAL
+                        qk_heal = int(dealt_total * qk_rate * hm)
+                        if qk_heal > 0:
+                            old_hp = B["hp"]
+                            B["hp"] = min(max_hp, B["hp"] + qk_heal)
+                            gained = B["hp"] - old_hp
+                            if gained > 0:
+                                qk_txt = "5% skill" if qk_is_skill else "15% đánh thường"
+                                boss_fx.append(f"🩸 **[Quỷ Kiếm - Boss]** Allain hút máu hồi **+{gained:,} HP** ({qk_txt})!")
 
         if hit_logs:
             action_log += "\n" + "\n".join(hit_logs)
@@ -37204,9 +37227,17 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
         color=0x06B6D4
     )
     embed.set_image(url=cfg["image"])
-    embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP** *(Single Phase)*", inline=True)
-    embed.add_field(name="⚔️ Sát Thương:", value=f"**{cfg['power']:,} DMG** *(chia đều tiền tuyến)*", inline=True)
+    embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp'] + GAIA_HP:,} HP** *(100k + {GAIA_HP} Gaia • Single Phase)*", inline=True)
+    embed.add_field(name="⚔️ Sát Thương:", value=f"**{cfg['power'] + QUY_KIEM_ATK:,} DMG** *(9k + {QUY_KIEM_ATK} Quỷ Kiếm • chia đều)*", inline=True)
     embed.add_field(name="⚡ Tốc Độ Boss (SPD):", value=f"**{get_boss_speed('allain', 1):,}** *(Single Phase)*", inline=True)
+    embed.add_field(
+        name="🎒 Trang Bị Của Allain:",
+        value=(
+            f"• 🛡️ **Giáp Gaia:** +{GAIA_HP:,} HP, giảm **5% sát thương từ skill**, chịu sát thương hồi **1,5% máu tối đa**.\n"
+            f"• 🩸 **Quỷ Kiếm:** +{QUY_KIEM_ATK} ATK, đòn đánh thường hút máu **15% sát thương**, skill hút máu **5% sát thương**."
+        ),
+        inline=False
+    )
     embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
     embed.add_field(
         name="⚔️ Nội Tại & Bộ Kỹ Năng:",
