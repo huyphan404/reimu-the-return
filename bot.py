@@ -3738,17 +3738,6 @@ async def execute_raid(channel, raid_data):
         t3_notif = None
         turn_image = FATERIA_BOSS_CONFIG["passive"]["gif"] if fateria_save_loop_active else None
 
-        if not player_skills_locked:
-            for c in active_combatants:
-                ac = c["team_cards"][c["current_card_index"]]
-                if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"]:
-                    if random.random() < 0.40:
-                        c["sakuya_stun_used"] = True
-                        boss_stunned = True
-                        turn_image = EVOL_CONFIG[18]["skill_gif"]
-                        sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN** mất lượt!"
-                        break
-
         boss_cirno_spd_active = False
         if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
@@ -3765,291 +3754,775 @@ async def execute_raid(channel, raid_data):
                     f"Boss mất lượt! (Còn {esdeath_ally_freeze_turns} lượt)"
                 )
 
+        _ord = _raid_turn_order(active_combatants, boss_type, boss_cfg["name"], 1, p1_rounds, L=locals())
+        _tb_notes = list(_ord["notes"])
+        if _ord["pre_stun"]:
+            boss_stunned = True
+
         seiki_invul = False
         seiki_action = "normal"
-        if boss_type == "seiki" and not boss_stunned and not boss_skills_locked_this_turn:
-            if boss_skill_erased == "multi_spark":
-                seiki_spark_turns = 0
-            if seiki_spark_turns > 0:
-                seiki_spark_turns -= 1
-                seiki_action = "spark_active"
-            else:
-                roll_s = random.random()
-                if roll_s < 0.15 and boss_skill_erased != "multi_spark":
-                    seiki_spark_turns = 2
-                    seiki_action = "spark_start"
-                elif 0.15 <= roll_s < 0.35 and boss_skill_erased != "fantasy_seal":
-                    seiki_invul = True
-                    seiki_action = "fantasy_seal"
-                elif 0.35 <= roll_s < 0.55 and boss_skill_erased != "blitz_attack":
-                    seiki_action = "blitz_attack"
-                else:
-                    seiki_action = "normal"
-
         round_player_dmg = 0
+        round_eff_dmg = 0
         ice_spear_blocked_logs = []
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            if ice_spear_active_this_turn and random.random() < 0.40:
-                ice_spear_blocked_logs.append(f"❄️ **[Ice spear]** **{ac['name']}** ({c['username']}) bị giáo băng cầm chân (40%), không thể tấn công trong lượt này!")
-                continue
-            card_dmg = ac["power"]
-            if player_skills_locked:
-                round_player_dmg += card_dmg
-                c["total_dmg"] += card_dmg
-                continue
-            if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
-                if random.random() < 0.30:
-                    c["marisa_spark_used"] = True
-                    card_dmg = int(card_dmg * 2.5)
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[19]["skill_gif"]
-                    marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss!"
+        _tb_atk_lines = []
+        push_logs = []
+        boss_action_log = ""
 
-            # Kỹ năng Yukari Ace 2 tấn công:
-            if ac["cid"] == 4 and ac.get("is_ace2"):
-                if not c.get("yukari_station_used") and random.random() < 0.30:
-                    c["yukari_station_used"] = True
-                    card_dmg = int(card_dmg * 2.2)
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                    c["yukari_lastword_used"] = True
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_stunned = True
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/03/4b/epgnCZ5A8KOdm.gif"
-                    yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN đối thủ**!"
+        for _tb_stage in ("fast", "boss", "slow"):
+            if _tb_stage in ("fast", "slow"):
+                _tb_list = _ord[_tb_stage]
+                if p1_hp <= 0 or not _tb_list:
+                    continue
+                for c in _tb_list:
+                    ac = c["team_cards"][c["current_card_index"]]
+                    if _tb_stage == "slow" and ac["current_hp"] <= 0:
+                        _tb_atk_lines.append(
+                            f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                        )
+                        continue
+                    if ice_spear_active_this_turn and random.random() < 0.40:
+                        ice_spear_blocked_logs.append(f"❄️ **[Ice spear]** **{ac['name']}** ({c['username']}) bị giáo băng cầm chân (40%), không thể tấn công trong lượt này!")
+                        continue
+                    _was_stunned = boss_stunned
+                    card_dmg = ac["power"]
+                    if not player_skills_locked:
+                        if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"] and not boss_stunned:
+                            if random.random() < 0.40:
+                                c["sakuya_stun_used"] = True
+                                boss_stunned = True
+                                turn_image = EVOL_CONFIG[18]["skill_gif"]
+                                sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN** mất lượt!"
+                        if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
+                            if random.random() < 0.30:
+                                c["marisa_spark_used"] = True
+                                card_dmg = int(card_dmg * 2.5)
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[19]["skill_gif"]
+                                marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss!"
 
-            if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
-                if random.random() < 0.25:
-                    c["flandre_used"] = True
-                    raw_rip = int(p1_hp * 0.30)
-                    actual_rip, p1_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p1_true_dmg_accum, p1_true_cap, "Ripples of 495 Years (Flandre)")
-                    p1_hp = max(0, p1_hp - actual_rip)
-                    c["total_dmg"] += actual_rip
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[9]["skill_gif"]
-                    if actual_rip > 0:
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss!"
+                        # Kỹ năng Yukari Ace 2 tấn công:
+                        if ac["cid"] == 4 and ac.get("is_ace2"):
+                            if not c.get("yukari_station_used") and random.random() < 0.30:
+                                c["yukari_station_used"] = True
+                                card_dmg = int(card_dmg * 2.2)
+                                if not turn_image:
+                                    turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
+                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
+                            elif not c.get("yukari_lastword_used") and random.random() < 0.25:
+                                c["yukari_lastword_used"] = True
+                                card_dmg = int(card_dmg * 3.5)
+                                boss_stunned = True
+                                if not turn_image:
+                                    turn_image = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/03/4b/epgnCZ5A8KOdm.gif"
+                                yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN đối thủ**!"
+
+                        if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
+                            if random.random() < 0.25:
+                                c["flandre_used"] = True
+                                raw_rip = int(p1_hp * 0.30)
+                                actual_rip, p1_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p1_true_dmg_accum, p1_true_cap, "Ripples of 495 Years (Flandre)")
+                                p1_hp = max(0, p1_hp - actual_rip)
+                                c["total_dmg"] += actual_rip
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[9]["skill_gif"]
+                                if actual_rip > 0:
+                                    flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss!"
+                                else:
+                                    flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
+                                if cap_rip_msg:
+                                    flandre_notif += f"\n{cap_rip_msg}"
+
+                        if ac["cid"] == 12 and ac["is_ace2"]:
+                            raw_gungnir = int(p1_max_hp * 0.03)
+                            actual_gungnir, p1_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Thương Đỏ Gungnir (Remilia)")
+                            card_dmg += actual_gungnir
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[12]["skill_gif"]
+                            if actual_gungnir > 0:
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss)!"
+                            else:
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                            if cap_gungnir_msg:
+                                remilia_notif += f"\n{cap_gungnir_msg}"
+
+                        if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
+                            if random.random() < 0.25:
+                                c["reisen_used"] = True
+                                boss_mind_turns = 4
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[21]["skill_gif"]
+                                reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
+
+                        if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
+                            if random.random() < 0.40:
+                                c["cirno_freeze_used"] = True
+                                boss_freeze_debuff_turns = 2
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[23]["skill_gif"]
+                                cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng đối thủ: Trong 2 turn tiếp theo Boss bị **giảm 25% SPD**!"
+
+                        if ac["cid"] == 13 and ac["is_ace2"]:
+                            if random.random() < 0.30:
+                                card_dmg = int(card_dmg * 3.5)
+                                boss_molten_ground_turns = 3
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[13]["skill_gif"]
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+
+                        if str(ac["cid"]).lower() == "t1":
+                            if ac.get("is_ace2"):
+                                _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_boss=True)
+                                if _t1.get("multiplier", 1.0) > 1.0:
+                                    card_dmg = int(card_dmg * _t1["multiplier"])
+                                if _t1["bonus"]:
+                                    raw_cleave = _t1["bonus"]
+                                    actual_cleave, p1_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p1_true_dmg_accum, p1_true_cap, "Cleave (Seiki Ace 2)")
+                                    card_dmg += actual_cleave
+                                    if cap_cleave_msg:
+                                        _t1["logs"].append(cap_cleave_msg)
+                                if _t1["direct"]:
+                                    raw_bong = _t1["direct"]
+                                    actual_bong, p1_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p1_true_dmg_accum, p1_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
+                                    p1_hp = max(0, p1_hp - actual_bong)
+                                    c["total_dmg"] += actual_bong
+                                    if cap_bong_msg:
+                                        _t1["logs"].append(cap_bong_msg)
+                                if _t1.get("invul"):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    c["seiki_invul_turn"] = p1_rounds
+                                if _t1["disable"]:
+                                    boss_skill_erased, erase_msg = apply_bong_khai_niem_boss(boss_type, 1, boss_skill_erased)
+                                    _t1["logs"].append(erase_msg)
+                                    if boss_skill_erased == "multi_spark":
+                                        seiki_spark_turns = 0
+                                        if seiki_action in ("spark_start", "spark_active"):
+                                            seiki_action = "normal"
+                                    elif boss_skill_erased == "fantasy_seal" and seiki_action == "fantasy_seal":
+                                        seiki_invul = False
+                                        seiki_action = "normal"
+                                    elif boss_skill_erased == "blitz_attack" and seiki_action == "blitz_attack":
+                                        seiki_action = "normal"
+                                    elif boss_skill_erased == "save_loop":
+                                        fateria_save_loop_active = False
+                                if _t1["heal"]:
+                                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + int(_t1["heal"] * player_heal_mult))
+                                if _t1["gif"] and not turn_image:
+                                    turn_image = _t1["gif"]
+                                t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
+                            elif c.get("seiki_used_turn") != p1_rounds:
+                                if not c.get("seiki_spark_used") and random.random() < 0.30:
+                                    c["seiki_spark_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    card_dmg = int(card_dmg * 1.5)
+                                    if not turn_image:
+                                        turn_image = T1_SPARK_GIF
+                                    marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss!"
+                                elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
+                                    c["seiki_heal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    heal_val = int(ac["max_hp"] * 0.30 * player_heal_mult)
+                                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
+                                    if not turn_image:
+                                        turn_image = T1_HEAL_GIF
+                                    passive_log = (passive_log + "\n" if passive_log else "") + f"💚 **[Nhóm T] [#t1] Seiki** ({c['username']}) thi triển **Medicine Sign** (20%)! Hồi phục **+{heal_val:,} HP** cho bản thân! ({ac['current_hp']:,}/{ac['max_hp']:,} HP)"
+
+                        if str(ac["cid"]).lower() == "t2":
+                            heal_mahoraga = int(ac["max_hp"] * 0.05 * player_heal_mult)
+                            ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
+                            c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
+                            adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
+                            if random.random() < 0.30:
+                                card_dmg = int(card_dmg * 1.5)
+                                if not turn_image:
+                                    turn_image = T2_THOAI_MA_GIF
+                                t2_notif_str = (
+                                    f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
+                                    f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
+                                    f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss!"
+                                )
+                            else:
+                                if not turn_image:
+                                    turn_image = T2_PASSIVE_GIF
+                                t2_notif_str = (
+                                    f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
+                                    f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
+                                )
+                            t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+
+                        if str(ac["cid"]).lower() == "t3":
+                            t3_st = c.setdefault("t3_state", {})
+                            _t3 = t3_combat_turn(t3_st, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_ace2=ac.get("is_ace2"), heal_mult=player_heal_mult)
+                            card_dmg = int(card_dmg * _t3["multiplier"])
+                            if _t3["bonus_hp_dmg"] > 0:
+                                actual_hp_dmg, p1_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p1_true_dmg_accum, p1_true_cap, "Dark Chain (Kizuna)")
+                                card_dmg += actual_hp_dmg
+                                if cap_hp_msg:
+                                    _t3["logs"].append(cap_hp_msg)
+                            if _t3["gif"] and not turn_image:
+                                turn_image = _t3["gif"]
+                            t3_notif_str = "\n".join(_t3["logs"])
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
+
+                        if str(ac["cid"]).lower() == "t6":
+                            _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
+                            card_dmg = _t6["damage"]
+                            if _t6["gif"] and not turn_image:
+                                turn_image = _t6["gif"]
+                            if _t6["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
+                        if str(ac["cid"]).lower() == "t5":
+                            _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
+                            card_dmg = int(card_dmg * _t5["multiplier"])
+                            if _t5["stun"] or _t5["confuse"]:
+                                boss_stunned = True
+                            if _t5["gif"] and not turn_image:
+                                turn_image = _t5["gif"]
+                            if _t5["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
+                        if str(ac["cid"]).lower() == "t4":
+                            t4_st = c.setdefault("t4_state", {})
+                            _t4 = t4_combat_turn(t4_st, ac, f"Boss {boss_cfg['name']}", heal_mult=player_heal_mult, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
+                            card_dmg = int(card_dmg * _t4["multiplier"])
+                            if _t4["save_loop_invul"]:
+                                c["t4_invul_turn"] = p1_rounds
+                                c["t4_saved_hp"] = ac["current_hp"]
+                            if _t4["fate_loop_triggered"]:
+                                boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
+                                boss_skills_locked_this_turn = True
+                                if boss_type == "seiki":
+                                    seiki_invul = False
+                                    seiki_action = "normal"
+                                fateria_save_loop_active = False
+                            if _t4["heal_reduce_triggered"]:
+                                boss_heal_mult = 0.70
+                            if _t4["ice_spear_triggered"]:
+                                boss_ice_spear_turns = 2
+                            if _t4["gif"] and not turn_image:
+                                turn_image = _t4["gif"]
+                            if _t4["logs"]:
+                                t4_str = "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + t4_str
+
+                        if ac["cid"] == 18 and ac.get("is_ace3"):
+                            _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
+                            card_dmg = int(card_dmg * _s3["multiplier"])
+                            if _s3["stun"]:
+                                boss_stunned = True
+                            if _s3["gif"] and not turn_image:
+                                turn_image = _s3["gif"]
+                            if _s3["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
+
+                        _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
+                        if _ks_log:
+                            card_dmg += _ks_bonus
+                            turn_image = turn_image or _ks_gif
+                            t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
+
+                        card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
+                        if _ml_log:
+                            card_dmg = int(card_dmg * _ml_mult)
+                            if _ml_gif and not turn_image:
+                                turn_image = _ml_gif
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
+
+
+                    if _tb_stage == "slow" and boss_stunned and not _was_stunned:
+                        boss_stunned = False
+                        _raid_slow_defer_stun(_ord["ctx"], _tb_notes)
+
+                    round_player_dmg += card_dmg
+                    c["total_dmg"] += card_dmg
+                    _tag_o = "⚡Trước Boss" if _tb_stage == "fast" else "🐢Sau Boss"
+                    if boss_type == "seiki" and seiki_invul and not boss_stunned:
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): **{card_dmg:,} DMG** → 🛡️ Bị **Fantasy Seal** miễn thương!")
+                    elif boss_type == "fateria" and fateria_save_loop_active:
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): **{card_dmg:,} DMG** → 🔄 Bị **Save loop** miễn thương!")
+                    elif boss_type == "mahoraga":
+                        _eff_d = int(card_dmg * (1.0 - mahoraga_adapt_red))
+                        p1_hp = max(0, p1_hp - _eff_d)
+                        round_eff_dmg += _eff_d
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): **{card_dmg:,} DMG** → còn **{_eff_d:,} DMG** *(Thích Nghi -{int(mahoraga_adapt_red * 100)}%)*")
                     else:
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
-                    if cap_rip_msg:
-                        flandre_notif += f"\n{cap_rip_msg}"
-
-            if ac["cid"] == 12 and ac["is_ace2"]:
-                raw_gungnir = int(p1_max_hp * 0.03)
-                actual_gungnir, p1_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Thương Đỏ Gungnir (Remilia)")
-                card_dmg += actual_gungnir
-                if not turn_image:
-                    turn_image = EVOL_CONFIG[12]["skill_gif"]
-                if actual_gungnir > 0:
-                    remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss)!"
-                else:
-                    remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
-                if cap_gungnir_msg:
-                    remilia_notif += f"\n{cap_gungnir_msg}"
-
-            if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
-                if random.random() < 0.25:
-                    c["reisen_used"] = True
-                    boss_mind_turns = 4
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[21]["skill_gif"]
-                    reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
-
-            if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
-                if random.random() < 0.40:
-                    c["cirno_freeze_used"] = True
-                    boss_freeze_debuff_turns = 2
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[23]["skill_gif"]
-                    cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng đối thủ: Trong 2 turn tiếp theo có **45% không thể đánh trả**!"
-
-            if ac["cid"] == 13 and ac["is_ace2"]:
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_molten_ground_turns = 3
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[13]["skill_gif"]
-                    utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
-
-            if str(ac["cid"]).lower() == "t1":
-                if ac.get("is_ace2"):
-                    _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_boss=True)
-                    if _t1.get("multiplier", 1.0) > 1.0:
-                        card_dmg = int(card_dmg * _t1["multiplier"])
-                    if _t1["bonus"]:
-                        raw_cleave = _t1["bonus"]
-                        actual_cleave, p1_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p1_true_dmg_accum, p1_true_cap, "Cleave (Seiki Ace 2)")
-                        card_dmg += actual_cleave
-                        if cap_cleave_msg:
-                            _t1["logs"].append(cap_cleave_msg)
-                    if _t1["direct"]:
-                        raw_bong = _t1["direct"]
-                        actual_bong, p1_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p1_true_dmg_accum, p1_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
-                        p1_hp = max(0, p1_hp - actual_bong)
-                        c["total_dmg"] += actual_bong
-                        if cap_bong_msg:
-                            _t1["logs"].append(cap_bong_msg)
-                    if _t1.get("invul"):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        c["seiki_invul_turn"] = p1_rounds
-                    if _t1["disable"]:
-                        boss_skill_erased, erase_msg = apply_bong_khai_niem_boss(boss_type, 1, boss_skill_erased)
-                        _t1["logs"].append(erase_msg)
-                        if boss_skill_erased == "multi_spark":
-                            seiki_spark_turns = 0
-                            if seiki_action in ("spark_start", "spark_active"):
-                                seiki_action = "normal"
-                        elif boss_skill_erased == "fantasy_seal" and seiki_action == "fantasy_seal":
-                            seiki_invul = False
-                            seiki_action = "normal"
-                        elif boss_skill_erased == "blitz_attack" and seiki_action == "blitz_attack":
-                            seiki_action = "normal"
-                        elif boss_skill_erased == "save_loop":
-                            fateria_save_loop_active = False
-                    if _t1["heal"]:
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + int(_t1["heal"] * player_heal_mult))
-                    if _t1["gif"] and not turn_image:
-                        turn_image = _t1["gif"]
-                    t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
-                elif c.get("seiki_used_turn") != p1_rounds:
-                    if not c.get("seiki_spark_used") and random.random() < 0.30:
-                        c["seiki_spark_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        card_dmg = int(card_dmg * 1.5)
-                        if not turn_image:
-                            turn_image = T1_SPARK_GIF
-                        marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss!"
-                    elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
-                        c["seiki_heal_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        heal_val = int(ac["max_hp"] * 0.30 * player_heal_mult)
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
-                        if not turn_image:
-                            turn_image = T1_HEAL_GIF
-                        passive_log = (passive_log + "\n" if passive_log else "") + f"💚 **[Nhóm T] [#t1] Seiki** ({c['username']}) thi triển **Medicine Sign** (20%)! Hồi phục **+{heal_val:,} HP** cho bản thân! ({ac['current_hp']:,}/{ac['max_hp']:,} HP)"
-
-            if str(ac["cid"]).lower() == "t2":
-                heal_mahoraga = int(ac["max_hp"] * 0.05 * player_heal_mult)
-                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
-                c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
-                adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 1.5)
-                    if not turn_image:
-                        turn_image = T2_THOAI_MA_GIF
-                    t2_notif_str = (
-                        f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
-                        f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
-                        f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss!"
-                    )
-                else:
-                    if not turn_image:
-                        turn_image = T2_PASSIVE_GIF
-                    t2_notif_str = (
-                        f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
-                        f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
-                    )
-                t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
-
-            if str(ac["cid"]).lower() == "t3":
-                t3_st = c.setdefault("t3_state", {})
-                _t3 = t3_combat_turn(t3_st, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_ace2=ac.get("is_ace2"), heal_mult=player_heal_mult)
-                card_dmg = int(card_dmg * _t3["multiplier"])
-                if _t3["bonus_hp_dmg"] > 0:
-                    actual_hp_dmg, p1_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p1_true_dmg_accum, p1_true_cap, "Dark Chain (Kizuna)")
-                    card_dmg += actual_hp_dmg
-                    if cap_hp_msg:
-                        _t3["logs"].append(cap_hp_msg)
-                if _t3["gif"] and not turn_image:
-                    turn_image = _t3["gif"]
-                t3_notif_str = "\n".join(_t3["logs"])
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
-                
-            if str(ac["cid"]).lower() == "t6":
-                _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
-                card_dmg = _t6["damage"]
-                if _t6["gif"] and not turn_image:
-                    turn_image = _t6["gif"]
-                if _t6["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
-            if str(ac["cid"]).lower() == "t5":
-                _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
-                card_dmg = int(card_dmg * _t5["multiplier"])
-                if _t5["stun"] or _t5["confuse"]:
-                    boss_stunned = True
-                if _t5["gif"] and not turn_image:
-                    turn_image = _t5["gif"]
-                if _t5["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
-            if str(ac["cid"]).lower() == "t4":
-                t4_st = c.setdefault("t4_state", {})
-                _t4 = t4_combat_turn(t4_st, ac, f"Boss {boss_cfg['name']}", heal_mult=player_heal_mult, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
-                card_dmg = int(card_dmg * _t4["multiplier"])
-                if _t4["save_loop_invul"]:
-                    c["t4_invul_turn"] = p1_rounds
-                    c["t4_saved_hp"] = ac["current_hp"]
-                if _t4["fate_loop_triggered"]:
-                    boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
-                    boss_skills_locked_this_turn = True
-                    if boss_type == "seiki":
-                        seiki_invul = False
-                        seiki_action = "normal"
-                if _t4["heal_reduce_triggered"]:
-                    boss_heal_mult = 0.70
-                if _t4["ice_spear_triggered"]:
-                    boss_ice_spear_turns = 2
-                if _t4["gif"] and not turn_image:
-                    turn_image = _t4["gif"]
-                if _t4["logs"]:
-                    t4_str = "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + t4_str
-
-            if ac["cid"] == 18 and ac.get("is_ace3"):
-                _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
-                card_dmg = int(card_dmg * _s3["multiplier"])
-                if _s3["stun"]:
-                    boss_stunned = True
-                if _s3["gif"] and not turn_image:
-                    turn_image = _s3["gif"]
-                if _s3["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
-
-            _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
-            if _ks_log:
-                card_dmg += _ks_bonus
-                turn_image = turn_image or _ks_gif
-                t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
-
-            card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
-            if _ml_log:
-                card_dmg = int(card_dmg * _ml_mult)
-                if _ml_gif and not turn_image:
-                    turn_image = _ml_gif
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
-
-            round_player_dmg += card_dmg
-            c["total_dmg"] += card_dmg
-
-        if boss_type == "seiki" and seiki_invul and not boss_stunned:
-            player_atk_str = f"🛡️ Toàn quân dồn **{round_player_dmg:,} DMG** nhưng **Seiki Dị Hình** đã kích hoạt **Fantasy Seal**, MIỄN TOÀN BỘ SÁT THƯƠNG trong hiệp này!"
-        elif boss_type == "fateria" and fateria_save_loop_active:
-            player_atk_str = f"🔄 Toàn quân dồn **{round_player_dmg:,} DMG** nhưng **Fateria** đã kích hoạt **Save loop (15%)**, **MIỄN NHIỄM TOÀN BỘ SÁT THƯƠNG** trong turn này!"
-        else:
-            if boss_type == "mahoraga":
-                mahoraga_reduced_dmg = int(round_player_dmg * (1.0 - mahoraga_adapt_red))
-                p1_hp = max(0, p1_hp - mahoraga_reduced_dmg)
-                player_atk_str = (
-                    f"Toàn quân dồn **{round_player_dmg:,} DMG**, nhưng **[The True Adapt]** của Mahoraga đã thích nghi: "
-                    f"Chặn đứng và giảm còn **{mahoraga_reduced_dmg:,} DMG** (Giảm {int(mahoraga_adapt_red * 100)}% - cộng dồn mỗi hiệp)!"
-                )
+                        p1_hp = max(0, p1_hp - card_dmg)
+                        round_eff_dmg += card_dmg
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): gây **{card_dmg:,} DMG**!")
+                    if p1_hp <= 0:
+                        break
             else:
-                p1_hp = max(0, p1_hp - round_player_dmg)
-                player_atk_str = f"Toàn quân gây **{round_player_dmg:,} DMG** lên Boss!"
+                if not boss_stunned and boss_ice_spear_this_turn and random.random() < 0.40:
+                    boss_stunned = True
+                    cirno_freeze_log = (cirno_freeze_log + "\n" if cirno_freeze_log else "") + "❄️ **[Ice spear - #t4 Fateria]** Giáo băng cầm chân khiến Boss không thể tấn công trong lượt này (40%)!"
+                if boss_skills_locked_this_turn and boss_type == "seiki":
+                    seiki_spark_turns = 0
+                if boss_skills_locked_this_turn:
+                    seiki_invul = False
+                    seiki_action = "normal"
+                    fateria_save_loop_active = False
+
+                if boss_type == "seiki" and p1_hp > 0 and not boss_stunned and not boss_skills_locked_this_turn:
+                    if boss_skill_erased == "multi_spark":
+                        seiki_spark_turns = 0
+                    if seiki_spark_turns > 0:
+                        seiki_spark_turns -= 1
+                        seiki_action = "spark_active"
+                    else:
+                        roll_s = random.random()
+                        if roll_s < 0.15 and boss_skill_erased != "multi_spark":
+                            seiki_spark_turns = 2
+                            seiki_action = "spark_start"
+                        elif 0.15 <= roll_s < 0.35 and boss_skill_erased != "fantasy_seal":
+                            seiki_invul = True
+                            seiki_action = "fantasy_seal"
+                        elif 0.35 <= roll_s < 0.55 and boss_skill_erased != "blitz_attack":
+                            seiki_action = "blitz_attack"
+                        else:
+                            seiki_action = "normal"
+
+                _raid_mark_hp_for_boss(active_combatants)
+                if boss_type == "seiki":
+                    if p1_hp <= 0:
+                        boss_action_log = "💥 **Seiki Dị Hình đã bị đánh gục hoàn toàn! Dị tà ma thuật tiêu tan!**"
+                    elif boss_stunned:
+                        boss_action_log = "❄️ Boss bị đóng băng thời gian, bất lực không thể ra đòn!"
+                    else:
+                        if seiki_action == "fantasy_seal":
+                            turn_image = SEIKI_BOSS_CONFIG["skills"]["fantasy_seal"]["gif"]
+                            boss_action_log = "🛡️ **[KỸ NĂNG] Seiki Dị Hình** kích hoạt **Fantasy Seal (20%)**! Vận khởi kết giới phong ấn tuyệt đối, MIỄN TOÀN BỘ SÁT THƯƠNG trong 1 turn!"
+                        elif seiki_action == "blitz_attack":
+                            turn_image = SEIKI_BOSS_CONFIG["skills"]["blitz_attack"]["gif"]
+                            boss_action_log = "⚡ **[KỸ NĂNG] Seiki Dị Hình** phát động **Blitz Attack (20%)**! Oanh kích chớp nhoáng gây **4,000 DMG** diện rộng lên toàn bộ thẻ tiền tuyến!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(4000 * 0.60)
+                                    if not seiki_invul:
+                                        p1_hp = max(0, p1_hp - ref_dmg)
+                                        c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(4000 * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= 4000
+                        elif seiki_action in ["spark_start", "spark_active"]:
+                            turn_image = SEIKI_BOSS_CONFIG["skills"]["multi_spark"]["gif"]
+                            num_front = len(frontline_cards)
+                            curr_dmg = int(p1_power * 1.5)
+                            dmg_per_card = max(100, curr_dmg // num_front)
+                            if seiki_action == "spark_start":
+                                boss_action_log = f"🌟 **[KỸ NĂNG] Seiki Dị Hình** bộc phát **Multi Master Spark (15%)**! Cường hóa x1.5 sát thương trong 3 lượt và giáng **{curr_dmg:,} DMG** chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ tiền tuyến ({num_front} lá)!"
+                            else:
+                                boss_action_log = f"🌟 **[Multi Master Spark Duy Trì]** Sát thương cường hóa x1.5, giáng **{curr_dmg:,} DMG** chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ tiền tuyến ({num_front} lá)! (Còn {seiki_spark_turns} lượt)"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_per_card * 0.60)
+                                    if not seiki_invul:
+                                        p1_hp = max(0, p1_hp - ref_dmg)
+                                        c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= dmg_per_card
+                        else:
+                            num_front = len(frontline_cards)
+                            dmg_per_card = max(100, p1_power // num_front)
+                            boss_action_log = f"⚔️ Seiki Dị Hình phóng đạn hắc ám tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    p1_hp = max(0, p1_hp - dmg_per_card)
+                                    c["total_dmg"] += dmg_per_card
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Seiki!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_per_card * 0.60)
+                                    if not seiki_invul:
+                                        p1_hp = max(0, p1_hp - ref_dmg)
+                                        c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= dmg_per_card
+                elif boss_type == "mahoraga":
+                    if p1_hp <= 0:
+                        boss_action_log = "💥 **Bát Ách Kiếm Thần Tướng Mahoraga đã bị đánh bại! Thần tướng tan biến vào hư không!**"
+                    elif boss_stunned:
+                        boss_action_log = "❄️ Mahoraga bị đóng băng thời gian, bất lực không thể ra đòn!"
+                    else:
+                        if (not boss_skills_locked_this_turn) and (boss_skill_erased != "thoai_ma_kiem") and random.random() < MAHORAGA_BOSS_CONFIG["skills"]["thoai_ma_kiem"]["chance"]:
+                            turn_image = MAHORAGA_BOSS_CONFIG["skills"]["thoai_ma_kiem"]["gif"]
+                            target_c = random.choice(active_combatants)
+                            ac = target_c["team_cards"][target_c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 15 and ac["is_ace2"] and not target_c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    target_c["reimu_invul_used"] = True
+                                    invul = True
+                                    turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log = (
+                                        f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
+                                        f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!\n"
+                                        f"🛡️ **[Ace 2] [#17] reimu** ({target_c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                    )
+                            if not invul and str(ac["cid"]).lower() == "t1" and (target_c.get("seiki_invul_turn") == p1_rounds or (not target_c.get("seiki_seal_used") and target_c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                target_c["seiki_seal_used"] = True
+                                target_c["seiki_used_turn"] = p1_rounds
+                                invul = True
+                                turn_image = T1_SEAL_GIF
+                                title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                boss_action_log = (
+                                    f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
+                                    f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!\n"
+                                    f"🛡️ **{title_t1}** ({target_c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                )
+                            if not invul and str(ac["cid"]).lower() == "t3" and target_c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                ref_maho = int(p1_power * 0.60 * (1.0 - mahoraga_adapt_red))
+                                p1_hp = max(0, p1_hp - ref_maho)
+                                target_c["total_dmg"] += ref_maho
+                                boss_action_log = (
+                                    f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
+                                    f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** thẳng vào **{ac['name']}** ({target_c['username']})!\n"
+                                    f"🛡️ **[Ace 2] [#t3] Kizuna** ({target_c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_maho:,} DMG (60%)**!"
+                                )
+                            if not invul:
+                                if str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, target_c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    actual_dmg = int(p1_power * (1.0 - adapt_pct))
+                                    ac["current_hp"] -= actual_dmg
+                                    boss_action_log = (
+                                        f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
+                                        f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG** thẳng vào **{ac['name']}** ({target_c['username']})!\n"
+                                        f"🛡️ **[Nhóm T] [#t2] Mahoraga** Thích Nghi (The True Adapt: -{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    )
+                                else:
+                                    ac["current_hp"] -= p1_power
+                                    boss_action_log = (
+                                        f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
+                                        f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!"
+                                    )
+                        else:
+                            num_front = len(frontline_cards)
+                            dmg_per_card = max(100, p1_power // num_front)
+                            boss_action_log = f"⚔️ Mahoraga đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    ref_maho = int(dmg_per_card * (1.0 - mahoraga_adapt_red))
+                                    p1_hp = max(0, p1_hp - ref_maho)
+                                    c["total_dmg"] += ref_maho
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_maho:,} DMG** đánh thường vào Mahoraga!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_maho = int(dmg_per_card * 0.60 * (1.0 - mahoraga_adapt_red))
+                                    p1_hp = max(0, p1_hp - ref_maho)
+                                    c["total_dmg"] += ref_maho
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_maho:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= dmg_per_card
+                elif boss_type == "fateria":
+                    if p1_hp <= 0:
+                        boss_action_log = "💥 **Fateria – Khuôn mẫu của số phận đã bị đánh bại! Dòng chảy thời gian trở lại bình thường!**"
+                    elif boss_stunned:
+                        boss_action_log = "❄️ Fateria bị đóng băng thời gian, bất lực không thể ra đòn!"
+                    else:
+                        num_front = len(frontline_cards)
+                        # Lưu ý: Fate loop không lặp lại cho đến khi hết 2 turn hiệu ứng
+                        can_cast_fate_loop = (not boss_skills_locked_this_turn) and (boss_skill_erased != "fate_loop") and (fateria_fate_loop_turns == 0) and (not player_skills_locked)
+                        fate_chance = FATERIA_BOSS_CONFIG["skills"]["fate_loop"].get("chance", 0.10)
+                        clone_chance = FATERIA_BOSS_CONFIG["skills"]["clone_attack"].get("chance", 0.20)
+                        fateria_skill_gif = None
+
+                        if can_cast_fate_loop and random.random() < fate_chance:
+                            fateria_fate_loop_turns = 2
+                            player_skills_locked = True
+                            fateria_skill_gif = FATERIA_BOSS_CONFIG["skills"]["fate_loop"]["gif"]
+                            turn_image = fateria_skill_gif
+                            dmg_per_card = max(100, p1_power // num_front)
+                            boss_action_log = (
+                                f"⛓️ **[SKILL 1] Fateria** kích hoạt **Fate loop ({int(fate_chance*100)}%)**! "
+                                f"Khiến đối thủ **không thể dùng skill trong 2 turn liên tiếp** (không lặp lại cho đến khi hết 2 turn)!\n"
+                                f"⚔️ Sát thương kèm theo: **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá tiền tuyến ({num_front} lá)!"
+                            )
+                            is_normal_atk = False
+                        elif (not boss_skills_locked_this_turn) and (boss_skill_erased != "clone_attack") and random.random() < clone_chance:
+                            clones_cfg = FATERIA_BOSS_CONFIG["skills"]["clone_attack"]["clones"]
+                            chosen_clone_key = random.choice(["thunder_blaze", "the_fallen_hero", "ice_spear"])
+                            c_info = clones_cfg[chosen_clone_key]
+                            fateria_skill_gif = c_info["gif"]
+                            turn_image = fateria_skill_gif
+                            total_clone_dmg = int(p1_power * c_info["multiplier"])
+                            dmg_per_card = max(100, total_clone_dmg // num_front)
+                            is_normal_atk = False
+
+                            if chosen_clone_key == "thunder_blaze":
+                                boss_action_log = (
+                                    f"⚡ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối tung **Thunder blaze**! "
+                                    f"Những ngọn lửa chớp điện phập phờn gây **2.3x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ ({num_front} lá)!"
+                                )
+                            elif chosen_clone_key == "the_fallen_hero":
+                                fateria_heal_reduction = 0.30
+                                boss_action_log = (
+                                    f"🗡️ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối tung **The fallen hero**! "
+                                    f"Tung trảm kích ánh sáng **1.5x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** ({num_front} lá) và **GIẢM 30% HEAL**!"
+                                )
+                            else:
+                                fateria_ice_spear_turns = 2
+                                boss_action_log = (
+                                    f"❄️ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối phóng **Ice spear**! "
+                                    f"Những ngọn giáo băng **1.5x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** ({num_front} lá) và khiến đối phương **40% không tấn công trong 2 lượt sau**!"
+                                )
+                        else:
+                            dmg_per_card = max(100, p1_power // num_front)
+                            boss_action_log = f"⚔️ Fateria đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
+                            is_normal_atk = True
+
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if not player_skills_locked:
+                                if is_normal_atk and ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    if not fateria_save_loop_active:
+                                        p1_hp = max(0, p1_hp - dmg_per_card)
+                                        c["total_dmg"] += dmg_per_card
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Phản lại **{dmg_per_card:,} DMG** đánh thường!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        if not fateria_skill_gif:
+                                            turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    if not fateria_skill_gif:
+                                        turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_per_card * 0.60)
+                                    if not fateria_save_loop_active:
+                                        p1_hp = max(0, p1_hp - ref_dmg)
+                                        c["total_dmg"] += ref_dmg
+                                    if fateria_fate_loop_turns == 2:
+                                        fateria_fate_loop_turns = 0
+                                        boss_action_log += f"\n🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) hóa giải **Fate loop** của Fateria!"
+                                    if fateria_ice_spear_turns == 2:
+                                        fateria_ice_spear_turns = 0
+                                        boss_action_log += f"\n🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) phản ngược **Ice spear**!"
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                if (not player_skills_locked) and str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
+                                    ac["current_hp"] -= actual_dmg
+                                    boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                else:
+                                    ac["current_hp"] -= dmg_per_card
+                else:
+                    if p1_hp <= 0:
+                        boss_action_log = "💥 **Reimu Dị Hình Phase 1 đã bị đánh gục hoàn toàn!**"
+                    elif boss_stunned:
+                        boss_action_log = "❄️ Boss bị đóng băng thời gian, bất lực không thể phản công!"
+                    else:
+                        if (not boss_skills_locked_this_turn) and (boss_skill_erased != "di_hinh_bua_chu") and random.random() < 0.20:
+                            turn_image = BOSS_SKILL_CONFIG["gif"]
+                            boss_action_log = "👹 **[NỘI TẠI BOSS] Reimu Dị Hình** thi triển **Dị Hình Bùa Chú** (20%)! Giáng **5,000 DMG** diện rộng!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        if not turn_image or turn_image == BOSS_SKILL_CONFIG["gif"]:
+                                            turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(5000 * 0.60)
+                                    p1_hp = max(0, p1_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(5000 * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= 5000
+                        else:
+                            num_front = len(frontline_cards)
+                            dmg_per_card = max(100, p1_power // num_front)
+                            boss_action_log = f"⚔️ Boss đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    p1_hp = max(0, p1_hp - dmg_per_card)
+                                    c["total_dmg"] += dmg_per_card
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p1_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_per_card * 0.60)
+                                    p1_hp = max(0, p1_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= dmg_per_card
+
+
+                boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); tick_wonder_guard(active_combatants)
+                for _c4 in active_combatants:
+                    _ac4 = _c4["team_cards"][_c4["current_card_index"]]
+                    if str(_ac4["cid"]).lower() == "t4" and _c4.get("t4_invul_turn") == p1_rounds:
+                        _ac4["current_hp"] = _c4.get("t4_saved_hp", _ac4["max_hp"])
+                _rg = _raid_post_boss_revive(active_combatants, push_logs)
+                if _rg:
+                    turn_image = _rg
+
+        if boss_type == "seiki" and seiki_invul and not boss_stunned and round_eff_dmg == 0:
+            player_atk_str = f"🛡️ Toàn quân dồn **{round_player_dmg:,} DMG** nhưng **Seiki Dị Hình** đã kích hoạt **Fantasy Seal**, MIỄN TOÀN BỘ SÁT THƯƠNG!"
+        elif boss_type == "fateria" and fateria_save_loop_active and round_eff_dmg == 0:
+            player_atk_str = f"🔄 Toàn quân dồn **{round_player_dmg:,} DMG** nhưng **Fateria** đã kích hoạt **Save loop (15%)**, **MIỄN NHIỄM TOÀN BỘ SÁT THƯƠNG** trong turn này!"
+        elif boss_type == "mahoraga":
+            player_atk_str = (
+                f"Tổng **{round_player_dmg:,} DMG** → Sau **[The True Adapt]** (-{int(mahoraga_adapt_red * 100)}%): **{round_eff_dmg:,} DMG** lên Boss!"
+            )
+        else:
+            player_atk_str = f"Tổng sát thương gây lên Boss: **{round_eff_dmg:,} DMG**!"
+        if _tb_atk_lines:
+            player_atk_str = "\n".join(_tb_atk_lines) + "\n" + player_atk_str
         if boss_type == "mahoraga" and p1_hp > 0 and round_player_dmg > 0:
             _gh = int(p1_max_hp * GAIA_HEAL_PCT * boss_heal_mult)
             if _gh > 0:
@@ -4058,449 +4531,23 @@ async def execute_raid(channel, raid_data):
                 player_atk_str += f"\n🛡️ **[Giáp Gaia - Boss]** Mahoraga chịu sát thương và hồi **+{p1_hp - _gold:,} HP** (1,5% máu tối đa)!"
         if ice_spear_blocked_logs:
             player_atk_str += "\n" + "\n".join(ice_spear_blocked_logs)
+        if _tb_notes:
+            player_atk_str += "\n" + "\n".join(_tb_notes)
+        player_atk_str = _jt_cut(player_atk_str, 1000)
 
-        if not boss_stunned and boss_ice_spear_this_turn and random.random() < 0.40:
-            boss_stunned = True
-            cirno_freeze_log = (cirno_freeze_log + "\n" if cirno_freeze_log else "") + "❄️ **[Ice spear - #t4 Fateria]** Giáo băng cầm chân khiến Boss không thể tấn công trong lượt này (40%)!"
-        if boss_skills_locked_this_turn and boss_type == "seiki": seiki_spark_turns = 0
-        if boss_skills_locked_this_turn:
-            seiki_invul = False
-            seiki_action = "normal"
-            fateria_save_loop_active = False
-
-        boss_action_log = ""
-        if boss_type == "seiki":
-            if p1_hp <= 0:
-                boss_action_log = "💥 **Seiki Dị Hình đã bị đánh gục hoàn toàn! Dị tà ma thuật tiêu tan!**"
-            elif boss_stunned:
-                boss_action_log = "❄️ Boss bị đóng băng thời gian, bất lực không thể ra đòn!"
-            else:
-                if seiki_action == "fantasy_seal":
-                    turn_image = SEIKI_BOSS_CONFIG["skills"]["fantasy_seal"]["gif"]
-                    boss_action_log = "🛡️ **[KỸ NĂNG] Seiki Dị Hình** kích hoạt **Fantasy Seal (20%)**! Vận khởi kết giới phong ấn tuyệt đối, MIỄN TOÀN BỘ SÁT THƯƠNG trong 1 turn!"
-                elif seiki_action == "blitz_attack":
-                    turn_image = SEIKI_BOSS_CONFIG["skills"]["blitz_attack"]["gif"]
-                    boss_action_log = "⚡ **[KỸ NĂNG] Seiki Dị Hình** phát động **Blitz Attack (20%)**! Oanh kích chớp nhoáng gây **4,000 DMG** diện rộng lên toàn bộ thẻ tiền tuyến!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(4000 * 0.60)
-                            if not seiki_invul:
-                                p1_hp = max(0, p1_hp - ref_dmg)
-                                c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(4000 * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= 4000
-                elif seiki_action in ["spark_start", "spark_active"]:
-                    turn_image = SEIKI_BOSS_CONFIG["skills"]["multi_spark"]["gif"]
-                    num_front = len(frontline_cards)
-                    curr_dmg = int(p1_power * 1.5)
-                    dmg_per_card = max(100, curr_dmg // num_front)
-                    if seiki_action == "spark_start":
-                        boss_action_log = f"🌟 **[KỸ NĂNG] Seiki Dị Hình** bộc phát **Multi Master Spark (15%)**! Cường hóa x1.5 sát thương trong 3 lượt và giáng **{curr_dmg:,} DMG** chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ tiền tuyến ({num_front} lá)!"
-                    else:
-                        boss_action_log = f"🌟 **[Multi Master Spark Duy Trì]** Sát thương cường hóa x1.5, giáng **{curr_dmg:,} DMG** chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ tiền tuyến ({num_front} lá)! (Còn {seiki_spark_turns} lượt)"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_per_card * 0.60)
-                            if not seiki_invul:
-                                p1_hp = max(0, p1_hp - ref_dmg)
-                                c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= dmg_per_card
-                else:
-                    num_front = len(frontline_cards)
-                    dmg_per_card = max(100, p1_power // num_front)
-                    boss_action_log = f"⚔️ Seiki Dị Hình phóng đạn hắc ám tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            p1_hp = max(0, p1_hp - dmg_per_card)
-                            c["total_dmg"] += dmg_per_card
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Seiki!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_per_card * 0.60)
-                            if not seiki_invul:
-                                p1_hp = max(0, p1_hp - ref_dmg)
-                                c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= dmg_per_card
-        elif boss_type == "mahoraga":
-            if p1_hp <= 0:
-                boss_action_log = "💥 **Bát Ách Kiếm Thần Tướng Mahoraga đã bị đánh bại! Thần tướng tan biến vào hư không!**"
-            elif boss_stunned:
-                boss_action_log = "❄️ Mahoraga bị đóng băng thời gian, bất lực không thể ra đòn!"
-            else:
-                if (not boss_skills_locked_this_turn) and (boss_skill_erased != "thoai_ma_kiem") and random.random() < MAHORAGA_BOSS_CONFIG["skills"]["thoai_ma_kiem"]["chance"]:
-                    turn_image = MAHORAGA_BOSS_CONFIG["skills"]["thoai_ma_kiem"]["gif"]
-                    target_c = random.choice(active_combatants)
-                    ac = target_c["team_cards"][target_c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 15 and ac["is_ace2"] and not target_c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            target_c["reimu_invul_used"] = True
-                            invul = True
-                            turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log = (
-                                f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
-                                f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!\n"
-                                f"🛡️ **[Ace 2] [#17] reimu** ({target_c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                            )
-                    if not invul and str(ac["cid"]).lower() == "t1" and (target_c.get("seiki_invul_turn") == p1_rounds or (not target_c.get("seiki_seal_used") and target_c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        target_c["seiki_seal_used"] = True
-                        target_c["seiki_used_turn"] = p1_rounds
-                        invul = True
-                        turn_image = T1_SEAL_GIF
-                        title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                        pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                        boss_action_log = (
-                            f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
-                            f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!\n"
-                            f"🛡️ **{title_t1}** ({target_c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        )
-                    if not invul and str(ac["cid"]).lower() == "t3" and target_c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        ref_maho = int(p1_power * 0.60 * (1.0 - mahoraga_adapt_red))
-                        p1_hp = max(0, p1_hp - ref_maho)
-                        target_c["total_dmg"] += ref_maho
-                        boss_action_log = (
-                            f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
-                            f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** thẳng vào **{ac['name']}** ({target_c['username']})!\n"
-                            f"🛡️ **[Ace 2] [#t3] Kizuna** ({target_c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_maho:,} DMG (60%)**!"
-                        )
-                    if not invul:
-                        if str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, target_c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            actual_dmg = int(p1_power * (1.0 - adapt_pct))
-                            ac["current_hp"] -= actual_dmg
-                            boss_action_log = (
-                                f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
-                                f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG** thẳng vào **{ac['name']}** ({target_c['username']})!\n"
-                                f"🛡️ **[Nhóm T] [#t2] Mahoraga** Thích Nghi (The True Adapt: -{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            )
-                        else:
-                            ac["current_hp"] -= p1_power
-                            boss_action_log = (
-                                f"⚔️ **[KỸ NĂNG] Mahoraga** rút kiếm tung **THOÁI MA KIẾM** (25%)! "
-                                f"Trường kiếm khổng lồ giáng **{p1_power:,} DMG sát thương thuần** (không chia đều) thẳng vào **{ac['name']}** ({target_c['username']})!"
-                            )
-                else:
-                    num_front = len(frontline_cards)
-                    dmg_per_card = max(100, p1_power // num_front)
-                    boss_action_log = f"⚔️ Mahoraga đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            ref_maho = int(dmg_per_card * (1.0 - mahoraga_adapt_red))
-                            p1_hp = max(0, p1_hp - ref_maho)
-                            c["total_dmg"] += ref_maho
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_maho:,} DMG** đánh thường vào Mahoraga!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_maho = int(dmg_per_card * 0.60 * (1.0 - mahoraga_adapt_red))
-                            p1_hp = max(0, p1_hp - ref_maho)
-                            c["total_dmg"] += ref_maho
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_maho:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= dmg_per_card
-        elif boss_type == "fateria":
-            if p1_hp <= 0:
-                boss_action_log = "💥 **Fateria – Khuôn mẫu của số phận đã bị đánh bại! Dòng chảy thời gian trở lại bình thường!**"
-            elif boss_stunned:
-                boss_action_log = "❄️ Fateria bị đóng băng thời gian, bất lực không thể ra đòn!"
-            else:
-                num_front = len(frontline_cards)
-                # Lưu ý: Fate loop không lặp lại cho đến khi hết 2 turn hiệu ứng
-                can_cast_fate_loop = (not boss_skills_locked_this_turn) and (boss_skill_erased != "fate_loop") and (fateria_fate_loop_turns == 0) and (not player_skills_locked)
-                fate_chance = FATERIA_BOSS_CONFIG["skills"]["fate_loop"].get("chance", 0.10)
-                clone_chance = FATERIA_BOSS_CONFIG["skills"]["clone_attack"].get("chance", 0.20)
-                fateria_skill_gif = None
-
-                if can_cast_fate_loop and random.random() < fate_chance:
-                    fateria_fate_loop_turns = 2
-                    player_skills_locked = True
-                    fateria_skill_gif = FATERIA_BOSS_CONFIG["skills"]["fate_loop"]["gif"]
-                    turn_image = fateria_skill_gif
-                    dmg_per_card = max(100, p1_power // num_front)
-                    boss_action_log = (
-                        f"⛓️ **[SKILL 1] Fateria** kích hoạt **Fate loop ({int(fate_chance*100)}%)**! "
-                        f"Khiến đối thủ **không thể dùng skill trong 2 turn liên tiếp** (không lặp lại cho đến khi hết 2 turn)!\n"
-                        f"⚔️ Sát thương kèm theo: **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá tiền tuyến ({num_front} lá)!"
-                    )
-                    is_normal_atk = False
-                elif (not boss_skills_locked_this_turn) and (boss_skill_erased != "clone_attack") and random.random() < clone_chance:
-                    clones_cfg = FATERIA_BOSS_CONFIG["skills"]["clone_attack"]["clones"]
-                    chosen_clone_key = random.choice(["thunder_blaze", "the_fallen_hero", "ice_spear"])
-                    c_info = clones_cfg[chosen_clone_key]
-                    fateria_skill_gif = c_info["gif"]
-                    turn_image = fateria_skill_gif
-                    total_clone_dmg = int(p1_power * c_info["multiplier"])
-                    dmg_per_card = max(100, total_clone_dmg // num_front)
-                    is_normal_atk = False
-
-                    if chosen_clone_key == "thunder_blaze":
-                        boss_action_log = (
-                            f"⚡ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối tung **Thunder blaze**! "
-                            f"Những ngọn lửa chớp điện phập phờn gây **2.3x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** lên mỗi thẻ ({num_front} lá)!"
-                        )
-                    elif chosen_clone_key == "the_fallen_hero":
-                        fateria_heal_reduction = 0.30
-                        boss_action_log = (
-                            f"🗡️ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối tung **The fallen hero**! "
-                            f"Tung trảm kích ánh sáng **1.5x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** ({num_front} lá) và **GIẢM 30% HEAL**!"
-                        )
-                    else:
-                        fateria_ice_spear_turns = 2
-                        boss_action_log = (
-                            f"❄️ **[SKILL 2 - Clone Attack] Fateria** triệu hồi con rối phóng **Ice spear**! "
-                            f"Những ngọn giáo băng **1.5x DMG ({total_clone_dmg:,} DMG)**, chia đều **{dmg_per_card:,} DMG** ({num_front} lá) và khiến đối phương **40% không tấn công trong 2 lượt sau**!"
-                        )
-                else:
-                    dmg_per_card = max(100, p1_power // num_front)
-                    boss_action_log = f"⚔️ Fateria đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
-                    is_normal_atk = True
-
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if not player_skills_locked:
-                        if is_normal_atk and ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            if not fateria_save_loop_active:
-                                p1_hp = max(0, p1_hp - dmg_per_card)
-                                c["total_dmg"] += dmg_per_card
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Phản lại **{dmg_per_card:,} DMG** đánh thường!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                if not fateria_skill_gif:
-                                    turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            if not fateria_skill_gif:
-                                turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_per_card * 0.60)
-                            if not fateria_save_loop_active:
-                                p1_hp = max(0, p1_hp - ref_dmg)
-                                c["total_dmg"] += ref_dmg
-                            if fateria_fate_loop_turns == 2:
-                                fateria_fate_loop_turns = 0
-                                boss_action_log += f"\n🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) hóa giải **Fate loop** của Fateria!"
-                            if fateria_ice_spear_turns == 2:
-                                fateria_ice_spear_turns = 0
-                                boss_action_log += f"\n🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) phản ngược **Ice spear**!"
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        if (not player_skills_locked) and str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
-                            ac["current_hp"] -= actual_dmg
-                            boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                        else:
-                            ac["current_hp"] -= dmg_per_card
-        else:
-            if p1_hp <= 0:
-                boss_action_log = "💥 **Reimu Dị Hình Phase 1 đã bị đánh gục hoàn toàn!**"
-            elif boss_stunned:
-                boss_action_log = "❄️ Boss bị đóng băng thời gian, bất lực không thể phản công!"
-            else:
-                if (not boss_skills_locked_this_turn) and (boss_skill_erased != "di_hinh_bua_chu") and random.random() < 0.20:
-                    turn_image = BOSS_SKILL_CONFIG["gif"]
-                    boss_action_log = "👹 **[NỘI TẠI BOSS] Reimu Dị Hình** thi triển **Dị Hình Bùa Chú** (20%)! Giáng **5,000 DMG** diện rộng!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                if not turn_image or turn_image == BOSS_SKILL_CONFIG["gif"]:
-                                    turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(5000 * 0.60)
-                            p1_hp = max(0, p1_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(5000 * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= 5000
-                else:
-                    num_front = len(frontline_cards)
-                    dmg_per_card = max(100, p1_power // num_front)
-                    boss_action_log = f"⚔️ Boss đánh thường tổng **{p1_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            p1_hp = max(0, p1_hp - dmg_per_card)
-                            c["total_dmg"] += dmg_per_card
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p1_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p1_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_per_card * 0.60)
-                            p1_hp = max(0, p1_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(dmg_per_card * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= dmg_per_card
-
-        boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); push_logs = []; tick_wonder_guard(active_combatants)
         for c in active_combatants:
             ac = c["team_cards"][c["current_card_index"]]
             if str(ac["cid"]).lower() == "t4" and c.get("t4_invul_turn") == p1_rounds:
                 ac["current_hp"] = c.get("t4_saved_hp", ac["max_hp"])
+            _chk = ac.pop("_checked_revive", False)
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
                 dead_name = ac["name"]
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    turn_image = _g
-                    continue
+                if not _chk:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        turn_image = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     next_card = c["team_cards"][c["current_card_index"]]
@@ -4523,6 +4570,7 @@ async def execute_raid(channel, raid_data):
             description=f"❤️ **Máu Boss:** `{get_hp_bar(p1_hp, p1_max_hp)}` **{p1_hp:,}/{p1_max_hp:,} HP**",
             color=0x7C3AED if boss_type == "seiki" else 0xDC2626
         )
+        round_embed.add_field(name="⚡ Thứ Tự Lượt (Turn-Based SPD):", value=_jt_cut(_ord["order_str"], 900), inline=False)
         if passive_log:
             round_embed.add_field(name="💚 Nội Tại / Passive Boss:", value=passive_log, inline=False)
         if fate_loop_status_log:
@@ -4577,6 +4625,7 @@ async def execute_raid(channel, raid_data):
             "color": 0x7C3AED if boss_type == "seiki" else 0xDC2626,
             "image": turn_image,
             "fields": [
+                ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
                 *([("💚 Nội Tại / Passive Boss:", passive_log, False)] if passive_log else []),
                 *([("⛓️ Phong Ấn Kỹ Năng (Fate Loop):", fate_loop_status_log, False)] if fate_loop_status_log else []),
                 ("💥 Tiền Tuyến Tấn Công:", player_atk_str, False),
@@ -4852,352 +4901,394 @@ async def execute_raid(channel, raid_data):
             t3_notif = None
             turn_image = None
 
-            for c in active_combatants:
-                ac = c["team_cards"][c["current_card_index"]]
-                if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"]:
-                    if random.random() < 0.40:
-                        c["sakuya_stun_used"] = True
-                        boss_stunned = True
-                        turn_image = EVOL_CONFIG[18]["skill_gif"]
-                        sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
-                        break
-
             boss_cirno_spd_active = False
             if boss_freeze_debuff_turns > 0:
                 boss_freeze_debuff_turns -= 1
                 boss_cirno_spd_active = True
                 cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị **giảm 25% SPD** trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt)"
 
+            _ord = _raid_turn_order(active_combatants, "seiki", "Seiki P2", 2, p2_rounds, L=locals())
+            _tb_notes = list(_ord["notes"])
+            if _ord["pre_stun"]:
+                boss_stunned = True
+
             round_player_dmg = 0
-            for c in active_combatants:
-                ac = c["team_cards"][c["current_card_index"]]
-                card_dmg = ac["power"]
-                if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
-                    if random.random() < 0.30:
-                        c["marisa_spark_used"] = True
-                        card_dmg = int(card_dmg * 2.5)
-                        if not turn_image:
-                            turn_image = EVOL_CONFIG[19]["skill_gif"]
-                        marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-
-                if ac["cid"] == 4 and ac.get("is_ace2"):
-                    if not c.get("yukari_station_used") and random.random() < 0.30:
-                        c["yukari_station_used"] = True
-                        card_dmg = int(card_dmg * 2.2)
-                        if not turn_image:
-                            turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                        yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                    elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                        c["yukari_lastword_used"] = True
-                        card_dmg = int(card_dmg * 3.5)
-                        boss_stunned = True
-                        if not turn_image:
-                            turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
-                        yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Phase 2**!"
-
-                if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
-                    if random.random() < 0.25:
-                        c["flandre_used"] = True
-                        raw_rip = int(p2_hp * 0.30)
-                        actual_rip, p2_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years (Flandre)")
-                        p2_hp = max(0, p2_hp - actual_rip)
-                        c["total_dmg"] += actual_rip
-                        if not turn_image:
-                            turn_image = EVOL_CONFIG[9]["skill_gif"]
-                        if actual_rip > 0:
-                            flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss Phase 2!"
-                        else:
-                            flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
-                        if cap_rip_msg:
-                            flandre_notif += f"\n{cap_rip_msg}"
-
-                if ac["cid"] == 12 and ac["is_ace2"]:
-                    raw_gungnir = int(p2_max_hp * 0.03)
-                    actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
-                    card_dmg += actual_gungnir
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[12]["skill_gif"]
-                    if actual_gungnir > 0:
-                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
-                    else:
-                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
-                    if cap_gungnir_msg:
-                        remilia_notif += f"\n{cap_gungnir_msg}"
-
-                if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
-                    if random.random() < 0.25:
-                        c["reisen_used"] = True
-                        boss_mind_turns = 4
-                        if not turn_image:
-                            turn_image = EVOL_CONFIG[21]["skill_gif"]
-                        reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss Phase 2 bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
-
-                if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
-                    if random.random() < 0.40:
-                        c["cirno_freeze_used"] = True
-                        boss_freeze_debuff_turns = 2
-                        if not turn_image:
-                            turn_image = EVOL_CONFIG[23]["skill_gif"]
-                        cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2: Trong 2 turn tiếp theo có **45% tỷ lệ không thể đánh trả**!"
-
-                if ac["cid"] == 13 and ac["is_ace2"]:
-                    if random.random() < 0.30:
-                        card_dmg = int(card_dmg * 3.5)
-                        boss_molten_ground_turns = 3
-                        if not turn_image:
-                            turn_image = EVOL_CONFIG[13]["skill_gif"]
-                        utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
-
-                if str(ac["cid"]).lower() == "t1":
-                    if ac.get("is_ace2"):
-                        _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Seiki Phase 2", is_boss=True)
-                        if _t1.get("multiplier", 1.0) > 1.0:
-                            card_dmg = int(card_dmg * _t1["multiplier"])
-                        if _t1["bonus"]:
-                            raw_cleave = _t1["bonus"]
-                            actual_cleave, p2_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p2_true_dmg_accum, p2_true_cap, "Cleave (Seiki Ace 2)")
-                            card_dmg += actual_cleave
-                            if cap_cleave_msg:
-                                _t1["logs"].append(cap_cleave_msg)
-                        if _t1["direct"]:
-                            raw_bong = _t1["direct"]
-                            actual_bong, p2_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
-                            p2_hp = max(0, p2_hp - actual_bong)
-                            c["total_dmg"] += actual_bong
-                            if cap_bong_msg:
-                                _t1["logs"].append(cap_bong_msg)
-                        if _t1.get("invul"):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p2_rounds
-                            c["seiki_invul_turn"] = p2_rounds
-                        if _t1["disable"]:
-                            boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("seiki", 2, boss_skill_erased)
-                            _t1["logs"].append(erase_msg)
-                        if _t1["heal"]:
-                            ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
-                        if _t1["gif"] and not turn_image:
-                            turn_image = _t1["gif"]
-                        t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
-                    elif c.get("seiki_used_turn") != p2_rounds:
-                        if not c.get("seiki_spark_used") and random.random() < 0.30:
-                            c["seiki_spark_used"] = True
-                            c["seiki_used_turn"] = p2_rounds
-                            card_dmg = int(card_dmg * 1.5)
-                            if not turn_image:
-                                turn_image = T1_SPARK_GIF
-                            marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-                        elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
-                            c["seiki_heal_used"] = True
-                            c["seiki_used_turn"] = p2_rounds
-                            heal_val = int(ac["max_hp"] * 0.30)
-                            ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
-                            if not turn_image:
-                                turn_image = T1_HEAL_GIF
-
-                if str(ac["cid"]).lower() == "t2":
-                    heal_mahoraga = int(ac["max_hp"] * 0.05)
-                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
-                    c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
-                    adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
-                    if random.random() < 0.30:
-                        card_dmg = int(card_dmg * 1.5)
-                        if not turn_image:
-                            turn_image = T2_THOAI_MA_GIF
-                        t2_notif_str = (
-                            f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
-                            f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
-                            f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-                        )
-                    else:
-                        if not turn_image:
-                            turn_image = T2_PASSIVE_GIF
-                        t2_notif_str = (
-                            f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
-                            f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
-                        )
-                    t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
-
-                if str(ac["cid"]).lower() == "t3":
-                    t3_st = c.setdefault("t3_state", {})
-                    _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, f"Boss {p2_cfg['name']}", is_ace2=ac.get("is_ace2"))
-                    card_dmg = int(card_dmg * _t3["multiplier"])
-                    if _t3["bonus_hp_dmg"] > 0:
-                        actual_hp_dmg, p2_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain (Kizuna)")
-                        card_dmg += actual_hp_dmg
-                        if cap_hp_msg:
-                            _t3["logs"].append(cap_hp_msg)
-                    if _t3["gif"] and not turn_image:
-                        turn_image = _t3["gif"]
-                    t3_notif_str = "\n".join(_t3["logs"])
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
-
-                if str(ac["cid"]).lower() == "t6":
-                    _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
-                    card_dmg = _t6["damage"]
-                    if _t6["gif"] and not turn_image:
-                        turn_image = _t6["gif"]
-                    if _t6["logs"]:
-                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
-                if str(ac["cid"]).lower() == "t5":
-                    _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
-                    card_dmg = int(card_dmg * _t5["multiplier"])
-                    if _t5["stun"] or _t5["confuse"]:
-                        boss_stunned = True
-                    if _t5["gif"] and not turn_image:
-                        turn_image = _t5["gif"]
-                    if _t5["logs"]:
-                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
-
-                if str(ac["cid"]).lower() == "t4":
-                    t4_st = c.setdefault("t4_state", {})
-                    _t4 = t4_combat_turn(t4_st, ac, f"Boss {p2_cfg['name']}", heal_mult=1.0, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
-                    card_dmg = int(card_dmg * _t4["multiplier"])
-                    if _t4["save_loop_invul"]:
-                        c["t4_invul_turn"] = p2_rounds
-                        c["t4_saved_hp"] = ac["current_hp"]
-                    if _t4["fate_loop_triggered"]:
-                        boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
-                    if _t4["ice_spear_triggered"]:
-                        boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
-                    if _t4["gif"] and not turn_image:
-                        turn_image = _t4["gif"]
-                    if _t4["logs"]:
-                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
-
-                if ac["cid"] == 18 and ac.get("is_ace3"):
-                    _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
-                    card_dmg = int(card_dmg * _s3["multiplier"])
-                    if _s3["stun"]:
-                        boss_stunned = True
-                    if _s3["gif"] and not turn_image:
-                        turn_image = _s3["gif"]
-                    if _s3["logs"]:
-                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])    
-                _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
-                if _ks_log:
-                    card_dmg += _ks_bonus
-                    turn_image = turn_image or _ks_gif
-                    t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
-    
-                card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
-                if _ml_log:
-                    card_dmg = int(card_dmg * _ml_mult)
-                    if _ml_gif and not turn_image:
-                        turn_image = _ml_gif
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
-                
-                round_player_dmg += card_dmg
-                c["total_dmg"] += card_dmg
-
-            p2_hp = max(0, p2_hp - round_player_dmg)
-
+            _tb_atk_lines = []
+            push_logs = []
             boss_action_log = ""
-            if p2_hp <= 0:
-                boss_action_log = "💥 **Seiki Dị Hình Phase 2 đã bị thanh tẩy hoàn toàn! Dị tà ma thuật tiêu tan!**"
-            elif boss_stunned:
-                boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, bất lực không thể ra đòn!"
-            else:
-                if (not boss_skills_locked_this_turn) and (boss_skill_erased != "nuclear_spell") and random.random() < 0.15:
-                    turn_image = p2_cfg["skills"]["nuclear_spell"]["gif"]
-                    boss_action_log = (
-                        f"☢️ **[KỸ NĂNG] Seiki Dị Hình Phase 2** kích hoạt **Nuclear Spell Card (15%)**! "
-                        f"Oanh tạc hạt nhân gây **10,000 DMG** lên **TẤT CẢ {len(frontline_cards)} lá bài** đang ở tiền tuyến!"
-                    )
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p2_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(10000 * 0.60)
-                            p2_hp = max(0, p2_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(10000 * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= 10000
-                else:
-                    num_front = len(frontline_cards)
-                    dmg_per_card = max(100, p2_power // num_front)
-                    boss_action_log = (
-                        f"⚔️ Boss Phase 2 đánh thường tổng **{p2_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!\n"
-                        f"🪓 **[Nội Tại - Cleave (100%)]** Mọi đòn đánh kèm thêm **20% Máu Tối Đa** sát thương chuẩn của từng mục tiêu!"
-                    )
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        cleave_bonus = int(ac["max_hp"] * 0.20)
-                        invul = False
-                        if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            ref_seiki2 = dmg_per_card + cleave_bonus
-                            p2_hp = max(0, p2_hp - ref_seiki2)
-                            c["total_dmg"] += ref_seiki2
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_seiki2:,} DMG** vào Seiki Phase 2!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True
-                                invul = True
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True
-                            c["seiki_used_turn"] = p2_rounds
-                            invul = True
-                            turn_image = T1_SEAL_GIF
-                            title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                            pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                            boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int((dmg_per_card + cleave_bonus) * 0.60)
-                            p2_hp = max(0, p2_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            raw_cleave_dmg = dmg_per_card + cleave_bonus
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                actual_dmg = int(raw_cleave_dmg * (1.0 - adapt_pct))
-                                ac["current_hp"] -= actual_dmg
-                                boss_action_log += f"\n• 💢 **{ac['name']}** ({c['username']}) nhận **{raw_cleave_dmg:,} DMG** nhưng Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
-                            else:
-                                ac["current_hp"] -= raw_cleave_dmg
-                                boss_action_log += f"\n• 💢 **{ac['name']}** ({c['username']}) nhận **{dmg_per_card:,} + {cleave_bonus:,} (Cleave) = {raw_cleave_dmg:,} DMG**!"
-                    if not turn_image:
-                        turn_image = p2_cfg["skills"]["cleave"]["gif"]
 
-            boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); push_logs = []; tick_wonder_guard(active_combatants)
+            for _tb_stage in ("fast", "boss", "slow"):
+                if _tb_stage in ("fast", "slow"):
+                    _tb_list = _ord[_tb_stage]
+                    if p2_hp <= 0 or not _tb_list:
+                        continue
+                    for c in _tb_list:
+                        ac = c["team_cards"][c["current_card_index"]]
+                        if _tb_stage == "slow" and ac["current_hp"] <= 0:
+                            _tb_atk_lines.append(
+                                f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                            )
+                            continue
+                        _was_stunned = boss_stunned
+                        if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"] and not boss_stunned:
+                            if random.random() < 0.40:
+                                c["sakuya_stun_used"] = True
+                                boss_stunned = True
+                                turn_image = EVOL_CONFIG[18]["skill_gif"]
+                                sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
+                        card_dmg = ac["power"]
+                        if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
+                            if random.random() < 0.30:
+                                c["marisa_spark_used"] = True
+                                card_dmg = int(card_dmg * 2.5)
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[19]["skill_gif"]
+                                marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+
+                        if ac["cid"] == 4 and ac.get("is_ace2"):
+                            if not c.get("yukari_station_used") and random.random() < 0.30:
+                                c["yukari_station_used"] = True
+                                card_dmg = int(card_dmg * 2.2)
+                                if not turn_image:
+                                    turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
+                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
+                            elif not c.get("yukari_lastword_used") and random.random() < 0.25:
+                                c["yukari_lastword_used"] = True
+                                card_dmg = int(card_dmg * 3.5)
+                                boss_stunned = True
+                                if not turn_image:
+                                    turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
+                                yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Phase 2**!"
+
+                        if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
+                            if random.random() < 0.25:
+                                c["flandre_used"] = True
+                                raw_rip = int(p2_hp * 0.30)
+                                actual_rip, p2_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years (Flandre)")
+                                p2_hp = max(0, p2_hp - actual_rip)
+                                c["total_dmg"] += actual_rip
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[9]["skill_gif"]
+                                if actual_rip > 0:
+                                    flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss Phase 2!"
+                                else:
+                                    flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
+                                if cap_rip_msg:
+                                    flandre_notif += f"\n{cap_rip_msg}"
+
+                        if ac["cid"] == 12 and ac["is_ace2"]:
+                            raw_gungnir = int(p2_max_hp * 0.03)
+                            actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
+                            card_dmg += actual_gungnir
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[12]["skill_gif"]
+                            if actual_gungnir > 0:
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
+                            else:
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                            if cap_gungnir_msg:
+                                remilia_notif += f"\n{cap_gungnir_msg}"
+
+                        if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
+                            if random.random() < 0.25:
+                                c["reisen_used"] = True
+                                boss_mind_turns = 4
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[21]["skill_gif"]
+                                reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss Phase 2 bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
+
+                        if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
+                            if random.random() < 0.40:
+                                c["cirno_freeze_used"] = True
+                                boss_freeze_debuff_turns = 2
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[23]["skill_gif"]
+                                cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2: Trong 2 turn tiếp theo Boss Phase 2 bị **giảm 25% SPD**!"
+
+                        if ac["cid"] == 13 and ac["is_ace2"]:
+                            if random.random() < 0.30:
+                                card_dmg = int(card_dmg * 3.5)
+                                boss_molten_ground_turns = 3
+                                if not turn_image:
+                                    turn_image = EVOL_CONFIG[13]["skill_gif"]
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+
+                        if str(ac["cid"]).lower() == "t1":
+                            if ac.get("is_ace2"):
+                                _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Seiki Phase 2", is_boss=True)
+                                if _t1.get("multiplier", 1.0) > 1.0:
+                                    card_dmg = int(card_dmg * _t1["multiplier"])
+                                if _t1["bonus"]:
+                                    raw_cleave = _t1["bonus"]
+                                    actual_cleave, p2_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p2_true_dmg_accum, p2_true_cap, "Cleave (Seiki Ace 2)")
+                                    card_dmg += actual_cleave
+                                    if cap_cleave_msg:
+                                        _t1["logs"].append(cap_cleave_msg)
+                                if _t1["direct"]:
+                                    raw_bong = _t1["direct"]
+                                    actual_bong, p2_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
+                                    p2_hp = max(0, p2_hp - actual_bong)
+                                    c["total_dmg"] += actual_bong
+                                    if cap_bong_msg:
+                                        _t1["logs"].append(cap_bong_msg)
+                                if _t1.get("invul"):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p2_rounds
+                                    c["seiki_invul_turn"] = p2_rounds
+                                if _t1["disable"]:
+                                    boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("seiki", 2, boss_skill_erased)
+                                    _t1["logs"].append(erase_msg)
+                                if _t1["heal"]:
+                                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
+                                if _t1["gif"] and not turn_image:
+                                    turn_image = _t1["gif"]
+                                t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
+                            elif c.get("seiki_used_turn") != p2_rounds:
+                                if not c.get("seiki_spark_used") and random.random() < 0.30:
+                                    c["seiki_spark_used"] = True
+                                    c["seiki_used_turn"] = p2_rounds
+                                    card_dmg = int(card_dmg * 1.5)
+                                    if not turn_image:
+                                        turn_image = T1_SPARK_GIF
+                                    marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+                                elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
+                                    c["seiki_heal_used"] = True
+                                    c["seiki_used_turn"] = p2_rounds
+                                    heal_val = int(ac["max_hp"] * 0.30)
+                                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
+                                    if not turn_image:
+                                        turn_image = T1_HEAL_GIF
+
+                        if str(ac["cid"]).lower() == "t2":
+                            heal_mahoraga = int(ac["max_hp"] * 0.05)
+                            ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
+                            c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
+                            adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
+                            if random.random() < 0.30:
+                                card_dmg = int(card_dmg * 1.5)
+                                if not turn_image:
+                                    turn_image = T2_THOAI_MA_GIF
+                                t2_notif_str = (
+                                    f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
+                                    f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
+                                    f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+                                )
+                            else:
+                                if not turn_image:
+                                    turn_image = T2_PASSIVE_GIF
+                                t2_notif_str = (
+                                    f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
+                                    f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
+                                )
+                            t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+
+                        if str(ac["cid"]).lower() == "t3":
+                            t3_st = c.setdefault("t3_state", {})
+                            _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, f"Boss {p2_cfg['name']}", is_ace2=ac.get("is_ace2"))
+                            card_dmg = int(card_dmg * _t3["multiplier"])
+                            if _t3["bonus_hp_dmg"] > 0:
+                                actual_hp_dmg, p2_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain (Kizuna)")
+                                card_dmg += actual_hp_dmg
+                                if cap_hp_msg:
+                                    _t3["logs"].append(cap_hp_msg)
+                            if _t3["gif"] and not turn_image:
+                                turn_image = _t3["gif"]
+                            t3_notif_str = "\n".join(_t3["logs"])
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
+
+                        if str(ac["cid"]).lower() == "t6":
+                            _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
+                            card_dmg = _t6["damage"]
+                            if _t6["gif"] and not turn_image:
+                                turn_image = _t6["gif"]
+                            if _t6["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
+                        if str(ac["cid"]).lower() == "t5":
+                            _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
+                            card_dmg = int(card_dmg * _t5["multiplier"])
+                            if _t5["stun"] or _t5["confuse"]:
+                                boss_stunned = True
+                            if _t5["gif"] and not turn_image:
+                                turn_image = _t5["gif"]
+                            if _t5["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
+
+                        if str(ac["cid"]).lower() == "t4":
+                            t4_st = c.setdefault("t4_state", {})
+                            _t4 = t4_combat_turn(t4_st, ac, f"Boss {p2_cfg['name']}", heal_mult=1.0, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
+                            card_dmg = int(card_dmg * _t4["multiplier"])
+                            if _t4["save_loop_invul"]:
+                                c["t4_invul_turn"] = p2_rounds
+                                c["t4_saved_hp"] = ac["current_hp"]
+                            if _t4["fate_loop_triggered"]:
+                                boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
+                            if _t4["ice_spear_triggered"]:
+                                boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
+                            if _t4["gif"] and not turn_image:
+                                turn_image = _t4["gif"]
+                            if _t4["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
+
+                        if ac["cid"] == 18 and ac.get("is_ace3"):
+                            _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
+                            card_dmg = int(card_dmg * _s3["multiplier"])
+                            if _s3["stun"]:
+                                boss_stunned = True
+                            if _s3["gif"] and not turn_image:
+                                turn_image = _s3["gif"]
+                            if _s3["logs"]:
+                                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])    
+                        _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
+                        if _ks_log:
+                            card_dmg += _ks_bonus
+                            turn_image = turn_image or _ks_gif
+                            t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
+
+                        card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
+                        if _ml_log:
+                            card_dmg = int(card_dmg * _ml_mult)
+                            if _ml_gif and not turn_image:
+                                turn_image = _ml_gif
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
+
+
+                        if _tb_stage == "slow" and boss_stunned and not _was_stunned:
+                            boss_stunned = False
+                            _raid_slow_defer_stun(_ord["ctx"], _tb_notes)
+
+                        round_player_dmg += card_dmg
+                        c["total_dmg"] += card_dmg
+                        p2_hp = max(0, p2_hp - card_dmg)
+                        _tag_o = "⚡Trước Boss" if _tb_stage == "fast" else "🐢Sau Boss"
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): gây **{card_dmg:,} DMG**!")
+                        if p2_hp <= 0:
+                            break
+                else:
+                    _raid_mark_hp_for_boss(active_combatants)
+                    if p2_hp <= 0:
+                        boss_action_log = "💥 **Seiki Dị Hình Phase 2 đã bị thanh tẩy hoàn toàn! Dị tà ma thuật tiêu tan!**"
+                    elif boss_stunned:
+                        boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, bất lực không thể ra đòn!"
+                    else:
+                        if (not boss_skills_locked_this_turn) and (boss_skill_erased != "nuclear_spell") and random.random() < 0.15:
+                            turn_image = p2_cfg["skills"]["nuclear_spell"]["gif"]
+                            boss_action_log = (
+                                f"☢️ **[KỸ NĂNG] Seiki Dị Hình Phase 2** kích hoạt **Nuclear Spell Card (15%)**! "
+                                f"Oanh tạc hạt nhân gây **10,000 DMG** lên **TẤT CẢ {len(frontline_cards)} lá bài** đang ở tiền tuyến!"
+                            )
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p2_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(10000 * 0.60)
+                                    p2_hp = max(0, p2_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(10000 * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n🛡️ **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= 10000
+                        else:
+                            num_front = len(frontline_cards)
+                            dmg_per_card = max(100, p2_power // num_front)
+                            boss_action_log = (
+                                f"⚔️ Boss Phase 2 đánh thường tổng **{p2_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!\n"
+                                f"🪓 **[Nội Tại - Cleave (100%)]** Mọi đòn đánh kèm thêm **20% Máu Tối Đa** sát thương chuẩn của từng mục tiêu!"
+                            )
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                cleave_bonus = int(ac["max_hp"] * 0.20)
+                                invul = False
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    ref_seiki2 = dmg_per_card + cleave_bonus
+                                    p2_hp = max(0, p2_hp - ref_seiki2)
+                                    c["total_dmg"] += ref_seiki2
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_seiki2:,} DMG** vào Seiki Phase 2!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True
+                                        invul = True
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True
+                                    c["seiki_used_turn"] = p2_rounds
+                                    invul = True
+                                    turn_image = T1_SEAL_GIF
+                                    title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                    pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                    boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int((dmg_per_card + cleave_bonus) * 0.60)
+                                    p2_hp = max(0, p2_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    raw_cleave_dmg = dmg_per_card + cleave_bonus
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        actual_dmg = int(raw_cleave_dmg * (1.0 - adapt_pct))
+                                        ac["current_hp"] -= actual_dmg
+                                        boss_action_log += f"\n• 💢 **{ac['name']}** ({c['username']}) nhận **{raw_cleave_dmg:,} DMG** nhưng Thích Nghi (-{int(adapt_pct*100)}% ST), chỉ nhận **{actual_dmg:,} DMG**!"
+                                    else:
+                                        ac["current_hp"] -= raw_cleave_dmg
+                                        boss_action_log += f"\n• 💢 **{ac['name']}** ({c['username']}) nhận **{dmg_per_card:,} + {cleave_bonus:,} (Cleave) = {raw_cleave_dmg:,} DMG**!"
+                            if not turn_image:
+                                turn_image = p2_cfg["skills"]["cleave"]["gif"]
+
+
+                    boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); tick_wonder_guard(active_combatants)
+                    for _c4 in active_combatants:
+                        _ac4 = _c4["team_cards"][_c4["current_card_index"]]
+                        if str(_ac4["cid"]).lower() == "t4" and _c4.get("t4_invul_turn") == p2_rounds:
+                            _ac4["current_hp"] = _c4.get("t4_saved_hp", _ac4["max_hp"])
+                    _rg = _raid_post_boss_revive(active_combatants, push_logs)
+                    if _rg:
+                        turn_image = _rg
+
+            player_atk_str = f"Tổng sát thương gây lên Boss Phase 2: **{round_player_dmg:,} DMG**!"
+            if _tb_atk_lines:
+                player_atk_str = "\n".join(_tb_atk_lines) + "\n" + player_atk_str
+            if _tb_notes:
+                player_atk_str += "\n" + "\n".join(_tb_notes)
+            player_atk_str = _jt_cut(player_atk_str, 1000)
+
             for c in active_combatants:
                 ac = c["team_cards"][c["current_card_index"]]
                 if str(ac["cid"]).lower() == "t4" and c.get("t4_invul_turn") == p2_rounds:
                     ac["current_hp"] = c.get("t4_saved_hp", ac["max_hp"])
+                _chk = ac.pop("_checked_revive", False)
                 if ac["current_hp"] <= 0:
                     ac["current_hp"] = 0
                     dead_name = ac["name"]
-                    _g = sakuya3_raid_revive(c, push_logs)
-                    if _g:
-                        turn_image = _g
-                        continue
+                    if not _chk:
+                        _g = sakuya3_raid_revive(c, push_logs)
+                        if _g:
+                            turn_image = _g
+                            continue
                     c["current_card_index"] += 1
                     if c["current_card_index"] < len(c["team_cards"]):
                         next_card = c["team_cards"][c["current_card_index"]]
@@ -5220,7 +5311,8 @@ async def execute_raid(channel, raid_data):
                 description=f"❤️ **Máu Boss Phase 2:** `{get_hp_bar(p2_hp, p2_max_hp)}` **{p2_hp:,}/{p2_max_hp:,} HP**",
                 color=0x7C3AED
             )
-            round_embed.add_field(name="💥 Tiền Tuyến Tấn Công:", value=f"Toàn quân dồn **{round_player_dmg:,} DMG**!", inline=False)
+            round_embed.add_field(name="⚡ Thứ Tự Lượt (Turn-Based SPD):", value=_jt_cut(_ord["order_str"], 900), inline=False)
+            round_embed.add_field(name="💥 Tiền Tuyến Tấn Công:", value=player_atk_str, inline=False)
             if sakuya_stun_notif:
                 round_embed.add_field(name="❄️ Kỹ Năng Đột Biến:", value=sakuya_stun_notif, inline=False)
             if marisa_spark_notif:
@@ -5259,7 +5351,8 @@ async def execute_raid(channel, raid_data):
                 "color": 0x7C3AED,
                 "image": turn_image,
                 "fields": [
-                    ("💥 Tiền Tuyến Tấn Công:", f"Toàn quân dồn **{round_player_dmg:,} DMG**!", False),
+                    ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+                    ("💥 Tiền Tuyến Tấn Công:", player_atk_str, False),
                     *([("❄️ Kỹ Năng Đột Biến:", sakuya_stun_notif, False)] if sakuya_stun_notif else []),
                     *([("🌟 Master Spark:", marisa_spark_notif, False)] if marisa_spark_notif else []),
                     *([("🩸 Thương Đỏ Gungnir:", remilia_notif, False)] if remilia_notif else []),
@@ -5462,328 +5555,369 @@ async def execute_raid(channel, raid_data):
         t3_notif = None
         turn_image = None
 
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"]:
-                if random.random() < 0.40:
-                    c["sakuya_stun_used"] = True
-                    boss_stunned = True
-                    turn_image = EVOL_CONFIG[18]["skill_gif"]
-                    sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
-                    break
-
         boss_cirno_spd_active = False
         if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
             boss_cirno_spd_active = True
             cirno_freeze_log = f"❄️ **[Perfect Freeze]** Boss Phase 2 bị **giảm 25% SPD** trong hiệp này! (Còn {boss_freeze_debuff_turns} lượt)"
 
+        _ord = _raid_turn_order(active_combatants, "reimu", "Reimu P2", 2, p2_rounds, L=locals())
+        _tb_notes = list(_ord["notes"])
+        if _ord["pre_stun"]:
+            boss_stunned = True
+
         round_player_dmg = 0
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            card_dmg = ac["power"]
-            if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
-                if random.random() < 0.30:
-                    c["marisa_spark_used"] = True
-                    card_dmg = int(card_dmg * 2.5)
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[19]["skill_gif"]
-                    marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-# Kỹ năng Yukari Ace 2:
-            if ac["cid"] == 4 and ac.get("is_ace2"):
-                if not c.get("yukari_station_used") and random.random() < 0.30:
-                    c["yukari_station_used"] = True
-                    card_dmg = int(card_dmg * 2.2)
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                    c["yukari_lastword_used"] = True
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_stunned = True
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
-                    yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN đối thủ**!"
-
-            if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
-                if random.random() < 0.25:
-                    c["flandre_used"] = True
-                    raw_rip = int(p2_hp * 0.30)
-                    actual_rip, p2_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years (Flandre)")
-                    p2_hp = max(0, p2_hp - actual_rip)
-                    c["total_dmg"] += actual_rip
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[9]["skill_gif"]
-                    if actual_rip > 0:
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss Phase 2!"
-                    else:
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
-                    if cap_rip_msg:
-                        flandre_notif += f"\n{cap_rip_msg}"
-
-            if ac["cid"] == 12 and ac["is_ace2"]:
-                raw_gungnir = int(p2_max_hp * 0.03)
-                actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
-                card_dmg += actual_gungnir
-                if not turn_image:
-                    turn_image = EVOL_CONFIG[12]["skill_gif"]
-                if actual_gungnir > 0:
-                    remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
-                else:
-                    remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
-                if cap_gungnir_msg:
-                    remilia_notif += f"\n{cap_gungnir_msg}"
-
-            if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
-                if random.random() < 0.25:
-                    c["reisen_used"] = True
-                    boss_mind_turns = 4
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[21]["skill_gif"]
-                    reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss Phase 2 bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
-
-            if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
-                if random.random() < 0.40:
-                    c["cirno_freeze_used"] = True
-                    boss_freeze_debuff_turns = 2
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[23]["skill_gif"]
-                    cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2: Trong 2 turn tiếp theo có **45% tỷ lệ không thể đánh trả**!"
-
-            if ac["cid"] == 13 and ac["is_ace2"]:
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_molten_ground_turns = 3
-                    if not turn_image:
-                        turn_image = EVOL_CONFIG[13]["skill_gif"]
-                    utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
-
-            if str(ac["cid"]).lower() == "t1":
-                if ac.get("is_ace2"):
-                    _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Reimu Phase 2", is_boss=True)
-                    if _t1.get("multiplier", 1.0) > 1.0:
-                        card_dmg = int(card_dmg * _t1["multiplier"])
-                    if _t1["bonus"]:
-                        raw_cleave = _t1["bonus"]
-                        actual_cleave, p2_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p2_true_dmg_accum, p2_true_cap, "Cleave (Seiki Ace 2)")
-                        card_dmg += actual_cleave
-                        if cap_cleave_msg:
-                            _t1["logs"].append(cap_cleave_msg)
-                    if _t1["direct"]:
-                        raw_bong = _t1["direct"]
-                        actual_bong, p2_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
-                        p2_hp = max(0, p2_hp - actual_bong)
-                        c["total_dmg"] += actual_bong
-                        if cap_bong_msg:
-                            _t1["logs"].append(cap_bong_msg)
-                    if _t1.get("invul"):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        c["seiki_invul_turn"] = p2_rounds
-                    if _t1["disable"]:
-                        boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("reimu", 2, boss_skill_erased)
-                        _t1["logs"].append(erase_msg)
-                    if _t1["heal"]:
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
-                    if _t1["gif"] and not turn_image:
-                        turn_image = _t1["gif"]
-                    t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
-                elif c.get("seiki_used_turn") != p2_rounds:
-                    if not c.get("seiki_spark_used") and random.random() < 0.30:
-                        c["seiki_spark_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        card_dmg = int(card_dmg * 1.5)
-                        if not turn_image:
-                            turn_image = T1_SPARK_GIF
-                        marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-                    elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
-                        c["seiki_heal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        heal_val = int(ac["max_hp"] * 0.30)
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
-                        if not turn_image:
-                            turn_image = T1_HEAL_GIF
-
-            if str(ac["cid"]).lower() == "t2":
-                heal_mahoraga = int(ac["max_hp"] * 0.05)
-                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
-                c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
-                adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 1.5)
-                    if not turn_image:
-                        turn_image = T2_THOAI_MA_GIF
-                    t2_notif_str = (
-                        f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
-                        f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
-                        f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
-                    )
-                else:
-                    if not turn_image:
-                        turn_image = T2_PASSIVE_GIF
-                    t2_notif_str = (
-                        f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
-                        f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
-                    )
-                t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
-            if str(ac["cid"]).lower() == "t3":
-                t3_st = c.setdefault("t3_state", {})
-                _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, f"Boss {BOSS_PHASE2_CONFIG['name']}", is_ace2=ac.get("is_ace2"))
-                card_dmg = int(card_dmg * _t3["multiplier"])
-                if _t3["bonus_hp_dmg"] > 0:
-                    actual_hp_dmg, p2_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain (Kizuna)")
-                    card_dmg += actual_hp_dmg
-                    if cap_hp_msg:
-                        _t3["logs"].append(cap_hp_msg)
-                if _t3["gif"] and not turn_image:
-                    turn_image = _t3["gif"]
-                t3_notif_str = "\n".join(_t3["logs"])
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
-
-            if str(ac["cid"]).lower() == "t6":
-                _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
-                card_dmg = _t6["damage"]
-                if _t6["gif"] and not turn_image:
-                    turn_image = _t6["gif"]
-                if _t6["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
-            if str(ac["cid"]).lower() == "t5":
-                _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
-                card_dmg = int(card_dmg * _t5["multiplier"])
-                if _t5["stun"] or _t5["confuse"]:
-                    boss_stunned = True
-                if _t5["gif"] and not turn_image:
-                    turn_image = _t5["gif"]
-                if _t5["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
-            if str(ac["cid"]).lower() == "t4":
-                t4_st = c.setdefault("t4_state", {})
-                _t4 = t4_combat_turn(t4_st, ac, f"Boss {BOSS_PHASE2_CONFIG['name']}", heal_mult=1.0, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
-                card_dmg = int(card_dmg * _t4["multiplier"])
-                if _t4["save_loop_invul"]:
-                    c["t4_invul_turn"] = p2_rounds
-                    c["t4_saved_hp"] = ac["current_hp"]
-                if _t4["fate_loop_triggered"]:
-                    boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
-                if _t4["ice_spear_triggered"]:
-                    boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
-                if _t4["gif"] and not turn_image:
-                    turn_image = _t4["gif"]
-                if _t4["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
-
-            if ac["cid"] == 18 and ac.get("is_ace3"):
-                _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
-                card_dmg = int(card_dmg * _s3["multiplier"])
-                if _s3["stun"]:
-                    boss_stunned = True
-                if _s3["gif"] and not turn_image:
-                    turn_image = _s3["gif"]
-                if _s3["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
-            _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
-            if _ks_log:
-                card_dmg += _ks_bonus
-                turn_image = turn_image or _ks_gif
-                t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
-
-            card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
-            if _ml_log:
-                card_dmg = int(card_dmg * _ml_mult)
-                if _ml_gif and not turn_image:
-                    turn_image = _ml_gif
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log 
-            
-            round_player_dmg += card_dmg
-            c["total_dmg"] += card_dmg
-
-        p2_hp = max(0, p2_hp - round_player_dmg)
-
+        _tb_atk_lines = []
+        push_logs = []
         boss_action_log = ""
-        if p2_hp <= 0:
-            boss_action_log = "⚡ **Reimu Dị Hình Phase 2 đã bị tiêu diệt hoàn toàn!**"
-        elif boss_stunned:
-            boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, không thể phát động đòn đánh!"
-        else:
-            if (not boss_skills_locked_this_turn) and (boss_skill_erased != "di_hinh_bua_chu") and random.random() < 0.20:
-                turn_image = BOSS_SKILL_CONFIG["gif"]
-                boss_action_log = "👹 **[NỘI TẠI BOSS] Reimu Dị Hình** phát động **Dị Hình Bùa Chú** (20%)! Oanh tạc **5,000 DMG** diện rộng!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            c["reimu_invul_used"] = True
-                            invul = True
-                            if not turn_image or turn_image == BOSS_SKILL_CONFIG["gif"]:
-                                turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        invul = True
-                        turn_image = T1_SEAL_GIF
-                        title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                        pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                        boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        ref_dmg = int(5000 * 0.60)
-                        p2_hp = max(0, p2_hp - ref_dmg)
-                        c["total_dmg"] += ref_dmg
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        ac["current_hp"] -= int(5000 * (1.0 - (min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05) if str(ac["cid"]).lower() == "t2" else 0.0)))
-            else:
-                num_front = len(frontline_cards)
-                dmg_per_card = max(100, p2_power // num_front)
-                boss_action_log = f"⚔️ Boss Phase 2 đánh thường tổng **{p2_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                        invul = True
-                        p2_hp = max(0, p2_hp - dmg_per_card)
-                        c["total_dmg"] += dmg_per_card
-                        boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss Phase 2!"
-                    elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            c["reimu_invul_used"] = True
-                            invul = True
-                            turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        invul = True
-                        turn_image = T1_SEAL_GIF
-                        title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
-                        pct_t1 = "50%" if ac.get("is_ace2") else "40%"
-                        boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        ref_dmg = int(dmg_per_card * 0.60)
-                        p2_hp = max(0, p2_hp - ref_dmg)
-                        c["total_dmg"] += ref_dmg
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        ac["current_hp"] -= int(dmg_per_card * (1.0 - (min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05) if str(ac["cid"]).lower() == "t2" else 0.0)))
 
-        boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); push_logs = []; tick_wonder_guard(active_combatants)
+        for _tb_stage in ("fast", "boss", "slow"):
+            if _tb_stage in ("fast", "slow"):
+                _tb_list = _ord[_tb_stage]
+                if p2_hp <= 0 or not _tb_list:
+                    continue
+                for c in _tb_list:
+                    ac = c["team_cards"][c["current_card_index"]]
+                    if _tb_stage == "slow" and ac["current_hp"] <= 0:
+                        _tb_atk_lines.append(
+                            f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                        )
+                        continue
+                    _was_stunned = boss_stunned
+                    if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"] and not boss_stunned:
+                        if random.random() < 0.40:
+                            c["sakuya_stun_used"] = True
+                            boss_stunned = True
+                            turn_image = EVOL_CONFIG[18]["skill_gif"]
+                            sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya Izayoi** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
+                    card_dmg = ac["power"]
+                    if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
+                        if random.random() < 0.30:
+                            c["marisa_spark_used"] = True
+                            card_dmg = int(card_dmg * 2.5)
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[19]["skill_gif"]
+                            marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+                    # Kỹ năng Yukari Ace 2:
+                    if ac["cid"] == 4 and ac.get("is_ace2"):
+                        if not c.get("yukari_station_used") and random.random() < 0.30:
+                            c["yukari_station_used"] = True
+                            card_dmg = int(card_dmg * 2.2)
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
+                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
+                            c["yukari_lastword_used"] = True
+                            card_dmg = int(card_dmg * 3.5)
+                            boss_stunned = True
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
+                            yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN đối thủ**!"
+
+                    if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
+                        if random.random() < 0.25:
+                            c["flandre_used"] = True
+                            raw_rip = int(p2_hp * 0.30)
+                            actual_rip, p2_true_dmg_accum, cap_rip_msg = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years (Flandre)")
+                            p2_hp = max(0, p2_hp - actual_rip)
+                            c["total_dmg"] += actual_rip
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[9]["skill_gif"]
+                            if actual_rip > 0:
+                                flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** (25%)! Gây **{actual_rip:,} DMG** sát thương chuẩn lên Boss Phase 2!"
+                            else:
+                                flandre_notif = f"🦇 **[Ace 2] [#09] Flandre Scarlet** ({c['username']}) kích hoạt **Ripples of 495 Years** nhưng sát thương chuẩn đã chạm trần (0 DMG)!"
+                            if cap_rip_msg:
+                                flandre_notif += f"\n{cap_rip_msg}"
+
+                    if ac["cid"] == 12 and ac["is_ace2"]:
+                        raw_gungnir = int(p2_max_hp * 0.03)
+                        actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
+                        card_dmg += actual_gungnir
+                        if not turn_image:
+                            turn_image = EVOL_CONFIG[12]["skill_gif"]
+                        if actual_gungnir > 0:
+                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
+                        else:
+                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                        if cap_gungnir_msg:
+                            remilia_notif += f"\n{cap_gungnir_msg}"
+
+                    if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
+                        if random.random() < 0.25:
+                            c["reisen_used"] = True
+                            boss_mind_turns = 4
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[21]["skill_gif"]
+                            reisen_notif = f"🔴 **[Ace 2] [#23] Reisen Udongein Inaba** ({c['username']}) kích hoạt **Red Eye Mind Explosion** (25%)! 🌀 Boss Phase 2 bị điều khiển tâm trí: **20% tự gây sát thương** trong **4 lượt**!"
+
+                    if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
+                        if random.random() < 0.40:
+                            c["cirno_freeze_used"] = True
+                            boss_freeze_debuff_turns = 2
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[23]["skill_gif"]
+                            cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2: Trong 2 turn tiếp theo Boss Phase 2 bị **giảm 25% SPD**!"
+
+                    if ac["cid"] == 13 and ac["is_ace2"]:
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 3.5)
+                            boss_molten_ground_turns = 3
+                            if not turn_image:
+                                turn_image = EVOL_CONFIG[13]["skill_gif"]
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+
+                    if str(ac["cid"]).lower() == "t1":
+                        if ac.get("is_ace2"):
+                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Reimu Phase 2", is_boss=True)
+                            if _t1.get("multiplier", 1.0) > 1.0:
+                                card_dmg = int(card_dmg * _t1["multiplier"])
+                            if _t1["bonus"]:
+                                raw_cleave = _t1["bonus"]
+                                actual_cleave, p2_true_dmg_accum, cap_cleave_msg = apply_raid_true_damage(raw_cleave, p2_true_dmg_accum, p2_true_cap, "Cleave (Seiki Ace 2)")
+                                card_dmg += actual_cleave
+                                if cap_cleave_msg:
+                                    _t1["logs"].append(cap_cleave_msg)
+                            if _t1["direct"]:
+                                raw_bong = _t1["direct"]
+                                actual_bong, p2_true_dmg_accum, cap_bong_msg = apply_raid_true_damage(raw_bong, p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm (Seiki Ace 2)")
+                                p2_hp = max(0, p2_hp - actual_bong)
+                                c["total_dmg"] += actual_bong
+                                if cap_bong_msg:
+                                    _t1["logs"].append(cap_bong_msg)
+                            if _t1.get("invul"):
+                                c["seiki_seal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                c["seiki_invul_turn"] = p2_rounds
+                            if _t1["disable"]:
+                                boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("reimu", 2, boss_skill_erased)
+                                _t1["logs"].append(erase_msg)
+                            if _t1["heal"]:
+                                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
+                            if _t1["gif"] and not turn_image:
+                                turn_image = _t1["gif"]
+                            t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
+                        elif c.get("seiki_used_turn") != p2_rounds:
+                            if not c.get("seiki_spark_used") and random.random() < 0.30:
+                                c["seiki_spark_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                card_dmg = int(card_dmg * 1.5)
+                                if not turn_image:
+                                    turn_image = T1_SPARK_GIF
+                                marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) bộc phát **Master Spark** (30%)! Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+                            elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
+                                c["seiki_heal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                heal_val = int(ac["max_hp"] * 0.30)
+                                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
+                                if not turn_image:
+                                    turn_image = T1_HEAL_GIF
+
+                    if str(ac["cid"]).lower() == "t2":
+                        heal_mahoraga = int(ac["max_hp"] * 0.05)
+                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
+                        c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
+                        adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 1.5)
+                            if not turn_image:
+                                turn_image = T2_THOAI_MA_GIF
+                            t2_notif_str = (
+                                f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt** "
+                                f"(Hồi +{heal_mahoraga:,} HP, Kháng ST {int(adapt_pct*100)}%) & vung **Thoái Ma Kiếm** (30%)! "
+                                f"Sát thương ×1.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
+                            )
+                        else:
+                            if not turn_image:
+                                turn_image = T2_PASSIVE_GIF
+                            t2_notif_str = (
+                                f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! "
+                                f"Hồi phục **+{heal_mahoraga:,} HP** ({ac['current_hp']:,}/{ac['max_hp']:,} HP) và tăng kháng sát thương lên **{int(adapt_pct*100)}%**!"
+                            )
+                        t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+                    if str(ac["cid"]).lower() == "t3":
+                        t3_st = c.setdefault("t3_state", {})
+                        _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, f"Boss {BOSS_PHASE2_CONFIG['name']}", is_ace2=ac.get("is_ace2"))
+                        card_dmg = int(card_dmg * _t3["multiplier"])
+                        if _t3["bonus_hp_dmg"] > 0:
+                            actual_hp_dmg, p2_true_dmg_accum, cap_hp_msg = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain (Kizuna)")
+                            card_dmg += actual_hp_dmg
+                            if cap_hp_msg:
+                                _t3["logs"].append(cap_hp_msg)
+                        if _t3["gif"] and not turn_image:
+                            turn_image = _t3["gif"]
+                        t3_notif_str = "\n".join(_t3["logs"])
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + t3_notif_str
+
+                    if str(ac["cid"]).lower() == "t6":
+                        _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
+                        card_dmg = _t6["damage"]
+                        if _t6["gif"] and not turn_image:
+                            turn_image = _t6["gif"]
+                        if _t6["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
+                    if str(ac["cid"]).lower() == "t5":
+                        _t5 = t5_combat_turn(c.setdefault("t5_state", {}), ac, is_ace2=ac.get("is_ace2", False))
+                        card_dmg = int(card_dmg * _t5["multiplier"])
+                        if _t5["stun"] or _t5["confuse"]:
+                            boss_stunned = True
+                        if _t5["gif"] and not turn_image:
+                            turn_image = _t5["gif"]
+                        if _t5["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t5["logs"]])
+                    if str(ac["cid"]).lower() == "t4":
+                        t4_st = c.setdefault("t4_state", {})
+                        _t4 = t4_combat_turn(t4_st, ac, f"Boss {BOSS_PHASE2_CONFIG['name']}", heal_mult=1.0, enemy_fate_loop_turns=(1 if boss_skills_locked_this_turn else boss_fate_locked_turns))
+                        card_dmg = int(card_dmg * _t4["multiplier"])
+                        if _t4["save_loop_invul"]:
+                            c["t4_invul_turn"] = p2_rounds
+                            c["t4_saved_hp"] = ac["current_hp"]
+                        if _t4["fate_loop_triggered"]:
+                            boss_fate_locked_turns = 1; boss_skills_locked_this_turn = True
+                        if _t4["ice_spear_triggered"]:
+                            boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
+                        if _t4["gif"] and not turn_image:
+                            turn_image = _t4["gif"]
+                        if _t4["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
+
+                    if ac["cid"] == 18 and ac.get("is_ace3"):
+                        _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
+                        card_dmg = int(card_dmg * _s3["multiplier"])
+                        if _s3["stun"]:
+                            boss_stunned = True
+                        if _s3["gif"] and not turn_image:
+                            turn_image = _s3["gif"]
+                        if _s3["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
+                    _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
+                    if _ks_log:
+                        card_dmg += _ks_bonus
+                        turn_image = turn_image or _ks_gif
+                        t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
+
+                    card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
+                    if _ml_log:
+                        card_dmg = int(card_dmg * _ml_mult)
+                        if _ml_gif and not turn_image:
+                            turn_image = _ml_gif
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log 
+
+
+                    if _tb_stage == "slow" and boss_stunned and not _was_stunned:
+                        boss_stunned = False
+                        _raid_slow_defer_stun(_ord["ctx"], _tb_notes)
+
+                    round_player_dmg += card_dmg
+                    c["total_dmg"] += card_dmg
+                    p2_hp = max(0, p2_hp - card_dmg)
+                    _tag_o = "⚡Trước Boss" if _tb_stage == "fast" else "🐢Sau Boss"
+                    _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): gây **{card_dmg:,} DMG**!")
+                    if p2_hp <= 0:
+                        break
+            else:
+                _raid_mark_hp_for_boss(active_combatants)
+                if p2_hp <= 0:
+                    boss_action_log = "⚡ **Reimu Dị Hình Phase 2 đã bị tiêu diệt hoàn toàn!**"
+                elif boss_stunned:
+                    boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, không thể phát động đòn đánh!"
+                else:
+                    if (not boss_skills_locked_this_turn) and (boss_skill_erased != "di_hinh_bua_chu") and random.random() < 0.20:
+                        turn_image = BOSS_SKILL_CONFIG["gif"]
+                        boss_action_log = "👹 **[NỘI TẠI BOSS] Reimu Dị Hình** phát động **Dị Hình Bùa Chú** (20%)! Oanh tạc **5,000 DMG** diện rộng!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    c["reimu_invul_used"] = True
+                                    invul = True
+                                    if not turn_image or turn_image == BOSS_SKILL_CONFIG["gif"]:
+                                        turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                c["seiki_seal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                invul = True
+                                turn_image = T1_SEAL_GIF
+                                title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                ref_dmg = int(5000 * 0.60)
+                                p2_hp = max(0, p2_hp - ref_dmg)
+                                c["total_dmg"] += ref_dmg
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                ac["current_hp"] -= int(5000 * (1.0 - (min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05) if str(ac["cid"]).lower() == "t2" else 0.0)))
+                    else:
+                        num_front = len(frontline_cards)
+                        dmg_per_card = max(100, p2_power // num_front)
+                        boss_action_log = f"⚔️ Boss Phase 2 đánh thường tổng **{p2_power:,} DMG**, chia đều **{dmg_per_card:,} DMG** lên mỗi lá bài tiền tuyến ({num_front} lá)!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                invul = True
+                                p2_hp = max(0, p2_hp - dmg_per_card)
+                                c["total_dmg"] += dmg_per_card
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss Phase 2!"
+                            elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    c["reimu_invul_used"] = True
+                                    invul = True
+                                    turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and c.get("seiki_used_turn") != p2_rounds and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                c["seiki_seal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                invul = True
+                                turn_image = T1_SEAL_GIF
+                                title_t1 = "[Ace 2] [#t1] Seiki" if ac.get("is_ace2") else "[Nhóm T] [#t1] Seiki"
+                                pct_t1 = "50%" if ac.get("is_ace2") else "40%"
+                                boss_action_log += f"\n🛡️ **{title_t1}** ({c['username']}) kích hoạt **Fantasy Seal** ({pct_t1})! MIỄN TOÀN BỘ SÁT THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                ref_dmg = int(dmg_per_card * 0.60)
+                                p2_hp = max(0, p2_hp - ref_dmg)
+                                c["total_dmg"] += ref_dmg
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                ac["current_hp"] -= int(dmg_per_card * (1.0 - (min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05) if str(ac["cid"]).lower() == "t2" else 0.0)))
+
+
+                boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); tick_wonder_guard(active_combatants)
+                for _c4 in active_combatants:
+                    _ac4 = _c4["team_cards"][_c4["current_card_index"]]
+                    if str(_ac4["cid"]).lower() == "t4" and _c4.get("t4_invul_turn") == p2_rounds:
+                        _ac4["current_hp"] = _c4.get("t4_saved_hp", _ac4["max_hp"])
+                _rg = _raid_post_boss_revive(active_combatants, push_logs)
+                if _rg:
+                    turn_image = _rg
+
+        player_atk_str = f"Tổng sát thương gây lên Boss Phase 2: **{round_player_dmg:,} DMG**!"
+        if _tb_atk_lines:
+            player_atk_str = "\n".join(_tb_atk_lines) + "\n" + player_atk_str
+        if _tb_notes:
+            player_atk_str += "\n" + "\n".join(_tb_notes)
+        player_atk_str = _jt_cut(player_atk_str, 1000)
+
         for c in active_combatants:
             ac = c["team_cards"][c["current_card_index"]]
             if str(ac["cid"]).lower() == "t4" and c.get("t4_invul_turn") == p2_rounds:
                 ac["current_hp"] = c.get("t4_saved_hp", ac["max_hp"])
+            _chk = ac.pop("_checked_revive", False)
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
                 dead_name = ac["name"]
-
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    turn_image = _g
-                    continue
+                if not _chk:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        turn_image = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     next_card = c["team_cards"][c["current_card_index"]]
@@ -5806,7 +5940,8 @@ async def execute_raid(channel, raid_data):
             description=f"❤️ **Máu Boss Phase 2:** `{get_hp_bar(p2_hp, p2_max_hp)}` **{p2_hp:,}/{p2_max_hp:,} HP**",
             color=0x9333EA
         )
-        round_embed.add_field(name="💥 Tiền Tuyến Tấn Công:", value=f"Toàn quân dồn **{round_player_dmg:,} DMG**!", inline=False)
+        round_embed.add_field(name="⚡ Thứ Tự Lượt (Turn-Based SPD):", value=_jt_cut(_ord["order_str"], 900), inline=False)
+        round_embed.add_field(name="💥 Tiền Tuyến Tấn Công:", value=player_atk_str, inline=False)
         if sakuya_stun_notif:
             round_embed.add_field(name="❄️ Kỹ Năng Đột Biến:", value=sakuya_stun_notif, inline=False)
         if marisa_spark_notif:
@@ -5846,7 +5981,8 @@ async def execute_raid(channel, raid_data):
             "color": 0x9333EA,
             "image": turn_image,
             "fields": [
-                ("💥 Tiền Tuyến Tấn Công:", f"Toàn quân dồn **{round_player_dmg:,} DMG**!", False),
+                ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+                ("💥 Tiền Tuyến Tấn Công:", player_atk_str, False),
                 *([("❄️ Kỹ Năng Đột Biến:", sakuya_stun_notif, False)] if sakuya_stun_notif else []),
                 *([("🌟 Master Spark:", marisa_spark_notif, False)] if marisa_spark_notif else []),
                 *([("🩸 Thương Đỏ Gungnir:", remilia_notif, False)] if remilia_notif else []),
@@ -6330,327 +6466,367 @@ async def execute_event_raid(channel, raid_data):
         yukari_notif = None
         turn_image = None
 
-        # 1. Kích hoạt Stun Sakuya
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"]:
-                if random.random() < 0.40:
-                    c["sakuya_stun_used"] = True
-                    boss_stunned = True
-                    turn_image = EVOL_CONFIG[18]["skill_gif"]
-                    sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN**!"
-                    break
-
         boss_cirno_spd_active = False
         if boss_freeze_debuff_turns > 0:
             boss_freeze_debuff_turns -= 1
             boss_cirno_spd_active = True
 
-        # 2. Toàn quân tung kỹ năng tấn công
+        _ord = _raid_turn_order(active_combatants, "kizuna_event", "Kizuna P1", 1, p1_rounds, L=locals())
+        _tb_notes = list(_ord["notes"])
+        if _ord["pre_stun"]:
+            boss_stunned = True
+
         round_player_dmg = 0
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            card_dmg = ac["power"]
+        _tb_atk_lines = []
+        _liem_log = ""
+        push_logs = []
+        boss_action_log = ""
 
-            if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
-                if random.random() < 0.30:
-                    c["marisa_spark_used"] = True
-                    card_dmg = int(card_dmg * 2.5)
-                    if not turn_image: turn_image = EVOL_CONFIG[19]["skill_gif"]
-                    marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
+        for _tb_stage in ("fast", "boss", "slow"):
+            if _tb_stage in ("fast", "slow"):
+                _tb_list = _ord[_tb_stage]
+                if p1_hp <= 0 or not _tb_list:
+                    continue
+                for c in _tb_list:
+                    ac = c["team_cards"][c["current_card_index"]]
+                    if _tb_stage == "slow" and ac["current_hp"] <= 0:
+                        _tb_atk_lines.append(
+                            f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                        )
+                        continue
+                    _was_stunned = boss_stunned
+                    if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"] and not boss_stunned:
+                        if random.random() < 0.40:
+                            c["sakuya_stun_used"] = True
+                            boss_stunned = True
+                            turn_image = EVOL_CONFIG[18]["skill_gif"]
+                            sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss bị **STUN**!"
+                    card_dmg = ac["power"]
+                    if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
+                        if random.random() < 0.30:
+                            c["marisa_spark_used"] = True
+                            card_dmg = int(card_dmg * 2.5)
+                            if not turn_image: turn_image = EVOL_CONFIG[19]["skill_gif"]
+                            marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
 
-            if ac["cid"] == 4 and ac.get("is_ace2"):
-                if not c.get("yukari_station_used") and random.random() < 0.30:
-                    c["yukari_station_used"] = True
-                    card_dmg = int(card_dmg * 2.2)
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                    c["yukari_lastword_used"] = True
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_stunned = True
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
-                    yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Kizuna**!"
+                    if ac["cid"] == 4 and ac.get("is_ace2"):
+                        if not c.get("yukari_station_used") and random.random() < 0.30:
+                            c["yukari_station_used"] = True
+                            card_dmg = int(card_dmg * 2.2)
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
+                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
+                            c["yukari_lastword_used"] = True
+                            card_dmg = int(card_dmg * 3.5)
+                            boss_stunned = True
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
+                            yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Kizuna**!"
 
-            if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
-                if random.random() < 0.25:
-                    c["flandre_used"] = True
-                    raw_rip = int(p1_hp * 0.30)
-                    actual_rip, p1_true_dmg_accum, _ = apply_raid_true_damage(raw_rip, p1_true_dmg_accum, p1_true_cap, "Ripples of 495 Years")
-                    p1_hp = max(0, p1_hp - actual_rip)
-                    c["total_dmg"] += actual_rip
-                    if not turn_image: turn_image = EVOL_CONFIG[9]["skill_gif"]
-                    flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
+                    if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
+                        if random.random() < 0.25:
+                            c["flandre_used"] = True
+                            raw_rip = int(p1_hp * 0.30)
+                            actual_rip, p1_true_dmg_accum, _ = apply_raid_true_damage(raw_rip, p1_true_dmg_accum, p1_true_cap, "Ripples of 495 Years")
+                            p1_hp = max(0, p1_hp - actual_rip)
+                            c["total_dmg"] += actual_rip
+                            if not turn_image: turn_image = EVOL_CONFIG[9]["skill_gif"]
+                            flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
 
-            if ac["cid"] == 12 and ac["is_ace2"]:
-                raw_gungnir = int(p1_max_hp * 0.03)
-                actual_gungnir, p1_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Gungnir")
-                card_dmg += actual_gungnir
-                if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
-                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
+                    if ac["cid"] == 12 and ac["is_ace2"]:
+                        raw_gungnir = int(p1_max_hp * 0.03)
+                        actual_gungnir, p1_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Gungnir")
+                        card_dmg += actual_gungnir
+                        if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
+                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
 
-            if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
-                if random.random() < 0.25:
-                    c["reisen_used"] = True
-                    boss_mind_turns = 4
-                    if not turn_image: turn_image = EVOL_CONFIG[21]["skill_gif"]
-                    reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) kích hoạt **Red Eye Mind**! 🌀 Boss bị ảo giác 4 lượt!"
+                    if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
+                        if random.random() < 0.25:
+                            c["reisen_used"] = True
+                            boss_mind_turns = 4
+                            if not turn_image: turn_image = EVOL_CONFIG[21]["skill_gif"]
+                            reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) kích hoạt **Red Eye Mind**! 🌀 Boss bị ảo giác 4 lượt!"
 
-            if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
-                if random.random() < 0.40:
-                    c["cirno_freeze_used"] = True
-                    boss_freeze_debuff_turns = 2
-                    if not turn_image: turn_image = EVOL_CONFIG[23]["skill_gif"]
-                    cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss!"
+                    if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
+                        if random.random() < 0.40:
+                            c["cirno_freeze_used"] = True
+                            boss_freeze_debuff_turns = 2
+                            if not turn_image: turn_image = EVOL_CONFIG[23]["skill_gif"]
+                            cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss!"
 
-            if ac["cid"] == 13 and ac["is_ace2"]:
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 3.5)
-                    boss_molten_ground_turns = 3
-                    if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
-                    utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                    if ac["cid"] == 13 and ac["is_ace2"]:
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 3.5)
+                            boss_molten_ground_turns = 3
+                            if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
-            # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
-            if str(ac["cid"]).lower() == "t5":
-                _t5 = t5_combat_turn(c.setdefault("t3_state", {}).setdefault("t5", {}), ac, is_ace2=ac.get("is_ace2", False))
-                card_dmg = int(card_dmg * _t5["multiplier"])
-                if _t5["stun"] or _t5["confuse"]:
-                    boss_stunned = True
-                if _t5["gif"] and not turn_image:
-                    turn_image = _t5["gif"]
-                if _t5["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t5["logs"])
-            if str(ac["cid"]).lower() == "t6":
-                _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
-                card_dmg = _t6["damage"]
-                if _t6["gif"] and not turn_image:
-                    turn_image = _t6["gif"]
-                if _t6["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"]) 
-            # KỸ NĂNG THẺ T1 SEIKI
-            if str(ac["cid"]).lower() == "t1":
-                if ac.get("is_ace2"):
-                    _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_boss=True)
-                    if _t1.get("multiplier", 1.0) > 1.0:
-                        card_dmg = int(card_dmg * _t1["multiplier"])
-                    if _t1["bonus"]:
-                        actual_cleave, p1_true_dmg_accum, _ = apply_raid_true_damage(_t1["bonus"], p1_true_dmg_accum, p1_true_cap, "Cleave Seiki")
-                        card_dmg += actual_cleave
-                    if _t1["direct"]:
-                        actual_bong, p1_true_dmg_accum, _ = apply_raid_true_damage(_t1["direct"], p1_true_dmg_accum, p1_true_cap, "Bóng Khái Niệm")
-                        p1_hp = max(0, p1_hp - actual_bong)
-                        c["total_dmg"] += actual_bong
-                    if _t1.get("invul"):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        c["seiki_invul_turn"] = p1_rounds
-                    if _t1["disable"]:
-                        boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("kizuna_event", 1, boss_skill_erased)
-                        _t1["logs"].append(erase_msg)
-                    if _t1["heal"]: ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
-                    if _t1["gif"] and not turn_image: turn_image = _t1["gif"]
-                    t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
-                elif c.get("seiki_used_turn") != p1_rounds:
-                    if not c.get("seiki_spark_used") and random.random() < 0.30:
-                        c["seiki_spark_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        card_dmg = int(card_dmg * 1.5)
-                        if not turn_image: turn_image = T1_SPARK_GIF
-                        marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) tung **Master Spark (×1.5)**! Giáng **{card_dmg:,} DMG**!"
-                    elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
-                        c["seiki_heal_used"] = True
-                        c["seiki_used_turn"] = p1_rounds
-                        heal_val = int(ac["max_hp"] * 0.30)
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
-                        if not turn_image: turn_image = T1_HEAL_GIF
+                    # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
+                    if str(ac["cid"]).lower() == "t5":
+                        _t5 = t5_combat_turn(c.setdefault("t3_state", {}).setdefault("t5", {}), ac, is_ace2=ac.get("is_ace2", False))
+                        card_dmg = int(card_dmg * _t5["multiplier"])
+                        if _t5["stun"] or _t5["confuse"]:
+                            boss_stunned = True
+                        if _t5["gif"] and not turn_image:
+                            turn_image = _t5["gif"]
+                        if _t5["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t5["logs"])
+                    if str(ac["cid"]).lower() == "t6":
+                        _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
+                        card_dmg = _t6["damage"]
+                        if _t6["gif"] and not turn_image:
+                            turn_image = _t6["gif"]
+                        if _t6["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"]) 
+                    # KỸ NĂNG THẺ T1 SEIKI
+                    if str(ac["cid"]).lower() == "t1":
+                        if ac.get("is_ace2"):
+                            _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_boss=True)
+                            if _t1.get("multiplier", 1.0) > 1.0:
+                                card_dmg = int(card_dmg * _t1["multiplier"])
+                            if _t1["bonus"]:
+                                actual_cleave, p1_true_dmg_accum, _ = apply_raid_true_damage(_t1["bonus"], p1_true_dmg_accum, p1_true_cap, "Cleave Seiki")
+                                card_dmg += actual_cleave
+                            if _t1["direct"]:
+                                actual_bong, p1_true_dmg_accum, _ = apply_raid_true_damage(_t1["direct"], p1_true_dmg_accum, p1_true_cap, "Bóng Khái Niệm")
+                                p1_hp = max(0, p1_hp - actual_bong)
+                                c["total_dmg"] += actual_bong
+                            if _t1.get("invul"):
+                                c["seiki_seal_used"] = True
+                                c["seiki_used_turn"] = p1_rounds
+                                c["seiki_invul_turn"] = p1_rounds
+                            if _t1["disable"]:
+                                boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("kizuna_event", 1, boss_skill_erased)
+                                _t1["logs"].append(erase_msg)
+                            if _t1["heal"]: ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
+                            if _t1["gif"] and not turn_image: turn_image = _t1["gif"]
+                            t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
+                        elif c.get("seiki_used_turn") != p1_rounds:
+                            if not c.get("seiki_spark_used") and random.random() < 0.30:
+                                c["seiki_spark_used"] = True
+                                c["seiki_used_turn"] = p1_rounds
+                                card_dmg = int(card_dmg * 1.5)
+                                if not turn_image: turn_image = T1_SPARK_GIF
+                                marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) tung **Master Spark (×1.5)**! Giáng **{card_dmg:,} DMG**!"
+                            elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
+                                c["seiki_heal_used"] = True
+                                c["seiki_used_turn"] = p1_rounds
+                                heal_val = int(ac["max_hp"] * 0.30)
+                                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
+                                if not turn_image: turn_image = T1_HEAL_GIF
 
-            # KỸ NĂNG THẺ T2 MAHORAGA
-            if str(ac["cid"]).lower() == "t2":
-                heal_mahoraga = int(ac["max_hp"] * 0.05)
-                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
-                c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
-                adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 1.5)
-                    if not turn_image: turn_image = T2_THOAI_MA_GIF
-                    t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (+{heal_mahoraga:,} HP) & vung **Thoái Ma Kiếm (×1.5)** giáng **{card_dmg:,} DMG**!"
+                    # KỸ NĂNG THẺ T2 MAHORAGA
+                    if str(ac["cid"]).lower() == "t2":
+                        heal_mahoraga = int(ac["max_hp"] * 0.05)
+                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
+                        c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
+                        adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 1.5)
+                            if not turn_image: turn_image = T2_THOAI_MA_GIF
+                            t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (+{heal_mahoraga:,} HP) & vung **Thoái Ma Kiếm (×1.5)** giáng **{card_dmg:,} DMG**!"
+                        else:
+                            if not turn_image: turn_image = T2_PASSIVE_GIF
+                            t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! Tự hồi +{heal_mahoraga:,} HP (Kháng ST {int(adapt_pct*100)}%)!"
+                        t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+
+                    # KỸ NĂNG THẺ T3 KIZUNA & T4 FATERIA
+                    if str(ac["cid"]).lower() == "t3":
+                        t3_st = c.setdefault("t3_state", {})
+                        _t3 = t3_combat_turn(t3_st, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_ace2=ac.get("is_ace2"))
+                        card_dmg = int(card_dmg * _t3["multiplier"])
+                        if _t3["bonus_hp_dmg"] > 0:
+                            actual_hp_dmg, p1_true_dmg_accum, _ = apply_raid_true_damage(_t3["bonus_hp_dmg"], p1_true_dmg_accum, p1_true_cap, "Dark Chain")
+                            card_dmg += actual_hp_dmg
+                        if _t3["gif"] and not turn_image: turn_image = _t3["gif"]
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(_t3["logs"])
+
+                    if str(ac["cid"]).lower() == "t4":
+                        t4_st = c.setdefault("t4_state", {})
+                        _t4 = t4_combat_turn(t4_st, ac, "Boss Kizuna", heal_mult=1.0, enemy_fate_loop_turns=raid_data.get("ev_boss_locked", 0))
+                        card_dmg = int(card_dmg * _t4["multiplier"])
+                        if _t4["save_loop_invul"]:
+                            c["t4_invul_turn"] = p1_rounds
+                            c["t4_saved_hp"] = ac["current_hp"]
+                        if _t4["fate_loop_triggered"]:
+                            raid_data["ev_boss_locked"] = 2
+                        if _t4["heal_reduce_triggered"]:
+                            raid_data["ev_heal_reduce"] = True
+                        if _t4["ice_spear_triggered"]:
+                            boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
+                        if _t4["gif"] and not turn_image: turn_image = _t4["gif"]
+                        if _t4["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
+
+                    if ac["cid"] == 18 and ac.get("is_ace3"):
+                        _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
+                        card_dmg = int(card_dmg * _s3["multiplier"])
+                        if _s3["stun"]:
+                            boss_stunned = True
+                        if _s3["gif"] and not turn_image:
+                            turn_image = _s3["gif"]
+                        if _s3["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
+                    _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
+                    if _ks_log:
+                        card_dmg += _ks_bonus
+                        turn_image = turn_image or _ks_gif
+                        t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
+
+                    card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
+                    if _ml_log:
+                        card_dmg = int(card_dmg * _ml_mult)
+                        if _ml_gif and not turn_image:
+                            turn_image = _ml_gif
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
+
+
+                    if _tb_stage == "slow" and boss_stunned and not _was_stunned:
+                        boss_stunned = False
+                        _raid_slow_defer_stun(_ord["ctx"], _tb_notes)
+
+                    round_player_dmg += card_dmg
+                    c["total_dmg"] += card_dmg
+                    p1_hp = max(0, p1_hp - card_dmg)
+                    _tag_o = "⚡Trước Boss" if _tb_stage == "fast" else "🐢Sau Boss"
+                    _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): gây **{card_dmg:,} DMG**!")
+                    if p1_hp <= 0 and not boss_liem_used:
+                        boss_liem_used = True
+                        p1_hp = 1
+                        _liem_log = "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
+                    if p1_hp <= 0:
+                        break
+            else:
+                _raid_mark_hp_for_boss(active_combatants)
+                if p1_hp <= 0:
+                    boss_action_log = "💥 **Kizuna Phase 1 đã bị đánh gục!**"
+                elif boss_stunned:
+                    boss_action_log = "❄️ Boss bị đóng băng thời gian, không thể phát động đòn đánh!"
                 else:
-                    if not turn_image: turn_image = T2_PASSIVE_GIF
-                    t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! Tự hồi +{heal_mahoraga:,} HP (Kháng ST {int(adapt_pct*100)}%)!"
-                t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+                    roll_b = 0.99 if raid_data.get("ev_boss_locked", 0) > 0 else random.random(); raid_data["ev_boss_locked"] = max(0, raid_data.get("ev_boss_locked", 0) - 1)
+                    if (boss_skill_erased != "blood_chain") and roll_b < 0.20:
+                        turn_image = p1_cfg["skills"]["blood_chain"]["gif"]
+                        dmg_total = int(p1_power * 1.5)
+                        dmg_each = max(100, dmg_total // len(frontline_cards))
+                        boss_action_log = f"🩸 **[KỸ NĂNG] Kizuna** thi triển **Blood chain (20%)**! Giáng {dmg_total:,} DMG (chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ)!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                ref_dmg = int(dmg_each * 0.60)
+                                p1_hp = max(0, p1_hp - ref_dmg)
+                                c["total_dmg"] += ref_dmg
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                if str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                                else:
+                                    ac["current_hp"] -= dmg_each
+                    elif (boss_skill_erased != "dark_chain") and 0.20 <= roll_b < 0.40:
+                        turn_image = p1_cfg["skills"]["dark_chain"]["gif"]
+                        dmg_base_each = max(100, p1_power // len(frontline_cards))
+                        boss_action_log = f"🌑 **[KỸ NĂNG] Kizuna** tung **Dark chain (20%)**! Gây {dmg_base_each:,} DMG cơ bản kèm **15% Máu Tối Đa** từng thẻ tiền tuyến!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                extra_hp = int(ac["max_hp"] * 0.15)
+                                ref_dmg = int((dmg_base_each + extra_hp) * 0.60)
+                                p1_hp = max(0, p1_hp - ref_dmg)
+                                c["total_dmg"] += ref_dmg
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                extra_hp = int(ac["max_hp"] * 0.15)
+                                if str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    ac["current_hp"] -= int((dmg_base_each + extra_hp) * (1.0 - adapt_pct))
+                                else:
+                                    ac["current_hp"] -= (dmg_base_each + extra_hp)
+                    else:
+                        dmg_each = max(100, p1_power // len(frontline_cards))
+                        boss_action_log = f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            invul = False
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                invul = True
+                                p1_hp = max(0, p1_hp - dmg_each)
+                                c["total_dmg"] += dmg_each
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
+                            elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                if random.random() < 0.40:
+                                    c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                pass
+                                invul = True
+                                ref_dmg = int(dmg_each * 0.60)
+                                p1_hp = max(0, p1_hp - ref_dmg)
+                                c["total_dmg"] += ref_dmg
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                            if not invul:
+                                if str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                                else:
+                                    ac["current_hp"] -= dmg_each
 
-            # KỸ NĂNG THẺ T3 KIZUNA & T4 FATERIA
-            if str(ac["cid"]).lower() == "t3":
-                t3_st = c.setdefault("t3_state", {})
-                _t3 = t3_combat_turn(t3_st, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_ace2=ac.get("is_ace2"))
-                card_dmg = int(card_dmg * _t3["multiplier"])
-                if _t3["bonus_hp_dmg"] > 0:
-                    actual_hp_dmg, p1_true_dmg_accum, _ = apply_raid_true_damage(_t3["bonus_hp_dmg"], p1_true_dmg_accum, p1_true_cap, "Dark Chain")
-                    card_dmg += actual_hp_dmg
-                if _t3["gif"] and not turn_image: turn_image = _t3["gif"]
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(_t3["logs"])
+                if p1_hp <= 0 and not boss_liem_used:
+                    boss_liem_used = True
+                    p1_hp = 1
+                    _liem_log = "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
+                boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); tick_wonder_guard(active_combatants); restore_t4_save_loop(active_combatants, p1_rounds)
+                _rg = _raid_post_boss_revive(active_combatants, push_logs)
+                if _rg:
+                    turn_image = _rg
 
-            if str(ac["cid"]).lower() == "t4":
-                t4_st = c.setdefault("t4_state", {})
-                _t4 = t4_combat_turn(t4_st, ac, "Boss Kizuna", heal_mult=1.0, enemy_fate_loop_turns=raid_data.get("ev_boss_locked", 0))
-                card_dmg = int(card_dmg * _t4["multiplier"])
-                if _t4["save_loop_invul"]:
-                    c["t4_invul_turn"] = p1_rounds
-                    c["t4_saved_hp"] = ac["current_hp"]
-                if _t4["fate_loop_triggered"]:
-                    raid_data["ev_boss_locked"] = 2
-                if _t4["heal_reduce_triggered"]:
-                    raid_data["ev_heal_reduce"] = True
-                if _t4["ice_spear_triggered"]:
-                    boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
-                if _t4["gif"] and not turn_image: turn_image = _t4["gif"]
-                if _t4["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
-
-            if ac["cid"] == 18 and ac.get("is_ace3"):
-                _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
-                card_dmg = int(card_dmg * _s3["multiplier"])
-                if _s3["stun"]:
-                    boss_stunned = True
-                if _s3["gif"] and not turn_image:
-                    turn_image = _s3["gif"]
-                if _s3["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
-            _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
-            if _ks_log:
-                card_dmg += _ks_bonus
-                turn_image = turn_image or _ks_gif
-                t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
-
-            card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
-            if _ml_log:
-                card_dmg = int(card_dmg * _ml_mult)
-                if _ml_gif and not turn_image:
-                    turn_image = _ml_gif
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
-            
-            round_player_dmg += card_dmg
-            c["total_dmg"] += card_dmg
-
-        p1_hp = max(0, p1_hp - round_player_dmg)
-        player_atk_str = f"Toàn quân xuất trận gây **{round_player_dmg:,} DMG** lên Kizuna!"
+        player_atk_str = f"Tổng sát thương gây lên Kizuna: **{round_player_dmg:,} DMG**!"
+        if _tb_atk_lines:
+            player_atk_str = "\n".join(_tb_atk_lines) + "\n" + player_atk_str
         if p1_hp > 0 and round_player_dmg > 0:
             _gh = int(p1_max_hp * GAIA_HEAL_PCT * (0.70 if raid_data.get("ev_heal_reduce") else 1.0))
             _old = p1_hp
             p1_hp = min(p1_max_hp, p1_hp + _gh)
             player_atk_str += f"\n🛡️ **[Giáp Gaia - Boss]** Kizuna chịu sát thương và hồi **+{p1_hp - _old:,} HP** (1,5% máu tối đa)!"
-        if p1_hp <= 0 and not boss_liem_used:
-            boss_liem_used = True
-            p1_hp = 1
-            player_atk_str += "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
+        if _liem_log:
+            player_atk_str += _liem_log
+        if _tb_notes:
+            player_atk_str += "\n" + "\n".join(_tb_notes)
+        player_atk_str = _jt_cut(player_atk_str, 1000)
 
-        # 3. Boss phản kích
-        boss_action_log = ""
-        if p1_hp <= 0:
-            boss_action_log = "💥 **Kizuna Phase 1 đã bị đánh gục!**"
-        elif boss_stunned:
-            boss_action_log = "❄️ Boss bị đóng băng thời gian, không thể phát động đòn đánh!"
-        else:
-            roll_b = 0.99 if raid_data.get("ev_boss_locked", 0) > 0 else random.random(); raid_data["ev_boss_locked"] = max(0, raid_data.get("ev_boss_locked", 0) - 1)
-            if (boss_skill_erased != "blood_chain") and roll_b < 0.20:
-                turn_image = p1_cfg["skills"]["blood_chain"]["gif"]
-                dmg_total = int(p1_power * 1.5)
-                dmg_each = max(100, dmg_total // len(frontline_cards))
-                boss_action_log = f"🩸 **[KỸ NĂNG] Kizuna** thi triển **Blood chain (20%)**! Giáng {dmg_total:,} DMG (chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ)!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                        boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        ref_dmg = int(dmg_each * 0.60)
-                        p1_hp = max(0, p1_hp - ref_dmg)
-                        c["total_dmg"] += ref_dmg
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        if str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                        else:
-                            ac["current_hp"] -= dmg_each
-            elif (boss_skill_erased != "dark_chain") and 0.20 <= roll_b < 0.40:
-                turn_image = p1_cfg["skills"]["dark_chain"]["gif"]
-                dmg_base_each = max(100, p1_power // len(frontline_cards))
-                boss_action_log = f"🌑 **[KỸ NĂNG] Kizuna** tung **Dark chain (20%)**! Gây {dmg_base_each:,} DMG cơ bản kèm **15% Máu Tối Đa** từng thẻ tiền tuyến!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                        boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        extra_hp = int(ac["max_hp"] * 0.15)
-                        ref_dmg = int((dmg_base_each + extra_hp) * 0.60)
-                        p1_hp = max(0, p1_hp - ref_dmg)
-                        c["total_dmg"] += ref_dmg
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        extra_hp = int(ac["max_hp"] * 0.15)
-                        if str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            ac["current_hp"] -= int((dmg_base_each + extra_hp) * (1.0 - adapt_pct))
-                        else:
-                            ac["current_hp"] -= (dmg_base_each + extra_hp)
-            else:
-                dmg_each = max(100, p1_power // len(frontline_cards))
-                boss_action_log = f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    invul = False
-                    if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                        invul = True
-                        p1_hp = max(0, p1_hp - dmg_each)
-                        c["total_dmg"] += dmg_each
-                        boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
-                    elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                        if random.random() < 0.40:
-                            c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p1_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                        c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                        boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        pass
-                        invul = True
-                        ref_dmg = int(dmg_each * 0.60)
-                        p1_hp = max(0, p1_hp - ref_dmg)
-                        c["total_dmg"] += ref_dmg
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                    if not invul:
-                        if str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                        else:
-                            ac["current_hp"] -= dmg_each
-        boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); push_logs = []; tick_wonder_guard(active_combatants); restore_t4_save_loop(active_combatants, p1_rounds)
         for c in active_combatants:
             ac = c["team_cards"][c["current_card_index"]]
+            _chk = ac.pop("_checked_revive", False)
             if ac["current_hp"] <= 0:
                 dead_name = ac["name"]
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    turn_image = _g
-                    continue
+                if not _chk:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        turn_image = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{dead_name}** ({c['username']}) gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -6665,6 +6841,7 @@ async def execute_event_raid(channel, raid_data):
             description=f"❤️ **Máu Boss:** `{get_hp_bar(p1_hp, p1_max_hp)}` **{p1_hp:,}/{p1_max_hp:,} HP**",
             color=0x991B1B
         )
+        r_emb.add_field(name="⚡ Thứ Tự Lượt (Turn-Based SPD):", value=_jt_cut(_ord["order_str"], 900), inline=False)
         r_emb.add_field(name="🩸 Nội Tại Hồi Phục:", value=passive_log, inline=False)
         r_emb.add_field(name="💥 Tiền Tuyến Tấn Công:", value=player_atk_str, inline=False)
         if sakuya_stun_notif: r_emb.add_field(name="❄️ Kỹ Năng Đột Biến:", value=sakuya_stun_notif, inline=False)
@@ -6695,6 +6872,7 @@ async def execute_event_raid(channel, raid_data):
             "color": 0x991B1B,
             "image": turn_image,
             "fields": [
+                ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
                 ("🩸 Nội Tại Hồi Phục:", passive_log, False),
                 ("💥 Tiền Tuyến Tấn Công:", player_atk_str, False),
                 ("👺 Phản Kích Của Boss:", boss_action_log, False),
@@ -6845,20 +7023,6 @@ async def execute_event_raid(channel, raid_data):
         turn_image = None
         reflected_cc_logs = []
 
-        for c in active_combatants:
-            ac = c["team_cards"][c["current_card_index"]]
-            if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"]:
-                if random.random() < 0.40:
-                    c["sakuya_stun_used"] = True
-                    turn_image = EVOL_CONFIG[18]["skill_gif"]
-                    if boss_wg_active:
-                        c["wg_reflected_stun"] = True
-                        sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) tung **Thời Gian Đóng Băng** nhưng bị **Wonder Guard Boss PHẢN NGƯỢC STUN**!"
-                    else:
-                        boss_stunned = True
-                        sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
-                    break
-
         boss_cirno_spd_active = False
         if boss_freeze_debuff_turns > 0:
             if boss_wg_active:
@@ -6868,392 +7032,454 @@ async def execute_event_raid(channel, raid_data):
                 boss_freeze_debuff_turns -= 1
                 boss_cirno_spd_active = True
 
-        # Tính sát thương & Kỹ năng người chơi Phase 2
+        _ord = _raid_turn_order(active_combatants, "kizuna_event", "Kizuna P2", 2, p2_rounds, L=locals())
+        _tb_notes = list(_ord["notes"])
+        if _ord["pre_stun"] and not boss_wg_active:
+            boss_stunned = True
+
+        boss_wg_started = boss_wg_active
+        wg_reflected_total = 0
         round_player_dmg = 0
-        for c in active_combatants:
-            if c.pop("wg_reflected_stun", False):
-                reflected_cc_logs.append(f"❄️ **{c['username']}** bị đóng băng mất lượt tấn công do hiệu ứng Stun phản lại từ Wonder Guard!")
-                continue
-            ac = c["team_cards"][c["current_card_index"]]
-            card_dmg = ac["power"]
+        _tb_atk_lines = []
+        _liem_log = ""
+        push_logs = []
+        boss_action_log = ""
 
-            if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
-                if random.random() < 0.30:
-                    c["marisa_spark_used"] = True
-                    card_dmg = int(card_dmg * 2.5)
-                    if not turn_image: turn_image = EVOL_CONFIG[19]["skill_gif"]
-                    marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
+        for _tb_stage in ("fast", "boss", "slow"):
+            if _tb_stage in ("fast", "slow"):
+                _tb_list = _ord[_tb_stage]
+                if p2_hp <= 0 or not _tb_list:
+                    continue
+                for c in _tb_list:
+                    ac = c["team_cards"][c["current_card_index"]]
+                    if _tb_stage == "slow" and ac["current_hp"] <= 0:
+                        _tb_atk_lines.append(
+                            f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                        )
+                        continue
+                    _was_stunned = boss_stunned
+                    if ac["cid"] == 18 and ac["is_ace2"] and not c["sakuya_stun_used"] and not boss_stunned:
+                        if random.random() < 0.40:
+                            c["sakuya_stun_used"] = True
+                            turn_image = EVOL_CONFIG[18]["skill_gif"]
+                            if boss_wg_active:
+                                sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) tung **Thời Gian Đóng Băng** nhưng bị **Wonder Guard Boss PHẢN NGƯỢC STUN**!"
+                                reflected_cc_logs.append(f"❄️ **{c['username']}** bị đóng băng mất lượt tấn công do hiệu ứng Stun phản lại từ Wonder Guard!")
+                                continue
+                            else:
+                                boss_stunned = True
+                                sakuya_stun_notif = f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)! ❄️ Boss Phase 2 bị **STUN**!"
+                    card_dmg = ac["power"]
+                    if ac["cid"] == 19 and ac["is_ace2"] and not c.get("marisa_spark_used"):
+                        if random.random() < 0.30:
+                            c["marisa_spark_used"] = True
+                            card_dmg = int(card_dmg * 2.5)
+                            if not turn_image: turn_image = EVOL_CONFIG[19]["skill_gif"]
+                            marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
 
-            if ac["cid"] == 4 and ac.get("is_ace2"):
-                if not c.get("yukari_station_used") and random.random() < 0.30:
-                    c["yukari_station_used"] = True
-                    card_dmg = int(card_dmg * 2.2)
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                    c["yukari_lastword_used"] = True
-                    card_dmg = int(card_dmg * 3.5)
-                    if not turn_image:
-                        turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
-                    if boss_wg_active:
-                        yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** nhưng bị **Wonder Guard Boss** chặn đứng STUN & phản đòn!"
-                    else:
-                        boss_stunned = True
-                        yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Kizuna**!"
+                    if ac["cid"] == 4 and ac.get("is_ace2"):
+                        if not c.get("yukari_station_used") and random.random() < 0.30:
+                            c["yukari_station_used"] = True
+                            card_dmg = int(card_dmg * 2.2)
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
+                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
+                            c["yukari_lastword_used"] = True
+                            card_dmg = int(card_dmg * 3.5)
+                            if not turn_image:
+                                turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
+                            if boss_wg_active:
+                                yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** nhưng bị **Wonder Guard Boss** chặn đứng STUN & phản đòn!"
+                            else:
+                                boss_stunned = True
+                                yukari_notif = f"👁️ **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **⸮⸮⸮ : Last Word !** (25%)! Bộc phá ×3.5 gây **{card_dmg:,} DMG** và **STUN Boss Kizuna**!"
 
-            if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
-                if random.random() < 0.25:
-                    c["flandre_used"] = True
-                    raw_rip = int(p2_hp * 0.30)
-                    actual_rip, p2_true_dmg_accum, _ = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years")
-                    if not turn_image: turn_image = EVOL_CONFIG[9]["skill_gif"]
-                    if boss_wg_active:
-                        round_player_dmg += actual_rip
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) tung **Ripples of 495 Years** ({actual_rip:,} DMG) nhưng bị **Wonder Guard Boss** chặn & phản ngược!"
-                    else:
-                        p2_hp = max(0, p2_hp - actual_rip)
-                        c["total_dmg"] += actual_rip
-                        flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
+                    if ac["cid"] == 9 and ac["is_ace2"] and not c.get("flandre_used"):
+                        if random.random() < 0.25:
+                            c["flandre_used"] = True
+                            raw_rip = int(p2_hp * 0.30)
+                            actual_rip, p2_true_dmg_accum, _ = apply_raid_true_damage(raw_rip, p2_true_dmg_accum, p2_true_cap, "Ripples of 495 Years")
+                            if not turn_image: turn_image = EVOL_CONFIG[9]["skill_gif"]
+                            if boss_wg_active:
+                                card_dmg += actual_rip
+                                flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) tung **Ripples of 495 Years** ({actual_rip:,} DMG) nhưng bị **Wonder Guard Boss** chặn & phản ngược!"
+                            else:
+                                p2_hp = max(0, p2_hp - actual_rip)
+                                c["total_dmg"] += actual_rip
+                                flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
 
-            if ac["cid"] == 12 and ac["is_ace2"]:
-                raw_gungnir = int(p2_max_hp * 0.03)
-                actual_gungnir, p2_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Gungnir")
-                card_dmg += actual_gungnir
-                if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
-                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
+                    if ac["cid"] == 12 and ac["is_ace2"]:
+                        raw_gungnir = int(p2_max_hp * 0.03)
+                        actual_gungnir, p2_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Gungnir")
+                        card_dmg += actual_gungnir
+                        if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
+                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
 
-            if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
-                if random.random() < 0.25:
-                    c["reisen_used"] = True
-                    if not turn_image: turn_image = EVOL_CONFIG[21]["skill_gif"]
-                    if boss_wg_active:
-                        self_mind_dmg = ac["power"]
-                        ac["current_hp"] -= self_mind_dmg
-                        reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) tung **Red Eye Mind** nhưng bị **Wonder Guard Boss** phản ngược, tự gây **{self_mind_dmg:,} DMG**!"
-                    else:
-                        boss_mind_turns = 4
-                        reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) kích hoạt **Red Eye Mind**! 🌀 Boss bị ảo giác 4 lượt!"
+                    if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
+                        if random.random() < 0.25:
+                            c["reisen_used"] = True
+                            if not turn_image: turn_image = EVOL_CONFIG[21]["skill_gif"]
+                            if boss_wg_active:
+                                self_mind_dmg = ac["power"]
+                                ac["current_hp"] -= self_mind_dmg
+                                reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) tung **Red Eye Mind** nhưng bị **Wonder Guard Boss** phản ngược, tự gây **{self_mind_dmg:,} DMG**!"
+                            else:
+                                boss_mind_turns = 4
+                                reisen_notif = f"🔴 **[Ace 2] [#23] Reisen** ({c['username']}) kích hoạt **Red Eye Mind**! 🌀 Boss bị ảo giác 4 lượt!"
 
-            if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
-                if random.random() < 0.40:
-                    c["cirno_freeze_used"] = True
-                    if not turn_image: turn_image = EVOL_CONFIG[23]["skill_gif"]
-                    if boss_wg_active:
-                        cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) tung **Perfect Freeze** nhưng bị **Wonder Guard Boss** vô hiệu hóa!"
-                    else:
-                        boss_freeze_debuff_turns = 2
-                        cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2!"
+                    if ac["cid"] == 23 and ac["is_ace2"] and not c.get("cirno_freeze_used"):
+                        if random.random() < 0.40:
+                            c["cirno_freeze_used"] = True
+                            if not turn_image: turn_image = EVOL_CONFIG[23]["skill_gif"]
+                            if boss_wg_active:
+                                cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) tung **Perfect Freeze** nhưng bị **Wonder Guard Boss** vô hiệu hóa!"
+                            else:
+                                boss_freeze_debuff_turns = 2
+                                cirno_notif = f"❄️ **[Ace 2] [#26] Cirno** ({c['username']}) kích hoạt **Perfect Freeze** (40%)! Đóng băng Boss Phase 2!"
 
-            if ac["cid"] == 13 and ac["is_ace2"]:
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 3.5)
-                    if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
-                    if boss_wg_active:
-                        utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
-                    else:
-                        boss_molten_ground_turns = 3
-                        utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                    if ac["cid"] == 13 and ac["is_ace2"]:
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 3.5)
+                            if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
+                            if boss_wg_active:
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
+                            else:
+                                boss_molten_ground_turns = 3
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
-            # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
-            if str(ac["cid"]).lower() == "t5":
-                _t5 = t5_combat_turn(c.setdefault("t3_state", {}).setdefault("t5", {}), ac, is_ace2=ac.get("is_ace2", False))
-                card_dmg = int(card_dmg * _t5["multiplier"])
-                if (_t5["stun"] or _t5["confuse"]) and not boss_wg_active:
-                    boss_stunned = True
-                if _t5["gif"] and not turn_image:
-                    turn_image = _t5["gif"]
-                if _t5["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t5["logs"])
-            if str(ac["cid"]).lower() == "t6":
-                _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
-                card_dmg = _t6["damage"]
-                if _t6["gif"] and not turn_image:
-                    turn_image = _t6["gif"]
-                if _t6["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
-            # KỸ NĂNG THẺ T1 SEIKI
-            if str(ac["cid"]).lower() == "t1":
-                if ac.get("is_ace2"):
-                    _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_boss=True)
-                    if _t1.get("multiplier", 1.0) > 1.0:
-                        card_dmg = int(card_dmg * _t1["multiplier"])
-                    if _t1["bonus"]:
-                        actual_cleave, p2_true_dmg_accum, _ = apply_raid_true_damage(_t1["bonus"], p2_true_dmg_accum, p2_true_cap, "Cleave Seiki")
-                        card_dmg += actual_cleave
-                    if _t1["direct"]:
-                        actual_bong, p2_true_dmg_accum, _ = apply_raid_true_damage(_t1["direct"], p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm")
-                        if boss_wg_active and not _t1["disable"]:
-                            round_player_dmg += actual_bong
+                    # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
+                    if str(ac["cid"]).lower() == "t5":
+                        _t5 = t5_combat_turn(c.setdefault("t3_state", {}).setdefault("t5", {}), ac, is_ace2=ac.get("is_ace2", False))
+                        card_dmg = int(card_dmg * _t5["multiplier"])
+                        if (_t5["stun"] or _t5["confuse"]) and not boss_wg_active:
+                            boss_stunned = True
+                        if _t5["gif"] and not turn_image:
+                            turn_image = _t5["gif"]
+                        if _t5["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t5["logs"])
+                    if str(ac["cid"]).lower() == "t6":
+                        _t6 = t6_combat_turn(c.setdefault("t6_state", {}), ac, card_dmg)
+                        card_dmg = _t6["damage"]
+                        if _t6["gif"] and not turn_image:
+                            turn_image = _t6["gif"]
+                        if _t6["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _t6["logs"])
+                    # KỸ NĂNG THẺ T1 SEIKI
+                    if str(ac["cid"]).lower() == "t1":
+                        if ac.get("is_ace2"):
+                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_boss=True)
+                            if _t1.get("multiplier", 1.0) > 1.0:
+                                card_dmg = int(card_dmg * _t1["multiplier"])
+                            if _t1["bonus"]:
+                                actual_cleave, p2_true_dmg_accum, _ = apply_raid_true_damage(_t1["bonus"], p2_true_dmg_accum, p2_true_cap, "Cleave Seiki")
+                                card_dmg += actual_cleave
+                            if _t1["direct"]:
+                                actual_bong, p2_true_dmg_accum, _ = apply_raid_true_damage(_t1["direct"], p2_true_dmg_accum, p2_true_cap, "Bóng Khái Niệm")
+                                if boss_wg_active and not _t1["disable"]:
+                                    card_dmg += actual_bong
+                                else:
+                                    p2_hp = max(0, p2_hp - actual_bong)
+                                    c["total_dmg"] += actual_bong
+                            if _t1.get("invul"):
+                                c["seiki_seal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                c["seiki_invul_turn"] = p2_rounds
+                            if _t1["disable"]:
+                                boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("kizuna_event", 2, boss_skill_erased)
+                                _t1["logs"].append(erase_msg)
+                                if boss_skill_erased == "wonder_guard":
+                                    wonder_guard_turns = 0
+                                    boss_wg_active = False
+                            if _t1["heal"]: ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
+                            if _t1["gif"] and not turn_image: turn_image = _t1["gif"]
+                            t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
+                        elif c.get("seiki_used_turn") != p2_rounds:
+                            if not c.get("seiki_spark_used") and random.random() < 0.30:
+                                c["seiki_spark_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                card_dmg = int(card_dmg * 1.5)
+                                if not turn_image: turn_image = T1_SPARK_GIF
+                                marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) tung **Master Spark (×1.5)**! Giáng **{card_dmg:,} DMG**!"
+                            elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
+                                c["seiki_heal_used"] = True
+                                c["seiki_used_turn"] = p2_rounds
+                                heal_val = int(ac["max_hp"] * 0.30)
+                                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
+                                if not turn_image: turn_image = T1_HEAL_GIF
+
+                    # KỸ NĂNG THẺ T2 MAHORAGA
+                    if str(ac["cid"]).lower() == "t2":
+                        heal_mahoraga = int(ac["max_hp"] * 0.05)
+                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
+                        c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
+                        adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
+                        if random.random() < 0.30:
+                            card_dmg = int(card_dmg * 1.5)
+                            if not turn_image: turn_image = T2_THOAI_MA_GIF
+                            t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (+{heal_mahoraga:,} HP) & vung **Thoái Ma Kiếm (×1.5)** giáng **{card_dmg:,} DMG**!"
                         else:
-                            p2_hp = max(0, p2_hp - actual_bong)
-                            c["total_dmg"] += actual_bong
-                    if _t1.get("invul"):
-                        c["seiki_seal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        c["seiki_invul_turn"] = p2_rounds
-                    if _t1["disable"]:
-                        boss_skill_erased, erase_msg = apply_bong_khai_niem_boss("kizuna_event", 2, boss_skill_erased)
-                        _t1["logs"].append(erase_msg)
-                        if boss_skill_erased == "wonder_guard":
+                            if not turn_image: turn_image = T2_PASSIVE_GIF
+                            t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! Tự hồi +{heal_mahoraga:,} HP (Kháng ST {int(adapt_pct*100)}%)!"
+                        t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+
+                    # KỸ NĂNG THẺ T3 KIZUNA & T4 FATERIA
+                    if str(ac["cid"]).lower() == "t3":
+                        t3_st = c.setdefault("t3_state", {})
+                        _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_ace2=ac.get("is_ace2"))
+                        card_dmg = int(card_dmg * _t3["multiplier"])
+                        if _t3["bonus_hp_dmg"] > 0:
+                            actual_hp_dmg, p2_true_dmg_accum, _ = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain")
+                            card_dmg += actual_hp_dmg
+                        if _t3["gif"] and not turn_image: turn_image = _t3["gif"]
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(_t3["logs"])
+
+                    if str(ac["cid"]).lower() == "t4":
+                        t4_st = c.setdefault("t4_state", {})
+                        _t4 = t4_combat_turn(t4_st, ac, "Boss Kizuna Phase 2", heal_mult=1.0, enemy_fate_loop_turns=raid_data.get("ev_boss_locked", 0))
+                        card_dmg = int(card_dmg * _t4["multiplier"])
+                        if _t4["save_loop_invul"]:
+                            c["t4_invul_turn"] = p2_rounds; c["t4_saved_hp"] = ac["current_hp"]
+                        if _t4["fate_loop_triggered"]:
+                            raid_data["ev_boss_locked"] = 2
                             wonder_guard_turns = 0
                             boss_wg_active = False
-                    if _t1["heal"]: ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + _t1["heal"])
-                    if _t1["gif"] and not turn_image: turn_image = _t1["gif"]
-                    t1_notif = (t1_notif + "\n" if t1_notif else "") + "\n".join(_t1["logs"])
-                elif c.get("seiki_used_turn") != p2_rounds:
-                    if not c.get("seiki_spark_used") and random.random() < 0.30:
-                        c["seiki_spark_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        card_dmg = int(card_dmg * 1.5)
-                        if not turn_image: turn_image = T1_SPARK_GIF
-                        marisa_spark_notif = (marisa_spark_notif + "\n" if marisa_spark_notif else "") + f"🌟 **[Nhóm T] [#t1] Seiki** ({c['username']}) tung **Master Spark (×1.5)**! Giáng **{card_dmg:,} DMG**!"
-                    elif not c.get("seiki_heal_used") and ac["current_hp"] < ac["max_hp"] and random.random() < 0.20:
-                        c["seiki_heal_used"] = True
-                        c["seiki_used_turn"] = p2_rounds
-                        heal_val = int(ac["max_hp"] * 0.30)
-                        ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_val)
-                        if not turn_image: turn_image = T1_HEAL_GIF
+                        if _t4["heal_reduce_triggered"] and not boss_wg_active: raid_data["ev_heal_reduce"] = True
+                        if _t4["ice_spear_triggered"] and not boss_wg_active:
+                            boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
+                        if _t4["gif"] and not turn_image: turn_image = _t4["gif"]
+                        if _t4["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
 
-            # KỸ NĂNG THẺ T2 MAHORAGA
-            if str(ac["cid"]).lower() == "t2":
-                heal_mahoraga = int(ac["max_hp"] * 0.05)
-                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + heal_mahoraga)
-                c["mahoraga_adapt_turns"] = c.get("mahoraga_adapt_turns", 0) + 1
-                adapt_pct = min(0.90, c["mahoraga_adapt_turns"] * 0.05)
-                if random.random() < 0.30:
-                    card_dmg = int(card_dmg * 1.5)
-                    if not turn_image: turn_image = T2_THOAI_MA_GIF
-                    t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) Thích Nghi (+{heal_mahoraga:,} HP) & vung **Thoái Ma Kiếm (×1.5)** giáng **{card_dmg:,} DMG**!"
+                    if ac["cid"] == 18 and ac.get("is_ace3"):
+                        _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
+                        card_dmg = int(card_dmg * _s3["multiplier"])
+                        if _s3["gif"] and not turn_image:
+                            turn_image = _s3["gif"]
+                        if _s3["logs"]:
+                            t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
+                        if _s3["stun"] and not boss_wg_active:
+                            boss_stunned = True    
+                    _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
+                    if _ks_log:
+                        card_dmg += _ks_bonus
+                        turn_image = turn_image or _ks_gif
+                        t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
+
+                    card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
+                    if _ml_log:
+                        card_dmg = int(card_dmg * _ml_mult)
+                        if _ml_gif and not turn_image:
+                            turn_image = _ml_gif
+                        t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
+
+
+                    if _tb_stage == "slow" and boss_stunned and not _was_stunned:
+                        boss_stunned = False
+                        _raid_slow_defer_stun(_ord["ctx"], _tb_notes)
+
+                    round_player_dmg += card_dmg
+                    c["total_dmg"] += card_dmg
+                    _tag_o = "⚡Trước Boss" if _tb_stage == "fast" else "🐢Sau Boss"
+                    if boss_wg_active and boss_skill_erased != "wonder_guard":
+                        _ref_hit = int(card_dmg * 0.90)
+                        wg_reflected_total += _ref_hit
+                        _alive_fl = [x for x in frontline_cards if x["current_hp"] > 0]
+                        if _alive_fl and _ref_hit > 0:
+                            _ref_e = max(50, _ref_hit // len(_alive_fl))
+                            for _fac in _alive_fl:
+                                _fac["current_hp"] -= _ref_e
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): **{card_dmg:,} DMG** → 🛡️ Bị **Wonder Guard** phản **{_ref_hit:,} DMG (90%)**!")
+                    else:
+                        p2_hp = max(0, p2_hp - card_dmg)
+                        _tb_atk_lines.append(f"• [{_tag_o}] **{ac['name']}** ({c['username']}): gây **{card_dmg:,} DMG**!")
+                        if p2_hp <= 0 and not boss_liem_used:
+                            boss_liem_used = True
+                            p2_hp = 1
+                            _liem_log = "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
+                    if p2_hp <= 0:
+                        break
+            else:
+                _raid_mark_hp_for_boss(active_combatants)
+                if p2_hp <= 0:
+                    boss_action_log = "💥 **Huyết Ma Đế Kizuna Phase 2 đã bị tiêu diệt hoàn toàn!**"
+                elif boss_stunned:
+                    boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, không thể phát động đòn đánh!"
                 else:
-                    if not turn_image: turn_image = T2_PASSIVE_GIF
-                    t2_notif_str = f"🔱 **[Nhóm T] [#t2] Mahoraga** ({c['username']}) kích hoạt **The True Adapt**! Tự hồi +{heal_mahoraga:,} HP (Kháng ST {int(adapt_pct*100)}%)!"
-                t2_notif = (t2_notif + "\n" if t2_notif else "") + t2_notif_str
+                    if boss_wg_active:
+                        dmg_each = max(100, p2_power // len(frontline_cards))
+                        boss_action_log = f"⚔️ [Wonder Guard Duy Trì] Boss chỉ đánh thường, gây chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
+                        for c in active_combatants:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương đòn đánh thường!"
+                            elif ac["cid"] == 15 and ac.get("is_ace2") and not c["reimu_invul_used"] and random.random() < 0.40:
+                                c["reimu_invul_used"] = True
+                                turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and not ac.get("is_ace2") and random.random() < 0.40)):
+                                c["seiki_seal_used"] = True
+                                turn_image = T1_SEAL_GIF
+                                boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                            elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương đòn đánh!"
+                            elif str(ac["cid"]).lower() == "t2":
+                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                            else:
+                                ac["current_hp"] -= dmg_each
+                    else:
+                        roll_b = 0.99 if raid_data.get("ev_boss_locked", 0) > 0 else random.random(); raid_data["ev_boss_locked"] = max(0, raid_data.get("ev_boss_locked", 0) - 1)
+                        if (boss_skill_erased != "wonder_guard") and roll_b < 0.15: # 15% kích hoạt Wonder Guard 90%
+                            wonder_guard_turns = 2
+                            turn_image = p2_cfg["skills"]["wonder_guard"]["gif"]
+                            dmg_each = max(100, p2_power // len(frontline_cards))
+                            boss_action_log = (
+                                f"🛡️ **[Wonder guard (15%)]** Kích hoạt huyết thuẫn: **MIỄN THƯƠNG & PHẢN 90% SÁT THƯƠNG + HIỆU ỨNG** trong 2 lượt!\n"
+                                f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
+                            )
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                if str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương đòn đánh!"
+                                elif str(ac["cid"]).lower() == "t2":
+                                    adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                    ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                                else:
+                                    ac["current_hp"] -= dmg_each
+                        elif (boss_skill_erased != "blood_chain") and 0.15 <= roll_b < 0.35: # 20% Blood Chain
+                            turn_image = p2_cfg["skills"]["blood_chain"]["gif"]
+                            dmg_total = int(p2_power * 1.5)
+                            dmg_each = max(100, dmg_total // len(frontline_cards))
+                            boss_action_log = f"🩸 **Blood chain (20%)**! Giáng {dmg_total:,} DMG (chia đều **{dmg_each:,} DMG** mỗi thẻ)!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                    boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_each * 0.60)
+                                    p2_hp = max(0, p2_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                                    else:
+                                        ac["current_hp"] -= dmg_each
+                        elif (boss_skill_erased != "dark_chain") and 0.35 <= roll_b < 0.55: # 20% Dark Chain
+                            turn_image = p2_cfg["skills"]["dark_chain"]["gif"]
+                            dmg_base_each = max(100, p2_power // len(frontline_cards))
+                            boss_action_log = f"🌑 **Dark chain (20%)**! Gây {dmg_base_each:,} DMG chia đều kèm **15% Máu Tối Đa** từng thẻ tiền tuyến!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                    boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    extra_hp = int(ac["max_hp"] * 0.15)
+                                    ref_dmg = int((dmg_base_each + extra_hp) * 0.60)
+                                    p2_hp = max(0, p2_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    extra_hp = int(ac["max_hp"] * 0.15)
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        ac["current_hp"] -= int((dmg_base_each + extra_hp) * (1.0 - adapt_pct))
+                                    else:
+                                        ac["current_hp"] -= (dmg_base_each + extra_hp)
+                        else: # Đánh thường 7,000 DMG chia đều
+                            dmg_each = max(100, p2_power // len(frontline_cards))
+                            boss_action_log = f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
+                            for c in active_combatants:
+                                ac = c["team_cards"][c["current_card_index"]]
+                                invul = False
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                    invul = True
+                                    if wonder_guard_turns <= 0:
+                                        p2_hp = max(0, p2_hp - dmg_each)
+                                    c["total_dmg"] += dmg_each
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
+                                elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
+                                    if random.random() < 0.40:
+                                        c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
+                                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
+                                    c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
+                                    boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+                                elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+                                    pass
+                                    invul = True
+                                    ref_dmg = int(dmg_each * 0.60)
+                                    if wonder_guard_turns <= 0:
+                                        p2_hp = max(0, p2_hp - ref_dmg)
+                                    c["total_dmg"] += ref_dmg
+                                    boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
+                                if not invul:
+                                    if str(ac["cid"]).lower() == "t2":
+                                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                                        ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
+                                    else:
+                                        ac["current_hp"] -= dmg_each
 
-            # KỸ NĂNG THẺ T3 KIZUNA & T4 FATERIA
-            if str(ac["cid"]).lower() == "t3":
-                t3_st = c.setdefault("t3_state", {})
-                _t3 = t3_combat_turn(t3_st, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_ace2=ac.get("is_ace2"))
-                card_dmg = int(card_dmg * _t3["multiplier"])
-                if _t3["bonus_hp_dmg"] > 0:
-                    actual_hp_dmg, p2_true_dmg_accum, _ = apply_raid_true_damage(_t3["bonus_hp_dmg"], p2_true_dmg_accum, p2_true_cap, "Dark Chain")
-                    card_dmg += actual_hp_dmg
-                if _t3["gif"] and not turn_image: turn_image = _t3["gif"]
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(_t3["logs"])
+                if p2_hp <= 0 and not boss_liem_used:
+                    boss_liem_used = True
+                    p2_hp = 1
+                    _liem_log = "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
+                boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); tick_wonder_guard(active_combatants); restore_t4_save_loop(active_combatants, p2_rounds)
+                _rg = _raid_post_boss_revive(active_combatants, push_logs)
+                if _rg:
+                    turn_image = _rg
 
-            if str(ac["cid"]).lower() == "t4":
-                t4_st = c.setdefault("t4_state", {})
-                _t4 = t4_combat_turn(t4_st, ac, "Boss Kizuna Phase 2", heal_mult=1.0, enemy_fate_loop_turns=raid_data.get("ev_boss_locked", 0))
-                card_dmg = int(card_dmg * _t4["multiplier"])
-                if _t4["save_loop_invul"]:
-                    c["t4_invul_turn"] = p2_rounds; c["t4_saved_hp"] = ac["current_hp"]
-                if _t4["fate_loop_triggered"]:
-                    raid_data["ev_boss_locked"] = 2
-                    wonder_guard_turns = 0
-                    boss_wg_active = False
-                if _t4["heal_reduce_triggered"] and not boss_wg_active: raid_data["ev_heal_reduce"] = True
-                if _t4["ice_spear_triggered"] and not boss_wg_active:
-                    boss_freeze_debuff_turns = max(boss_freeze_debuff_turns, 2)
-                if _t4["gif"] and not turn_image: turn_image = _t4["gif"]
-                if _t4["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join([f"({c['username']}) {l}" for l in _t4["logs"]])
-
-            if ac["cid"] == 18 and ac.get("is_ace3"):
-                _s3 = sakuya3_combat_turn(c.setdefault("s3_state", {}), ac, "Boss")
-                card_dmg = int(card_dmg * _s3["multiplier"])
-                if _s3["gif"] and not turn_image:
-                    turn_image = _s3["gif"]
-                if _s3["logs"]:
-                    t3_notif = (t3_notif + "\n" if t3_notif else "") + "\n".join(f"({c['username']}) {l}" for l in _s3["logs"])
-                if _s3["stun"] and not boss_wg_active:
-                    boss_stunned = True    
-            _ks_bonus, _ks_gif, _ks_log = kasen_raid_turn(c, ac, active_combatants)
-            if _ks_log:
-                card_dmg += _ks_bonus
-                turn_image = turn_image or _ks_gif
-                t3_notif = ((t3_notif + "\n") if t3_notif else "") + _ks_log
-
-            card_dmg, boss_stunned, turn_image, t3_notif = t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, t3_notif, active_combatants, locals()); _ml_mult, _ml_gif, _ml_log = meiling_raid_turn(c, ac)
-            if _ml_log:
-                card_dmg = int(card_dmg * _ml_mult)
-                if _ml_gif and not turn_image:
-                    turn_image = _ml_gif
-                t3_notif = (t3_notif + "\n" if t3_notif else "") + _ml_log
-            
-            round_player_dmg += card_dmg
-            c["total_dmg"] += card_dmg
-
-        player_atk_str = f"Toàn quân xuất trận gây **{round_player_dmg:,} DMG** lên Kizuna Phase 2!"
+        player_atk_str = f"Tổng sát thương tung ra lên Kizuna Phase 2: **{round_player_dmg:,} DMG**!"
+        if _tb_atk_lines:
+            player_atk_str = "\n".join(_tb_atk_lines) + "\n" + player_atk_str
         if reflected_cc_logs:
             player_atk_str += "\n" + "\n".join(reflected_cc_logs)
 
-        # XỬ LÝ PHẢN 90% SÁT THƯƠNG TỪ WONDER GUARD KIZUNA
         reflected_dmg_log = ""
-        if boss_wg_active and boss_skill_erased != "wonder_guard":
-            wonder_guard_turns -= 1
-            ref_dmg = int(round_player_dmg * 0.90)
-            ref_each = max(50, ref_dmg // len(frontline_cards))
-            for ac in frontline_cards: ac["current_hp"] -= ref_each
-            reflected_dmg_log = f"\n🛡️ **[Wonder Guard Hiệu Lực]** Boss MIỄN THƯƠNG và **phản lại {ref_dmg:,} DMG (90%)** ({ref_each:,} DMG/thẻ)! *(Còn {wonder_guard_turns} lượt)*"
-        else:
-            p2_hp = max(0, p2_hp - round_player_dmg)
+        if boss_wg_started and boss_wg_active and boss_skill_erased != "wonder_guard":
+            wonder_guard_turns = max(0, wonder_guard_turns - 1)
+            reflected_dmg_log = f"\n🛡️ **[Wonder Guard Hiệu Lực]** Boss MIỄN THƯƠNG và **phản lại tổng {wg_reflected_total:,} DMG (90%)**! *(Còn {wonder_guard_turns} lượt)*"
 
         if p2_hp > 0 and round_player_dmg > 0 and not reflected_dmg_log:
             _gh = int(p2_max_hp * GAIA_HEAL_PCT * (0.70 if raid_data.get("ev_heal_reduce") else 1.0))
             _old = p2_hp
             p2_hp = min(p2_max_hp, p2_hp + _gh)
             player_atk_str += f"\n🛡️ **[Giáp Gaia - Boss]** Kizuna chịu sát thương và hồi **+{p2_hp - _old:,} HP** (1,5% máu tối đa)!"
-        if p2_hp <= 0 and not boss_liem_used:
-            boss_liem_used = True
-            p2_hp = 1
-            player_atk_str += "\n🌙 **[Liềm Hỗn Mang - Boss]** Kizuna rơi xuống 0 HP nhưng **chưa chết** — cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/phase)*"
-        boss_action_log = ""
-        if p2_hp <= 0:
-            boss_action_log = "💥 **Huyết Ma Đế Kizuna Phase 2 đã bị tiêu diệt hoàn toàn!**"
-        elif boss_stunned:
-            boss_action_log = "❄️ Boss Phase 2 bị đóng băng thời gian, không thể phát động đòn đánh!"
-        else:
-            if boss_wg_active:
-                dmg_each = max(100, p2_power // len(frontline_cards))
-                boss_action_log = f"⚔️ [Wonder Guard Duy Trì] Boss chỉ đánh thường, gây chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
-                for c in active_combatants:
-                    ac = c["team_cards"][c["current_card_index"]]
-                    if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                        boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương đòn đánh thường!"
-                    elif ac["cid"] == 15 and ac.get("is_ace2") and not c["reimu_invul_used"] and random.random() < 0.40:
-                        c["reimu_invul_used"] = True
-                        turn_image = EVOL_CONFIG[15]["skill_gif"]
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and not ac.get("is_ace2") and random.random() < 0.40)):
-                        c["seiki_seal_used"] = True
-                        turn_image = T1_SEAL_GIF
-                        boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                        boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương đòn đánh!"
-                    elif str(ac["cid"]).lower() == "t2":
-                        adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                        ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                    else:
-                        ac["current_hp"] -= dmg_each
-            else:
-                roll_b = 0.99 if raid_data.get("ev_boss_locked", 0) > 0 else random.random(); raid_data["ev_boss_locked"] = max(0, raid_data.get("ev_boss_locked", 0) - 1)
-                if (boss_skill_erased != "wonder_guard") and roll_b < 0.15: # 15% kích hoạt Wonder Guard 90%
-                    wonder_guard_turns = 2
-                    turn_image = p2_cfg["skills"]["wonder_guard"]["gif"]
-                    dmg_each = max(100, p2_power // len(frontline_cards))
-                    boss_action_log = (
-                        f"🛡️ **[Wonder guard (15%)]** Kích hoạt huyết thuẫn: **MIỄN THƯƠNG & PHẢN 90% SÁT THƯƠNG + HIỆU ỨNG** trong 2 lượt!\n"
-                        f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
-                    )
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        if str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương đòn đánh!"
-                        elif str(ac["cid"]).lower() == "t2":
-                            adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                            ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                        else:
-                            ac["current_hp"] -= dmg_each
-                elif (boss_skill_erased != "blood_chain") and 0.15 <= roll_b < 0.35: # 20% Blood Chain
-                    turn_image = p2_cfg["skills"]["blood_chain"]["gif"]
-                    dmg_total = int(p2_power * 1.5)
-                    dmg_each = max(100, dmg_total // len(frontline_cards))
-                    boss_action_log = f"🩸 **Blood chain (20%)**! Giáng {dmg_total:,} DMG (chia đều **{dmg_each:,} DMG** mỗi thẻ)!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                            boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_each * 0.60)
-                            p2_hp = max(0, p2_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                            else:
-                                ac["current_hp"] -= dmg_each
-                elif (boss_skill_erased != "dark_chain") and 0.35 <= roll_b < 0.55: # 20% Dark Chain
-                    turn_image = p2_cfg["skills"]["dark_chain"]["gif"]
-                    dmg_base_each = max(100, p2_power // len(frontline_cards))
-                    boss_action_log = f"🌑 **Dark chain (20%)**! Gây {dmg_base_each:,} DMG chia đều kèm **15% Máu Tối Đa** từng thẻ tiền tuyến!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                            boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            extra_hp = int(ac["max_hp"] * 0.15)
-                            ref_dmg = int((dmg_base_each + extra_hp) * 0.60)
-                            p2_hp = max(0, p2_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            extra_hp = int(ac["max_hp"] * 0.15)
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                ac["current_hp"] -= int((dmg_base_each + extra_hp) * (1.0 - adapt_pct))
-                            else:
-                                ac["current_hp"] -= (dmg_base_each + extra_hp)
-                else: # Đánh thường 7,000 DMG chia đều
-                    dmg_each = max(100, p2_power // len(frontline_cards))
-                    boss_action_log = f"⚔️ Kizuna đánh thường chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
-                    for c in active_combatants:
-                        ac = c["team_cards"][c["current_card_index"]]
-                        invul = False
-                        if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                            invul = True
-                            if wonder_guard_turns <= 0:
-                                p2_hp = max(0, p2_hp - dmg_each)
-                            c["total_dmg"] += dmg_each
-                            boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
-                        elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
-                            if random.random() < 0.40:
-                                c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
-                                boss_action_log += f"\n🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t1" and (c.get("seiki_invul_turn") == p2_rounds or (not c.get("seiki_seal_used") and random.random() < (0.0 if ac.get("is_ace2") else 0.40))):
-                            c["seiki_seal_used"] = True; invul = True; turn_image = T1_SEAL_GIF
-                            boss_action_log += f"\n🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
-                        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
-                            pass
-                            invul = True
-                            ref_dmg = int(dmg_each * 0.60)
-                            if wonder_guard_turns <= 0:
-                                p2_hp = max(0, p2_hp - ref_dmg)
-                            c["total_dmg"] += ref_dmg
-                            boss_action_log += f"\n🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Miễn thương và phản lại **{ref_dmg:,} DMG (60%)**!"
-                        if not invul:
-                            if str(ac["cid"]).lower() == "t2":
-                                adapt_pct = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
-                                ac["current_hp"] -= int(dmg_each * (1.0 - adapt_pct))
-                            else:
-                                ac["current_hp"] -= dmg_each
-        boss_action_log += t7_raid_after_boss(active_combatants, boss_action_log); kasen_restore_guard(active_combatants); push_logs = []; tick_wonder_guard(active_combatants); restore_t4_save_loop(active_combatants, p2_rounds)
+        if _liem_log:
+            player_atk_str += _liem_log
+        if _tb_notes:
+            player_atk_str += "\n" + "\n".join(_tb_notes)
+        player_atk_str = _jt_cut(player_atk_str, 920)
+
         for c in active_combatants:
             ac = c["team_cards"][c["current_card_index"]]
+            _chk = ac.pop("_checked_revive", False)
             if ac["current_hp"] <= 0:
                 dead_name = ac["name"]
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    turn_image = _g
-                    continue
+                if not _chk:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        turn_image = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{dead_name}** ({c['username']}) gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -7268,8 +7494,9 @@ async def execute_event_raid(channel, raid_data):
             description=f"❤️ **Máu Boss:** `{get_hp_bar(p2_hp, p2_max_hp)}` **{p2_hp:,}/{p2_max_hp:,} HP**",
             color=0x450A0A
         )
+        r_emb.add_field(name="⚡ Thứ Tự Lượt (Turn-Based SPD):", value=_jt_cut(_ord["order_str"], 900), inline=False)
         r_emb.add_field(name="🩸 Nội Tại Hồi Phục:", value=passive_log, inline=False)
-        r_emb.add_field(name="💥 Tiền Tuyến Tấn Công:", value=f"{player_atk_str}{reflected_dmg_log}", inline=False)
+        r_emb.add_field(name="💥 Tiền Tuyến Tấn Công:", value=_jt_cut(f"{player_atk_str}{reflected_dmg_log}", 1000), inline=False)
         if sakuya_stun_notif: r_emb.add_field(name="❄️ Kỹ Năng Đột Biến:", value=sakuya_stun_notif, inline=False)
         if marisa_spark_notif: r_emb.add_field(name="🌟 Master Spark:", value=marisa_spark_notif, inline=False)
         if remilia_notif: r_emb.add_field(name="🩸 Thương Đỏ Gungnir:", value=remilia_notif, inline=False)
@@ -7298,8 +7525,9 @@ async def execute_event_raid(channel, raid_data):
             "color": 0x450A0A,
             "image": turn_image,
             "fields": [
+                ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
                 ("🩸 Nội Tại Hồi Phục:", passive_log, False),
-                ("💥 Tiền Tuyến Tấn Công:", f"{player_atk_str}{reflected_dmg_log}", False),
+                ("💥 Tiền Tuyến Tấn Công:", _jt_cut(f"{player_atk_str}{reflected_dmg_log}", 1000), False),
                 ("👺 Phản Kích Của Boss:", boss_action_log, False),
                 ("🛡️ Tình Trạng Đội Hình:", "\n".join(round_status), False)
             ]
@@ -16210,23 +16438,41 @@ async def execute_jotaro_raid(channel, raid_data):
         if frozen_now:
             players_freeze -= 1
 
-        # ---------- Lượt đánh của người chơi ----------
+        # ---------- Xếp thứ tự lượt chuẩn Turn-Based theo Speed từng lá ----------
+        _ord = _raid_turn_order(active, "jotaro", "Jotaro", 1, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         round_dmg = 0
-        for c in active:
+        turn_atk_lines = []
+
+        def _jt_run_raider(c, is_slow=False, ts_active=False):
+            nonlocal round_dmg
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
-            if frozen_now:
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            if ts_active:
                 has_wg = str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0
                 if not has_wg:
                     notes.append(f"⏱️ **{ac['name']}** ({c['username']}) bị **NGƯNG ĐỘNG** bởi Time Stop, không thể ra đòn!")
-                    continue
+                    return
                 B["stunned"] = True
                 notes.append(f"🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) miễn nhiễm Time Stop và **PHẢN NGƯỢC** làm Boss bị ngưng động!")
+            was_stun = B["stunned"]
             d = _jt_player_attack(c, ac, rounds, B, notes)
+            B["hp"] = max(0, B["hp"] - d)
             round_dmg += d
             c["total_dmg"] += d
+            turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{d:,} DMG**!")
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
 
-        B["hp"] = max(0, B["hp"] - round_dmg)
-        player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Jotaro!" if not frozen_now else f"Toàn quân bị ngưng động! Chỉ gây **{round_dmg:,} DMG**."
+        for c in _ord["fast"]:
+            _jt_run_raider(c, is_slow=False, ts_active=frozen_now)
 
         # ---------- Passive của Boss ----------
         if B["hp"] > 0 and not boss_rage_used and B["hp"] < max_hp * 0.50:
@@ -16241,11 +16487,14 @@ async def execute_jotaro_raid(channel, raid_data):
             B["gif"] = T5_GIF_TIMESTOP
             boss_fx.append("⏳ **[Ngưỡng Máu Tử]** Máu Boss dưới 10%! **STAR PLATINUM THE WORLD!** Đóng băng toàn bộ mục tiêu **1 turn**!")
 
+        _raid_mark_hp_for_boss(active)
+
         # ---------- Hành động của Boss ----------
         action_log = ""
         hit_logs = []
+        ts_just_cast = False
         if B["hp"] <= 0:
-            action_log = "💥 **Kujo Jotaro đã bị đánh bại! Dòng thời gian trở lại bình thường!**"
+            action_log = "💥 **Kujo Jotaro đã bị đánh bại trước khi kịp ra đòn! Dòng thời gian trở lại bình thường!**"
         elif B["stunned"]:
             action_log = "❄️ Jotaro bị ngưng động/bối rối, không thể ra đòn trong hiệp này!"
         else:
@@ -16294,6 +16543,7 @@ async def execute_jotaro_raid(channel, raid_data):
                 elif chosen == "timestop":
                     B["gif"] = sk["time_stop"]["gif"]
                     players_freeze = sk["time_stop"]["turns"]
+                    ts_just_cast = True
                     action_log += f"⏱️ **[KỸ NĂNG] Jotaro** hô vang **STAR PLATINUM THE WORLD! (20%)** Toàn bộ mục tiêu bị **NGƯNG ĐỘNG {players_freeze} turn**!"
                 else:
                     mult = cfg["rage_mult"] if boss_rage_turns > 0 else 1.0
@@ -16308,18 +16558,32 @@ async def execute_jotaro_raid(channel, raid_data):
         if boss_rage_turns > 0:
             boss_rage_turns -= 1
 
-        # ---------- Thay thẻ / đổi sát thương ----------
+        # ---------- Phòng thủ & hồi sinh ngay sau đòn Boss ----------
         action_log += t7_raid_after_boss(active, action_log); kasen_restore_guard(active); tick_wonder_guard(active)
         restore_t4_save_loop(active, rounds)
         push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        # Nhóm raider CHẬM HƠN Boss hành động SAU (nếu sống & không vừa bị Time Stop!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _jt_run_raider(c, is_slow=True, ts_active=(frozen_now or ts_just_cast))
+            if ts_just_cast and _ord["slow"] and players_freeze > 0 and not _ord["fast"]:
+                players_freeze -= 1  # toàn bộ đội chậm đã mất lượt trong hiệp này
+
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Jotaro!" if not frozen_now else f"Toàn quân bị ngưng động! Chỉ gây **{round_dmg:,} DMG**."
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -16336,7 +16600,10 @@ async def execute_jotaro_raid(channel, raid_data):
                 status.append(f"• **{c['username']}**: ☠️ Đã tử trận")
 
         status_str = "\n".join(status)
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes)), False))
         if boss_fx:
@@ -20110,20 +20377,34 @@ async def _sk_run_phase(channel, battle_msg, combatants, phase, all_turns):
             B["cirno_spd_active"] = True
             boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
-        # ---------- Lượt đánh của người chơi (hỗ trợ TOÀN BỘ lá bài) ----------
+        # ---------- Xếp thứ tự lượt chuẩn Turn-Based theo Speed từng lá ----------
+        _ord = _raid_turn_order(active, "sukuna", f"Sukuna P{phase}", phase, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         round_dmg = 0
-        for c in active:
+        turn_atk_lines = []
+
+        def _sk_run_raider(c, is_slow=False):
+            nonlocal round_dmg
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            was_stun = B["stunned"]
             d = _jt_player_attack(c, ac, rounds, B, notes)
+            B["hp"] = max(0, B["hp"] - d)
             round_dmg += d
             c["total_dmg"] += d
-        B["hp"] = max(0, B["hp"] - round_dmg)
-        player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Sukuna!"
-        if B["hp"] > 0 and round_dmg > 0:
-            _bgh = int(max_hp * GAIA_HEAL_PCT)
-            _bold = B["hp"]
-            B["hp"] = min(max_hp, B["hp"] + _bgh)
-            boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Sukuna chịu sát thương và hồi **+{B['hp'] - _bold:,} HP** (1,5% máu tối đa)!")
+            turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{d:,} DMG**!")
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
+
+        for c in _ord["fast"]:
+            _sk_run_raider(c, is_slow=False)
 
         # ---------- Người chơi cắt ngang / xóa kỹ năng của Boss ----------
         if B["erased"] == "domain" and domain_turns > 0:
@@ -20136,12 +20417,14 @@ async def _sk_run_phase(channel, battle_msg, combatants, phase, all_turns):
             chant = 0
             boss_fx.append("⛓️ **[Fate loop]** Chú ngữ World Cutting Slash bị cắt ngang!")
 
+        _raid_mark_hp_for_boss(active)
+
         # ---------- Hành động của Boss ----------
         action_log = ""
         hit_logs = []
         forced_kills = []
         if B["hp"] <= 0:
-            action_log = "💥 **Ryomen Sukuna đã bị đánh bại! Nguyền vương gục ngã!**"
+            action_log = "💥 **Ryomen Sukuna đã bị đánh bại trước khi kịp ra đòn! Nguyền vương gục ngã!**"
         else:
             # Lãnh địa đang duy trì (sát thương đồng loạt, kể cả thẻ mới vào sân)
             if domain_turns > 0:
@@ -20265,17 +20548,36 @@ async def _sk_run_phase(channel, battle_msg, combatants, phase, all_turns):
         restore_t4_save_loop(active, rounds)
         for tac in forced_kills:
             tac["current_hp"] = 0
+        forced_ids = {id(t) for t in forced_kills}
 
-        # ---------- Thay thẻ  ----------
         push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B, forced_ids=forced_ids)
+
+        # Nhóm raider CHẬM HƠN Boss hành động SAU (nếu còn sống!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _sk_run_raider(c, is_slow=True)
+
+        if B["hp"] > 0 and round_dmg > 0:
+            _bgh = int(max_hp * GAIA_HEAL_PCT)
+            _bold = B["hp"]
+            B["hp"] = min(max_hp, B["hp"] + _bgh)
+            boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Sukuna chịu sát thương và hồi **+{B['hp'] - _bold:,} HP** (1,5% máu tối đa)!")
+
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Sukuna!"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+
+        # ---------- Thay thẻ ----------
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False) and id(ac) not in forced_ids:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -20289,7 +20591,10 @@ async def _sk_run_phase(channel, battle_msg, combatants, phase, all_turns):
             f"🌀 Fuga: **{fuga_count}/{SUKUNA_FUGA_INTERVAL}** | 🏯 Lãnh địa: **{domain_turns}** turn"
             + (f" | 🐉 Niệm chú: **{chant}/3**" if chant else "")
         )
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 300), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 700), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
         if boss_fx:
@@ -21498,29 +21803,53 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
             B["cirno_spd_active"] = True
             boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
-        # ---------- LƯỢT ĐÁNH CỦA NGƯỜI CHƠI (hỗ trợ toàn bộ lá bài) ----------
-        hp_before_atk = B["hp"]
+        # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED TỪNG LÁ ----------
+        _ord = _raid_turn_order(active, "fateria", "Fateria P2", 2, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         hp_before = {id(k): k["current_hp"] for k in front}
         round_dmg = 0
-        for c in active:
+        turn_atk_lines = []
+        cube_on = False
+
+        def _fa2_run_raider(c, is_slow=False):
+            nonlocal round_dmg
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
             blocked = ice_active and random.random() < 0.40
             if blocked:
                 notes.append(f"❄️ **[Ice spear]** **{ac['name']}** ({c['username']}) bị giáo băng cầm chân (40%), không thể tấn công lượt này!")
-                continue
+                return
+            was_stun = B["stunned"]
             if player_locked:
                 d = ac["power"]
             else:
                 d = _jt_player_attack(c, ac, rounds, B, notes)
-            round_dmg += d
-            c["total_dmg"] += d
+            actual_d = d
+            if cube_on and actual_d > 0:
+                actual_d = max(0, actual_d - int(actual_d * cube_cfg["reduce_pct"]))
+            if buff_dodge > 0 and actual_d > 0 and random.random() < buff_dodge:
+                actual_d = 0
+                turn_atk_lines.append(f"• 💨 Fateria **né hoàn toàn** đòn của **{ac['name']}** ({c['username']})!")
+            elif save_loop:
+                actual_d = 0
+                turn_atk_lines.append(f"• 🔄 **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) bị **Save loop** chặn!")
+            else:
+                B["hp"] = max(0, B["hp"] - actual_d)
+                turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{actual_d:,} DMG**!")
+            round_dmg += actual_d
+            c["total_dmg"] += actual_d
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
 
-        # Giảm hiệu quả hồi máu (The fallen hero)
-        if heal_reduce > 0:
-            for k in front:
-                _b = hp_before.get(id(k))
-                if _b is not None and k["current_hp"] > _b:
-                    k["current_hp"] = _b + int((k["current_hp"] - _b) * (1.0 - heal_reduce))
+        for c in _ord["fast"]:
+            _fa2_run_raider(c, is_slow=False)
 
         # ---------- Boss có hành động được không? ----------
         can_act = not B["stunned"]
@@ -21535,33 +21864,14 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
             choice = "normal"
         if choice in ("cube", "fallen", "ice") and B["erased"] == "clone_attack":
             choice = "normal"
-
-        # ---------- CUBE SPACE: giảm 25% sát thương Boss nhận trong lượt ----------
         cube_on = (choice == "cube" and can_act)
-        cube_txt = ""
-        if cube_on:
-            _cut = int(round_dmg * cube_cfg["reduce_pct"])
-            round_dmg -= _cut
-            cube_txt = f" *(🧊 Cube space giảm **{_cut:,} DMG** - 25%)*"
-        round_dmg = max(0, round_dmg)
 
-        # ---------- NÉ TRÁNH (BUFF SAU TUA NGƯỢC) ----------
-        if buff_dodge > 0 and (round_dmg > 0 or B["hp"] < hp_before_atk) and random.random() < buff_dodge:
-            B["hp"] = hp_before_atk
-            round_dmg = 0
-            boss_fx.append(f"💨 **[Né Tránh {int(buff_dodge * 100)}%]** Fateria bẻ cong thời gian, **né hoàn toàn** đòn tấn công của đội trong hiệp này!")
-
-        if save_loop:
-            B["hp"] = hp_snap
-            player_atk_str = f"🔄 Toàn quân dồn **{round_dmg:,} DMG** nhưng Fateria đã kích hoạt **Save loop**, **MIỄN NHIỄM TOÀN BỘ SÁT THƯƠNG** turn này!"
-        else:
-            B["hp"] = max(0, B["hp"] - round_dmg)
-            player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Fateria!{cube_txt}"
+        _raid_mark_hp_for_boss(active)
 
         # ---------- HÀNH ĐỘNG CỦA BOSS ----------
         action_log = ""
         if B["hp"] <= 0:
-            action_log = "💥 **Fateria đã bị đánh gục!**"
+            action_log = "💥 **Fateria đã bị đánh gục trước khi kịp ra đòn!**"
         elif not can_act:
             action_log = "❄️ Fateria bị ngưng động/cầm chân, không thể ra đòn trong hiệp này!"
         else:
@@ -21608,6 +21918,30 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
                 for c in active:
                     _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
 
+        # ---------- Dọn hiệu ứng & kiểm tra hồi sinh ngay sau đòn Boss ----------
+        action_log += t7_raid_after_boss(active, action_log); kasen_restore_guard(active)
+        tick_wonder_guard(active)
+        restore_t4_save_loop(active, rounds)
+        push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        # Nhóm raider CHẬM HƠN Boss hành động SAU (nếu còn sống!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _fa2_run_raider(c, is_slow=True)
+
+        if heal_reduce > 0:
+            for k in front:
+                _b = hp_before.get(id(k))
+                if _b is not None and k["current_hp"] > _b:
+                    k["current_hp"] = _b + int((k["current_hp"] - _b) * (1.0 - heal_reduce))
+
+        if save_loop:
+            B["hp"] = hp_snap
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Fateria!"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+
         # ---------- PASSIVE 2: HAVE YOU KNOW (chết -> tua ngược, 1 lần) ----------
         do_rewind = False
         if B["hp"] <= 0 and not rewind_used:
@@ -21616,20 +21950,15 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
             B["gif"] = cfg["have_you_know"]["gif"]
             boss_fx.append("⏪ **[Passive - Have you know]** Fateria vừa gục ngã... nhưng thời gian **tua ngược** về hiệp 1 Phase 2! *(1 lần duy nhất)*")
 
-        # ---------- Dọn hiệu ứng, đổi thẻ ----------
-        action_log += t7_raid_after_boss(active, action_log); kasen_restore_guard(active)
-        tick_wonder_guard(active)
-        restore_t4_save_loop(active, rounds)
-
-        push_logs = []
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -21642,7 +21971,10 @@ async def execute_fateria_phase2(channel, raid_data, combatants, all_turns, p1_r
             f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**\n"
             f"⏪ Have you know: **{'ĐÃ DÙNG' if rewind_used else 'SẴN SÀNG'}** | 🧊 Cube space: **{cube_uses}** lần"
         )
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 400), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 700), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
         if boss_fx:
@@ -25866,17 +26198,30 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
             B["cirno_spd_active"] = True
             boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
-        # ---------- LƯỢT ĐÁNH NGƯỜI CHƠI ----------
-        hp_before = B["hp"]
+        # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED TỪNG LÁ ----------
+        _ord = _raid_turn_order(active, "giorno", f"Giorno P{phase}", phase, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         round_dmg = 0
         fx_blocked = []
         fx_hit = []
-        for c in active:
+        turn_atk_lines = []
+        life_cast_now = False
+
+        def _gio_run_raider(c, is_slow=False):
+            nonlocal round_dmg, life_hp
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
             if ac.get("giorno_stun", 0) > 0:
                 ac["giorno_stun"] -= 1
                 notes.append(f"💫 **{ac['name']}** ({c['username']}) đang **choáng** vì Life punch, không thể ra đòn! (Còn {ac['giorno_stun']} turn)")
-                continue
+                return
+            was_stun = B["stunned"]
             start_idx = len(notes)
             d = _jt_player_attack(c, ac, rounds, B, notes)
             fx_res, null_ok = _gio_nullify(B, notes, start_idx)
@@ -25885,44 +26230,39 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
                     fx_blocked.extend(fx_res)
                 else:
                     fx_hit.extend(fx_res)
-            round_dmg += d
-            c["total_dmg"] += d
-
-        B["hp"] = max(0, B["hp"] - round_dmg)
-        lost = hp_before - B["hp"]
-        player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Giorno!"
-
-        if fx_blocked:
-            uniq = ", ".join(sorted(set(fx_blocked)))
-            boss_fx.append(f"🔄 **[Return to Zero (50%)]** Kích hoạt thành công! Mọi hiệu ứng bị đưa về số không ({uniq}) — Giorno không bị ảnh hưởng!")
-        if fx_hit:
-            uniq_h = ", ".join(sorted(set(fx_hit)))
-            boss_fx.append(f"⚠️ **[Return to Zero (50%)]** Không kích hoạt! Giorno đã bị dính hiệu ứng: **{uniq_h}**!")
-
-        # ---------- SINH VẬT LIFE CREATER TANK SÁT THƯƠNG (CHỈ 1 TURN) ----------
-        if life_turns > 0:
-            if life_hp > 0 and lost > 0:
-                absorbed = min(lost, life_hp)
+            # Sinh vật Life creater tank sát thương ngay lập tức nếu đang sống
+            if life_turns > 0 and life_hp > 0 and d > 0:
+                absorbed = min(d, life_hp)
                 life_hp -= absorbed
-                spill = lost - absorbed
-                B["hp"] = hp_before - (spill if GIORNO_LIFE_OVERFLOW else 0)
-                player_atk_str += f"\n🐸 **[Sinh vật Life creater]** tank **{absorbed:,} DMG** thay Giorno (còn {max(0, life_hp):,}/{life_max:,} HP)!"
-            life_turns = 0
-            life_hp = 0
-            life_cd = 3      # nghỉ: turn này (vừa dùng xong) + 1 turn nữa mới được tạo lại
-            boss_fx.append("🐸 **[Life creater]** Sinh vật đã biến mất sau 1 turn!")
-            
-        if life_cd > 0 and life_turns == 0:
-            life_cd -= 1
+                spill = d - absorbed
+                d_to_boss = spill if GIORNO_LIFE_OVERFLOW else 0
+                turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) đánh **{d:,} DMG** *(🐸 tank {absorbed:,}, vào Boss {d_to_boss:,})*")
+            else:
+                d_to_boss = d
+                turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{d_to_boss:,} DMG**!")
+            B["hp"] = max(0, B["hp"] - d_to_boss)
+            round_dmg += d_to_boss
+            c["total_dmg"] += d
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
+
+        for c in _ord["fast"]:
+            _gio_run_raider(c, is_slow=False)
+
+        _raid_mark_hp_for_boss(active)
+
         # ---------- HÀNH ĐỘNG CỦA BOSS ----------
         action_log = ""
         hit_logs = []
         forced = []
         if B["hp"] <= 0:
-            action_log = "💥 **Giorno Giovanna đã bị đánh bại!**"
+            action_log = "💥 **Giorno Giovanna đã bị đánh bại trước khi kịp ra đòn!**"
+        elif B["stunned"]:
+            action_log = "❄️ Giorno bị ngưng động/bối rối, không thể ra đòn trong hiệp này!"
         else:
             opts = [("muda", 0.30), ("life", 0.20), ("death", 0.05), ("punch", 0.35), ("heal", 0.10)]
-            if life_turns > 0 or life_cd > 0:        # đang có sinh vật hoặc đang nghỉ -> không tạo
+            if life_turns > 0 or life_cd > 0:
                 opts = [o for o in opts if o[0] != "life"]
             roll = _gio_rand.random()
             acc_p = 0.0
@@ -25945,7 +26285,8 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
                 life_max = int(max_hp * 0.25)
                 life_hp = life_max
                 life_turns = 1
-                action_log = f"🐸 **[KỸ NĂNG] Giorno** tung **Life creater (25%)**! Tạo sinh vật **{life_max:,} HP** (25% máu Boss), **tank trọn sát thương trong 1 turn** (lượt tấn công kế tiếp của đội bạn)!"
+                life_cast_now = True
+                action_log = f"🐸 **[KỸ NĂNG] Giorno** tung **Life creater (25%)**! Tạo sinh vật **{life_max:,} HP** (25% máu Boss), **tank trọn sát thương trong 1 turn**!"
             elif chosen == "death":
                 B["gif"] = GIORNO_GIF_DEATH
                 for c in active:
@@ -25979,9 +26320,6 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
                 for c in active:
                     _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
 
-        if hit_logs:
-            pass  # hiển thị ở field riêng bên dưới
-
         # ---------- DỌN HIỆU ỨNG BẢO HỘ RỒI ÁP LẠI DEATH LOOP ----------
         action_log += t7_raid_after_boss(active, action_log)
         kasen_restore_guard(active)
@@ -25991,13 +26329,39 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
             tac["current_hp"] = 0
         forced_ids = {id(t) for t in forced}
 
-        # ---------- THAY THẺ ----------
         push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B, forced_ids=(forced_ids if GIORNO_DEATHLOOP_IGNORE_REVIVE else set()))
+
+        # Nhóm raider CHẬM HƠN Boss hành động SAU (nếu sống & không vừa bị Life punch stun!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _gio_run_raider(c, is_slow=True)
+
+        if fx_blocked:
+            uniq = ", ".join(sorted(set(fx_blocked)))
+            boss_fx.append(f"🔄 **[Return to Zero (50%)]** Kích hoạt thành công! Mọi hiệu ứng bị đưa về số không ({uniq}) — Giorno không bị ảnh hưởng!")
+        if fx_hit:
+            uniq_h = ", ".join(sorted(set(fx_hit)))
+            boss_fx.append(f"⚠️ **[Return to Zero (50%)]** Không kích hoạt! Giorno đã bị dính hiệu ứng: **{uniq_h}**!")
+
+        if life_turns > 0 and not life_cast_now:
+            life_turns = 0
+            life_hp = 0
+            life_cd = 3
+            boss_fx.append("🐸 **[Life creater]** Sinh vật đã biến mất sau 1 turn!")
+        elif life_cd > 0 and life_turns == 0:
+            life_cd -= 1
+
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Giorno!"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+
+        # ---------- THAY THẺ ----------
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                if not (GIORNO_DEATHLOOP_IGNORE_REVIVE and id(ac) in forced_ids):
+                if not ac.pop("_checked_revive", False) and not (GIORNO_DEATHLOOP_IGNORE_REVIVE and id(ac) in forced_ids):
                     _g = sakuya3_raid_revive(c, push_logs)
                     if _g:
                         B["gif"] = _g
@@ -26012,7 +26376,10 @@ async def _gio_run_phase(channel, battle_msg, combatants, phase, all_turns):
         # ---------- EMBED ----------
         life_txt = f" | 🐸 Sinh vật: **{max(0, life_hp):,}/{life_max:,}** ({life_turns} turn)" if life_turns > 0 and life_hp > 0 else ""
         desc = f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**{life_txt}"
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 500), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 700), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 800), False))
         if boss_fx:
@@ -28864,32 +29231,74 @@ async def _kj_run_phase(channel, battle_msg, combatants, phase, all_turns):
         pre_hp = {id(k): k["current_hp"] for k in front}
         hp_before = B["hp"]
 
-        # ---------- Lượt đánh của người chơi ----------
+        # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED TỪNG LÁ ----------
+        _ord = _raid_turn_order(active, "kenjaku", f"Kenjaku P{phase}", phase, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         round_dmg, p1_cut = 0, 0
-        for c in active:
+        turn_atk_lines = []
+        guard_notes = []
+        dom_before_boss = B["dom_turns"]
+        pl_lock_active = B["pl_lock"] > 0
+        if pl_lock_active:
+            B["pl_lock"] -= 1
+            notes.append("⛓️ **[Fate loop]** Đối thủ đang bị khóa skill, chỉ đánh thường!")
+
+        def _kj_check_body_swap():
+            nonlocal power
+            if B["hp"] <= 0 and phase == 2 and not B["swap"]:
+                pool = [(c, k) for c in combatants for k in c["team_cards"]]
+                if pool:
+                    c_d, k_d = _kj_rand.choice(pool)
+                    B["swap"] = {"cid": k_d["cid"], "ace": bool(k_d.get("is_ace2")), "name": k_d["name"], "st": {}, "gif": None}
+                    B["max_hp"] = int(k_d["max_hp"] * KJ_BODY_MULT)
+                    B["hp"] = B["max_hp"]
+                    power = int(k_d["power"] * KJ_BODY_MULT)
+                    B["true_cap"] = int(B["max_hp"] * 0.50)
+                    B["true_accum"] = 0
+                    B.update({"stunned": False, "mind": 0, "freeze": 0, "molten": 0, "erased": None,
+                              "fate": 0, "locked_now": False, "ice": 0, "guard": None, "healcut": 0.0})
+                    B["gif"] = KJ_GIF_SWAP
+                    boss_fx.append(
+                        f"🔁 **[Passive - Body swap]** Kenjaku vừa bị hạ gục... liền **chiếm ngẫu nhiên thân xác {k_d['name']}** "
+                        f"của **{c_d['username']}**! Chỉ số **×{KJ_BODY_MULT}**: ❤️ **{B['max_hp']:,} HP** | ⚔️ **{power:,} ATK** — dùng skill của lá bài này **không giới hạn số lần**! "
+                        f"⚠️ Vẫn tính là **Phase 2**: đội bạn **KHÔNG được hồi sinh / hồi máu**!"
+                    )
+                else:
+                    boss_fx.append("🔁 **[Body swap]** Không có lá bài nào để chiếm thân xác — Kenjaku tan biến!")
+
+        def _kj_run_raider(c, is_slow=False, dom_freeze=False):
+            nonlocal round_dmg, p1_cut
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
-            if frozen_now:
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            if dom_freeze:
                 has_wg = str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0
                 if not has_wg:
                     notes.append(f"⏱️ **{ac['name']}** ({c['username']}) bị **STUN** bởi lĩnh vực/ngưng động, không thể ra đòn!")
-                    continue
+                    return
                 B["stunned"] = True
                 notes.append(f"🛡️ **[Wonder Guard]** **{ac['name']}** ({c['username']}) miễn nhiễm stun và **PHẢN NGƯỢC** làm Boss bị ngưng động!")
             if ac.get("kj_stun", 0) > 0:
                 ac["kj_stun"] -= 1
                 notes.append(f"💫 **{ac['name']}** ({c['username']}) đang **choáng**, không thể ra đòn!")
-                continue
+                return
             if ac.get("kj_freeze", 0) > 0:
                 ac["kj_freeze"] -= 1
                 if _kj_rand.random() < 0.45:
                     notes.append(f"❄️ **{ac['name']}** ({c['username']}) bị đóng băng (45%), mất lượt!")
-                    continue
+                    return
             if ac.get("kj_mind", 0) > 0:
                 ac["kj_mind"] -= 1
                 if _kj_rand.random() < 0.20:
                     ac["current_hp"] -= ac["power"]
                     notes.append(f"🌀 **{ac['name']}** ({c['username']}) ảo giác, **tự đánh bản thân {ac['power']:,} DMG**!")
-            if B["pl_lock"] > 0:
+            was_stun = B["stunned"]
+            if pl_lock_active:
                 d = ac["power"]
             else:
                 d = _jt_player_attack(c, ac, rounds, B, notes)
@@ -28897,73 +29306,41 @@ async def _kj_run_phase(channel, battle_msg, combatants, phase, all_turns):
                 cut = int(min(d, ac["power"]) * KJ_P1_REDUCE)
                 d -= cut
                 p1_cut += cut
-            round_dmg += d
-            c["total_dmg"] += d
-        if B["pl_lock"] > 0:
-            B["pl_lock"] -= 1
-            notes.append("⛓️ **[Fate loop]** Đối thủ đang bị khóa skill, chỉ đánh thường!")
-
-        if B["healcut"] > 0:
-            for k in front:
-                b = pre_hp.get(id(k))
-                if b is not None and k["current_hp"] > b:
-                    k["current_hp"] = b + int((k["current_hp"] - b) * (1.0 - B["healcut"]))
-
-        B["hp"] = max(0, B["hp"] - round_dmg)
-        player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Boss!"
-        if p1_cut > 0:
-            boss_fx.append(f"♾️ **[Vô hạ hạn]** Đòn đánh thường bị chặn bớt **{p1_cut:,} DMG** (-30%)!")
-
-        # ---------- Phòng thủ của Boss (từ skill thân xác đã dùng ở lượt trước) ----------
-        g = B["guard"]
-        if g and g["turns"] > 0:
-            lost = hp_before - B["hp"]
-            if lost > 0:
+            # Áp dụng guard của Boss (nếu đang bật) lên từng đòn đánh
+            g = B["guard"]
+            actual_d = d
+            if g and g["turns"] > 0 and actual_d > 0:
                 if g["kind"] == "invul":
-                    B["hp"] = hp_before
-                    player_atk_str += "\n🛡️ Boss **MIỄN NHIỄM** toàn bộ sát thương hiệp này!"
                     if g.get("reflect"):
-                        refl = int(lost * g["reflect"])
-                        each = max(50, refl // n)
-                        for k in front:
-                            k["current_hp"] -= each
-                        player_atk_str += f"\n↩️ Phản lại **{refl:,} DMG** ({int(g['reflect'] * 100)}%) lên tiền tuyến!"
+                        refl = int(actual_d * g["reflect"])
+                        ac["current_hp"] -= refl
+                        guard_notes.append(f"↩️ Boss phản lại **{refl:,} DMG** vào **{ac['name']}**!")
+                    actual_d = 0
+                    guard_notes.append(f"🛡️ Boss **MIỄN NHIỄM** đòn của **{ac['name']}**!")
                 elif g["kind"] == "reduce":
-                    B["hp"] = hp_before - int(lost * (1.0 - g["pct"]))
-                    player_atk_str += f"\n🛡️ Boss giảm **{int(g['pct'] * 100)}%** sát thương nhận!"
+                    actual_d = int(actual_d * (1.0 - g["pct"]))
                 elif g["kind"] == "dodge" and _kj_rand.random() < g["pct"]:
-                    B["hp"] = hp_before
-                    player_atk_str += f"\n💨 Boss **NÉ HOÀN TOÀN** đòn tấn công ({int(g['pct'] * 100)}%)!"
-            g["turns"] -= 1
-            if g["turns"] <= 0:
-                B["guard"] = None
+                    actual_d = 0
+                    guard_notes.append(f"💨 Boss **NÉ HOÀN TOÀN** đòn của **{ac['name']}**!")
+            B["hp"] = max(0, B["hp"] - actual_d)
+            round_dmg += actual_d
+            c["total_dmg"] += actual_d
+            turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{actual_d:,} DMG**!")
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
+            _kj_check_body_swap()
 
-        # ---------- PASSIVE PHASE 2: ĐỔI XÁC ----------
-        if B["hp"] <= 0 and phase == 2 and not B["swap"]:
-            pool = [(c, k) for c in combatants for k in c["team_cards"]]
-            if pool:
-                c_d, k_d = _kj_rand.choice(pool)
-                B["swap"] = {"cid": k_d["cid"], "ace": bool(k_d.get("is_ace2")), "name": k_d["name"], "st": {}, "gif": None}
-                B["max_hp"] = int(k_d["max_hp"] * KJ_BODY_MULT)
-                B["hp"] = B["max_hp"]
-                power = int(k_d["power"] * KJ_BODY_MULT)
-                B["true_cap"] = int(B["max_hp"] * 0.50)
-                B["true_accum"] = 0
-                B.update({"stunned": False, "mind": 0, "freeze": 0, "molten": 0, "erased": None,
-                          "fate": 0, "locked_now": False, "ice": 0, "guard": None, "healcut": 0.0})
-                B["gif"] = KJ_GIF_SWAP
-                boss_fx.append(
-                    f"🔁 **[Passive - Body swap]** Kenjaku vừa bị hạ gục... liền **chiếm ngẫu nhiên thân xác {k_d['name']}** "
-                    f"của **{c_d['username']}**! Chỉ số **×{KJ_BODY_MULT}**: ❤️ **{B['max_hp']:,} HP** | ⚔️ **{power:,} ATK** — dùng skill của lá bài này **không giới hạn số lần**! "
-                    f"⚠️ Vẫn tính là **Phase 2**: đội bạn **KHÔNG được hồi sinh / hồi máu**!"
-                )
-            else:
-                boss_fx.append("🔁 **[Body swap]** Không có lá bài nào để chiếm thân xác — Kenjaku tan biến!")
+        # 1) Nhóm raider NHANH HƠN/BẰNG Boss hành động TRƯỚC
+        for c in _ord["fast"]:
+            _kj_run_raider(c, is_slow=False, dom_freeze=frozen_now)
+
+        _raid_mark_hp_for_boss(active)
 
         # ---------- HÀNH ĐỘNG CỦA BOSS ----------
         action_log = ""
         if B["hp"] <= 0:
-            action_log = "💥 **Kenjaku đã bị đánh bại hoàn toàn!**"
+            action_log = "💥 **Kenjaku đã bị đánh bại hoàn toàn trước khi kịp ra đòn!**"
         elif B["stunned"]:
             action_log = "❄️ Boss bị ngưng động/bối rối, không thể ra đòn trong hiệp này!"
         else:
@@ -28979,23 +29356,54 @@ async def _kj_run_phase(channel, battle_msg, combatants, phase, all_turns):
             else:
                 action_log = _kj_gojo_action(B, active, power, phase, st, rounds, hit_logs, normal_only, B["locked_now"])
 
-        # ---------- Dọn hiệu ứng bảo hộ ----------
+        # ---------- Dọn hiệu ứng bảo hộ & kiểm tra hồi sinh ngay sau đòn Boss ----------
         action_log += t7_raid_after_boss(active, action_log)
         kasen_restore_guard(active)
         tick_wonder_guard(active)
         restore_t4_save_loop(active, rounds)
+        push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        dom_just_cast = B["dom_turns"] > dom_before_boss
+
+        # 2) Nhóm raider CHẬM HƠN Boss hành động SAU (nếu sống & không bị Lĩnh Vực vừa mở stun!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _kj_run_raider(c, is_slow=True, dom_freeze=(frozen_now or dom_just_cast))
+            if dom_just_cast and _ord["slow"] and B["dom_turns"] > 0 and not _ord["fast"]:
+                B["dom_turns"] -= 1
+
+        if B["healcut"] > 0:
+            for k in front:
+                b = pre_hp.get(id(k))
+                if b is not None and k["current_hp"] > b:
+                    k["current_hp"] = b + int((k["current_hp"] - b) * (1.0 - B["healcut"]))
+
+        g = B["guard"]
+        if g and g["turns"] > 0:
+            g["turns"] -= 1
+            if g["turns"] <= 0:
+                B["guard"] = None
+
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Boss!"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+        if guard_notes:
+            player_atk_str += "\n" + "\n".join(guard_notes[:4])
+        if p1_cut > 0:
+            boss_fx.append(f"♾️ **[Vô hạ hạn]** Đòn đánh thường bị chặn bớt **{p1_cut:,} DMG** (-30%)!")
 
         # ---------- Thay thẻ ----------
-        push_logs = []
         kills = 0
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 kills += 1
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
@@ -29017,7 +29425,10 @@ async def _kj_run_phase(channel, battle_msg, combatants, phase, all_turns):
         if st["combo"]:
             extra_txt += " | 🟣 Combo sẵn sàng"
         desc = f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], B['max_hp'])}` **{B['hp']:,}/{B['max_hp']:,} HP**{extra_txt}"
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 600), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 700), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 800), False))
         if boss_fx:
@@ -30228,29 +30639,44 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
             B["cirno_spd_active"] = True
             boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
-        # ---- Lượt đánh người chơi (Passive: giảm 20% sát thương nhận vào) ----
+        # ---- Xếp thứ tự lượt chuẩn Turn-Based theo Speed từng lá ----
+        _ord = _raid_turn_order(active, "han_seiki", f"Han Seiki P{phase}", phase, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
         round_dmg = 0
-        for c in active:
+        turn_atk_lines = []
+
+        def _pr_run_raider(c, is_slow=False):
+            nonlocal round_dmg
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            was_stun = B["stunned"]
             d = _jt_player_attack(c, ac, rounds, B, notes)
             d = int(d * (1.0 - base["dmg_reduction"]))
+            B["hp"] = max(0, B["hp"] - d)
             round_dmg += d
             c["total_dmg"] += d
+            turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{d:,} DMG**!")
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
 
-        B["hp"] = max(0, B["hp"] - round_dmg)
-        player_atk_str = f"Toàn quân gây **{round_dmg:,} DMG** lên Han Seiki! *(Đã bị **Linh hồn của công lý** giảm 20%)*"
-        if B["hp"] > 0 and round_dmg > 0:
-            _bgh = int(max_hp * GAIA_HEAL_PCT)
-            _bold = B["hp"]
-            B["hp"] = min(max_hp, B["hp"] + _bgh)
-            boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Han Seiki chịu sát thương và hồi **+{B['hp'] - _bold:,} HP** (1,5% máu tối đa)!")
+        for c in _ord["fast"]:
+            _pr_run_raider(c, is_slow=False)
+
+        _raid_mark_hp_for_boss(active)
 
         # ---- Hành động của Boss ----
         action_log = ""
         hit_logs = []
         forced_kills = []
         if B["hp"] <= 0:
-            action_log = "💥 **Han Seiki the Prime One đã bị đánh bại! Các khái niệm trở lại trật tự!**"
+            action_log = "💥 **Han Seiki the Prime One đã bị đánh bại trước khi kịp ra đòn! Các khái niệm trở lại trật tự!**"
         elif B["stunned"]:
             action_log = "❄️ Han Seiki bị ngưng động/bối rối, không thể ra đòn trong hiệp này!"
         else:
@@ -30312,18 +30738,37 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
         restore_t4_save_loop(active, rounds)
         for tac in forced_kills:
             tac["current_hp"] = 0
+        forced_ids = {id(t) for t in forced_kills}
 
         push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B, forced_ids=forced_ids)
+
+        # Nhóm raider CHẬM HƠN Boss đánh SAU (nếu còn sống!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _pr_run_raider(c, is_slow=True)
+
+        if B["hp"] > 0 and round_dmg > 0:
+            _bgh = int(max_hp * GAIA_HEAL_PCT)
+            _bold = B["hp"]
+            B["hp"] = min(max_hp, B["hp"] + _bgh)
+            boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Han Seiki chịu sát thương và hồi **+{B['hp'] - _bold:,} HP** (1,5% máu tối đa)!")
+
+        player_atk_str = f"Tổng sát thương: **{round_dmg:,} DMG** lên Han Seiki! *(Đã bị **Linh hồn của công lý** giảm 20%)*"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+
         kills = 0
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
                 kills += 1
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False) and id(ac) not in forced_ids:
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -30337,7 +30782,10 @@ async def _pr_run_phase(channel, battle_msg, combatants, phase, all_turns):
             B["hp"] = min(max_hp, B["hp"] + heal)
             boss_fx.append(f"⚖️ **[Linh hồn của công lý]** Han Seiki hạ **{kills} thẻ bài** và hồi **+{B['hp'] - old:,} HP**!")
 
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 300), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str, 700), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
         if boss_fx:
@@ -35924,7 +36372,7 @@ def t11_combat_turn(card: dict, enemy_max_hp: int, owner_level: int = 1,
 
 
 # ==============================================================================
-# 4. RAID SPEED ORDER + HOOK ALLAIN & DEBUFF SPD TRONG TOÀN BỘ 12 VÒNG RAID
+# 4. HỆ THỐNG TURN-BASED THEO SPEED TRONG /RAID + HOOK ALLAIN (#t11)
 # ==============================================================================
 def _raid_spd_get_ctx(active, B=None):
     """Lưu trạng thái tốc độ Boss theo từng phase Raid (tự reset khi sang Phase 2)."""
@@ -35934,46 +36382,75 @@ def _raid_spd_get_ctx(active, B=None):
         return active[0].setdefault("t3_state", {}).setdefault("_raid_spd_ctx", {})
     return {}
 
-def _raid_spd_eval(active, boss_type, phase, rnd, L=None, B=None):
-    """Tính Boss SPD hiệu dụng vs Tiền tuyến Max SPD (1 lần mỗi hiệp)."""
+_NUM_EMOJIS = ("1️⃣", "2️⃣", "3️⃣", "4️⃣", "5️⃣", "6️⃣", "7️⃣", "8️⃣", "9️⃣", "🔟", "🔹")
+
+def _raid_short_card_name(ac: dict) -> str:
+    raw = str(ac.get("raw_name") or ac.get("name") or "Thẻ")
+    # Rút gọn tag dài như [Ace 2 ⭐⭐] [#20] để dòng thứ tự gọn đẹp
+    if "]" in raw:
+        raw = raw.split("]")[-1].strip()
+    return raw[:18]
+
+def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
+    """
+    Xếp thứ tự hành động chuẩn Turn-Based theo tốc độ hiệu dụng của TỪNG LÁ tiền tuyến vs Boss.
+    - fast: các raider có SPD >= boss_spd (giảm dần) -> hành động (skill + tấn công) TRƯỚC Boss
+    - slow: các raider có SPD <  boss_spd (giảm dần) -> hành động (skill + tấn công) SAU Boss
+    """
     ctx = _raid_spd_get_ctx(active, B)
-    if ctx.get("last_rnd") == rnd:
-        return ctx
+    if ctx.get("phase") != phase or ctx.get("boss_type") != boss_type:
+        ctx.clear()
     ctx["last_rnd"] = rnd
-    ctx["round_notes"] = []
     ctx["boss_type"] = boss_type
     ctx["phase"] = phase
-    ctx["fateria_slow_this_turn"] = False
+    spd_notes = []
 
-    # Kiểm tra Fateria Ice Spear 60% giảm 25% SPD của Boss (buff mới)
+    # 1) Fateria Ice Spear: 60% giảm 25% SPD của Boss trong hiệp này
+    fateria_slow = False
     ice_active = bool((L and L.get("boss_ice_spear_this_turn")) or (B and B.get("ice", 0) > 0))
     if ice_active and random.random() < 0.60:
-        ctx["fateria_slow_this_turn"] = True
-        ctx["round_notes"].append("❄️ **[Ice spear - #t4 Fateria]** Giáo băng làm chậm Boss **-25% SPD** (60%) trong hiệp này!")
+        fateria_slow = True
+        spd_notes.append("❄️ **[Ice spear - #t4 Fateria]** Giáo băng làm chậm Boss **-25% SPD** (60%) trong hiệp này!")
 
-    # Tổng hợp mọi debuff SPD đè lên Boss
-    debuff_parts = []
+    # 2) Kiểm tra Kisami Nhiệt băng (-30% SPD đang duy trì) & Patchouli (-15% vĩnh viễn)
+    kisami_slow = bool(ctx.get("kisami_slow_rnd") == rnd)
+    if not kisami_slow:
+        for c in (active or []):
+            t7_st = (c.get("t3_state") or {}).get("t7") or {}
+            if t7_st.get("noretal_left", 0) > 0:
+                kisami_slow = True
+                break
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards) and (cards[idx].get("pat_state") or {}).get("pat_perm_slow"):
+            ctx["pat_perm_slow"] = True
+
+    # 3) Tổng hợp buff/debuff tốc độ của Boss
+    mod_parts = []
     total_debuff = 0.0
-    if ctx.get("pat_perm_slow"):
-        total_debuff += 0.15
-        debuff_parts.append("Patchouli -15%")
-    if (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")):
-        total_debuff += 0.25
-        debuff_parts.append("Cirno -25%")
-    if ctx["fateria_slow_this_turn"]:
-        total_debuff += 0.25
-        debuff_parts.append("Fateria -25%")
-    if ctx.get("kisami_slow_rnd") == rnd:
-        total_debuff += 0.30
-        debuff_parts.append("Kisami -30%")
-
     boss_buff_pct = float((B.get("boss_spd_buff_pct", 0.0) if B else 0.0) or 0.0)
     if boss_buff_pct > 0:
-        debuff_parts.insert(0, f"Buff +{int(round(boss_buff_pct * 100))}% SPD")
+        mod_parts.append(f"+{int(round(boss_buff_pct * 100))}% SPD")
+    if ctx.get("pat_perm_slow"):
+        total_debuff += 0.15
+        mod_parts.append("Patchouli -15%")
+    if (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")):
+        total_debuff += 0.25
+        mod_parts.append("Cirno -25%")
+    if fateria_slow:
+        total_debuff += 0.25
+        mod_parts.append("Fateria -25%")
+    if kisami_slow:
+        total_debuff += 0.30
+        mod_parts.append("Kisami -30%")
+
     kj_swap = bool(boss_type == "kenjaku" and phase == 2)
     boss_spd = get_effective_boss_speed(boss_type, phase, total_debuff, kenjaku_swap=kj_swap, buff_pct=boss_buff_pct)
 
-    max_team_spd = 0
+    # 4) Tính SPD từng lá bài tiền tuyến & chia nhóm Nhanh (>= Boss) / Chậm (< Boss)
+    fast_items = []
+    slow_items = []
     for c in (active or []):
         cards = c.get("team_cards", [])
         idx = c.get("current_card_index", 0)
@@ -35982,16 +36459,96 @@ def _raid_spd_eval(active, boss_type, phase, rnd, L=None, B=None):
         ac = cards[idx]
         spd = get_effective_card_speed(ac, c.get("level", 1))
         ac["_raid_spd_val"] = spd
-        ac["_raid_boss_faster"] = (boss_spd > spd)
-        ac["_raid_round_dmg"] = 0
-        if spd > max_team_spd:
-            max_team_spd = spd
+        ac.pop("_checked_revive", None)
+        if spd >= boss_spd:
+            fast_items.append((spd, random.random(), c, ac))
+        else:
+            slow_items.append((spd, random.random(), c, ac))
+
+    fast_items.sort(key=lambda x: (x[0], x[1]), reverse=True)
+    slow_items.sort(key=lambda x: (x[0], x[1]), reverse=True)
+
+    fast_raiders = [x[2] for x in fast_items]
+    slow_raiders = [x[2] for x in slow_items]
+
+    # 5) Chuỗi hiển thị thứ tự lượt chuẩn Turn-Based (ai nhanh đứng trước!)
+    parts = []
+    step = 0
+    for spd, _, c, ac in fast_items:
+        ic = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+        parts.append(f"{ic} **{_raid_short_card_name(ac)}** ({c['username']} • `{spd:,}`)")
+        step += 1
+    ic_b = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+    b_mod = f" *({', '.join(mod_parts)})*" if mod_parts else ""
+    parts.append(f"{ic_b} 👺 **{boss_name}** (`{boss_spd:,}`{b_mod})")
+    step += 1
+    for spd, _, c, ac in slow_items:
+        ic = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+        parts.append(f"{ic} **{_raid_short_card_name(ac)}** ({c['username']} • `{spd:,}`)")
+        step += 1
+
+    order_str = " → ".join(parts)
+    pre_stun = bool(ctx.pop("next_turn_stun", False))
+    if pre_stun:
+        spd_notes.append("❄️ **[Choáng Chuyển Tiếp]** Boss bị choáng từ đòn của thẻ đi sau ở hiệp trước!")
 
     ctx["boss_spd"] = boss_spd
-    ctx["max_team_spd"] = max_team_spd
-    ctx["boss_goes_first"] = (boss_spd > max_team_spd)
-    ctx["debuff_txt"] = (f" *({', '.join(debuff_parts)})*" if debuff_parts else "")
-    return ctx
+    ctx["order_str"] = order_str
+    return {
+        "fast": fast_raiders,
+        "slow": slow_raiders,
+        "boss_spd": boss_spd,
+        "order_str": order_str,
+        "pre_stun": pre_stun,
+        "notes": spd_notes,
+        "ctx": ctx,
+    }
+
+def _raid_mark_hp_for_boss(active):
+    """Đánh dấu mốc máu cho MỌI thẻ tiền tuyến (cả nhanh lẫn chậm) TRƯỚC khi Boss ra đòn."""
+    eq_raid_mark(active)
+    pat_e = _pat_earth_on(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx >= len(cards):
+            continue
+        ac = cards[idx]
+        cur = ac.get("current_hp", 0)
+        ac["t7_hp_mark"] = cur
+        ac["t11_hp_mark"] = cur
+        if pat_e:
+            ac["pat_hpmark"] = cur
+        if t8_alive_summons(ac):
+            ac["t8_base"] = cur
+
+def _raid_post_boss_revive(active, push_logs, B=None, forced_ids=None):
+    """Kiểm tra hồi sinh (Sakuya Ace 3 / Liềm Hỗn Mang) ngay sau đòn Boss để thẻ chậm nếu hồi sinh vẫn kịp đánh."""
+    rev_gif = None
+    fids = forced_ids or set()
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx >= len(cards):
+            continue
+        ac = cards[idx]
+        if ac["current_hp"] <= 0:
+            ac["current_hp"] = 0
+            if id(ac) not in fids:
+                _g = sakuya3_raid_revive(c, push_logs)
+                ac["_checked_revive"] = True
+                if _g:
+                    rev_gif = rev_gif or _g
+                    if B is not None:
+                        B["gif"] = _g
+    return rev_gif
+
+def _raid_slow_defer_stun(ctx, notes_list):
+    """Khi thẻ chậm (đánh SAU Boss) gây choáng -> chuyển hiệu ứng choáng sang hiệp kế tiếp."""
+    if not ctx.get("next_turn_stun"):
+        ctx["next_turn_stun"] = True
+        if notes_list is not None:
+            notes_list.append("❄️ **[Tốc Độ Raid]** Boss đã hành động trước trong hiệp này → hiệu ứng **choáng** sẽ kích hoạt ở **hiệp kế tiếp**!")
 
 # ---- 4A. HOOK RAID THƯỜNG / EVENT (Reimu, Seiki, Mahoraga, Fateria P1, Kizuna) ----
 _T11_PREV_RAID_ATTACK = t7_raid_attack
@@ -36000,18 +36557,14 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
         c, ac, card_dmg, boss_stunned, turn_image, notif, active, L
     )
     try:
-        boss_type = L.get("boss_type") or ("kizuna" if "kizuna" in str(L.get("boss_cfg", {}).get("name", "")).lower() else "reimu")
-        phase = 2 if ("p2_hp" in L and L.get("p2_rounds", 0) > 0) else 1
-        rnd = L.get("p2_rounds") if phase == 2 else L.get("p1_rounds", 1)
         ctx = _raid_spd_get_ctx(active)
-
-        # Ghi nhận Patchouli vĩnh viễn -15% SPD & Kisami -30% SPD cho Boss
         if ac.get("pat_state", {}).get("pat_perm_slow"):
             ctx["pat_perm_slow"] = True
-        if str(ac.get("cid")).lower() == "t7" and (c.get("t3_state", {}).get("t7", {}).get("noretal_left", 0) > 0 or "giảm 30% SPD" in str(notif or "")):
+        if str(ac.get("cid")).lower() == "t7" and "giảm 30% SPD" in str(notif or ""):
+            phase = 2 if ("p2_hp" in L and L.get("p2_rounds", 0) > 0) else 1
+            rnd = L.get("p2_rounds") if phase == 2 else L.get("p1_rounds", 1)
             ctx["kisami_slow_rnd"] = rnd
 
-        # Allain #t11 tấn công
         if _t11_is(ac):
             max_hp = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
             cap_total = int(max_hp * T11_RAID_TRUE_CAP_PCT)
@@ -36032,46 +36585,22 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
             if r["logs"]:
                 notif = (notif + "\n" if notif else "") + "\n".join(f"({c['username']}) {l}" for l in r["logs"])
             ac["t11_hp_mark"] = ac.get("current_hp", 0)
-
-        # Đánh giá tốc độ Raid (Boss vs Tiền tuyến)
-        ctx = _raid_spd_eval(active, boss_type, phase, rnd, L=L, B=None)
-        ac["_raid_round_dmg"] = card_dmg
-
-        # Áp dụng stun bị đẩy từ lượt trước (nếu có)
-        if ctx.get("deferred_stun_rnd") == rnd:
-            boss_stunned = True
-        # Nếu Boss nhanh hơn toàn đội mà bị stun trong hiệp này -> Boss vẫn ra chiêu trước, đẩy stun sang hiệp sau!
-        elif boss_stunned and ctx["boss_goes_first"]:
-            boss_stunned = False
-            ctx["deferred_stun_rnd"] = rnd + 1
-            if ctx.get("deferred_logged_rnd") != rnd:
-                ctx["deferred_logged_rnd"] = rnd
-                ctx["round_notes"].append("⚡ **[Tốc Độ Raid]** Boss nhanh hơn nên vẫn ra chiêu TRƯỚC trong hiệp này (hiệu ứng choáng dời sang hiệp kế tiếp)!")
     except Exception as e:
         print(f"[T11/SPD] lỗi raid_attack: {e}", flush=True)
     return card_dmg, boss_stunned, turn_image, notif
 
-# ---- 4B. HOOK RAID DẠNG B (Jotaro, Han Seiki, Sukuna, Giorno, Kenjaku, Fateria P2) ----
+# ---- 4B. HOOK RAID DẠNG B (Jotaro, Han Seiki, Sukuna, Giorno, Kenjaku, Fateria P2, Allain) ----
 _T11_PREV_JT_ATTACK = t7_jt_attack
 def t7_jt_attack(c, ac, dmg, B, notes):
     dmg = _T11_PREV_JT_ATTACK(c, ac, dmg, B, notes)
     try:
         active = B.get("active", [])
-        boss_type = B.get("boss_type") or "jotaro"
-        bname_low = str(B.get("boss_name", "")).lower()
-        phase = 2 if ("phase 2" in bname_low or "requiem" in bname_low or "đoạt xác" in bname_low or "thức tỉnh" in bname_low or B.get("phase") == 2) else 1
-        rnd = B.get("_spd_rnd", 0)
-        if active and c is active[0]:
-            rnd += 1
-            B["_spd_rnd"] = rnd
         ctx = _raid_spd_get_ctx(active, B)
-
         if ac.get("pat_state", {}).get("pat_perm_slow"):
             ctx["pat_perm_slow"] = True
-        if str(ac.get("cid")).lower() == "t7" and (c.get("t3_state", {}).get("t7", {}).get("noretal_left", 0) > 0 or any("giảm 30% SPD" in str(x) for x in notes[-4:])):
-            ctx["kisami_slow_rnd"] = rnd
+        if str(ac.get("cid")).lower() == "t7" and any("giảm 30% SPD" in str(x) for x in notes[-4:]):
+            ctx["kisami_slow_rnd"] = ctx.get("last_rnd", 0)
 
-        # Allain #t11 tấn công
         if _t11_is(ac):
             def cap_fn(amt, label):
                 applied, B["true_accum"], _cm = apply_raid_true_damage(int(amt), B["true_accum"], B["true_cap"], label)
@@ -36086,30 +36615,16 @@ def t7_jt_attack(c, ac, dmg, B, notes):
                 B["gif"] = r["gif"]
             notes.extend(f"({c['username']}) {l}" for l in r["logs"])
             ac["t11_hp_mark"] = ac.get("current_hp", 0)
-
-        # Đánh giá tốc độ Raid
-        ctx = _raid_spd_eval(active, boss_type, phase, rnd, L=None, B=B)
-        ac["_raid_round_dmg"] = dmg
-
-        if ctx.get("deferred_stun_rnd") == rnd:
-            B["stunned"] = True
-        elif B.get("stunned") and ctx["boss_goes_first"]:
-            B["stunned"] = False
-            ctx["deferred_stun_rnd"] = rnd + 1
-            if ctx.get("deferred_logged_rnd") != rnd:
-                ctx["deferred_logged_rnd"] = rnd
-                ctx["round_notes"].append("⚡ **[Tốc Độ Raid]** Boss nhanh hơn nên vẫn ra chiêu TRƯỚC trong hiệp này (hiệu ứng choáng dời sang hiệp kế tiếp)!")
     except Exception as e:
         print(f"[T11/SPD] lỗi jt_attack: {e}", flush=True)
     return dmg
 
-# ---- 4C. SAU ĐÒN BOSS RAID: LOG TỐC ĐỘ + HỦY ĐÒN THẺ CHẬM BỊ HẠ + NÉ 40% / GIẢM 30% ST ALLAIN ----
+# ---- 4C. SAU ĐÒN BOSS RAID: PHÒNG THỦ ALLAIN (NÉ 40% / GIẢM 30% ST / NGẮT KHI CHOÁNG) ----
 _T11_PREV_AFTER_BOSS = t7_raid_after_boss
 def t7_raid_after_boss(active, boss_log) -> str:
     res = _T11_PREV_AFTER_BOSS(active, boss_log)
     extra = []
     try:
-        # 1) Phòng thủ của Allain (#t11): 40% né tránh (Double Team) & giảm 30% ST (Kiếm Tất Sát!) + ngắt buff khi dính choáng
         blog_low = str(boss_log or "").lower()
         boss_stun_aoe = any(k in blog_low for k in ("time stop", "ngưng động", "triển khai lĩnh vực", "stun toàn bộ", "đóng băng toàn bộ"))
         for c in (active or []):
@@ -36136,48 +36651,6 @@ def t7_raid_after_boss(active, boss_log) -> str:
             if boss_stun_aoe or ac.get("giorno_stun", 0) > 0 or ac.get("esdeath_stun_turns", 0) > 0:
                 _t11_interrupt_by_stun(ac, extra)
             _t11_tick_end_turn(ac, extra)
-
-        # 2) Lấy ngữ cảnh tốc độ Raid từ frame gọi hàm (hỗ trợ cả 2 dạng Raid L và B)
-        fr = _t11_sys._getframe(1)
-        try:
-            loc = fr.f_locals
-            B_loc = loc.get("B") if isinstance(loc.get("B"), dict) else None
-            ctx = _raid_spd_get_ctx(active, B_loc)
-            if ctx and "boss_spd" in ctx:
-                bspd = ctx["boss_spd"]
-                tspd = ctx["max_team_spd"]
-                dtxt = ctx.get("debuff_txt", "")
-                if ctx["boss_goes_first"]:
-                    extra.append(f"⚡ **[Tốc Độ Raid]** Boss (SPD **{bspd:,}**{dtxt}) > Tiền tuyến (Max SPD **{tspd:,}**) — **Boss ra đòn & tung skill TRƯỚC!**")
-                else:
-                    extra.append(f"⚡ **[Tốc Độ Raid]** Tiền tuyến (Max SPD **{tspd:,}**) ≥ Boss (SPD **{bspd:,}**{dtxt}) — **Đội hình ra đòn & tung skill TRƯỚC!**")
-                for n in ctx.get("round_notes", []):
-                    extra.append(n)
-
-                # Nếu Boss nhanh hơn 1 thẻ tiền tuyến VÀ hạ gục thẻ đó ngay trong hiệp -> hoàn lại DMG thẻ đó đã đánh!
-                for c in (active or []):
-                    cards = c.get("team_cards", [])
-                    idx = c.get("current_card_index", 0)
-                    if idx >= len(cards):
-                        continue
-                    ac = cards[idx]
-                    slower = ac.pop("_raid_boss_faster", False)
-                    dealt = int(ac.pop("_raid_round_dmg", 0) or 0)
-                    if slower and dealt > 0 and ac.get("current_hp", 0) <= 0:
-                        if B_loc is not None and B_loc.get("hp", 0) > 0:
-                            B_loc["hp"] = min(B_loc["max_hp"], B_loc["hp"] + dealt)
-                            c["total_dmg"] = max(0, c.get("total_dmg", 0) - dealt)
-                            extra.append(f"⚡ **[Tốc Độ Raid]** Boss nhanh hơn và hạ gục **{ac['name']}** ({c['username']}) trước khi kịp ra đòn → hủy **{dealt:,} DMG**!")
-                        elif globals().get("_FA_FRAME_OK"):
-                            hp_key = "p2_hp" if ("p2_hp" in loc and loc.get("p2_rounds", 0) > 0) else ("p1_hp" if "p1_hp" in loc else None)
-                            mx_key = "p2_max_hp" if hp_key == "p2_hp" else "p1_max_hp"
-                            if hp_key and loc.get(hp_key, 0) > 0:
-                                new_hp = min(loc.get(mx_key, loc[hp_key] + dealt), loc[hp_key] + dealt)
-                                _fa_frame_write(fr, {hp_key: new_hp})
-                                c["total_dmg"] = max(0, c.get("total_dmg", 0) - dealt)
-                                extra.append(f"⚡ **[Tốc Độ Raid]** Boss nhanh hơn và hạ gục **{ac['name']}** ({c['username']}) trước khi kịp ra đòn → hủy **{dealt:,} DMG**!")
-        finally:
-            del fr
     except Exception as e:
         print(f"[T11/SPD] lỗi raid_after_boss: {e}", flush=True)
     return res + (("\n" + "\n".join(extra)) if extra else "")
@@ -36871,38 +37344,47 @@ async def execute_allain_raid(channel, raid_data):
             B["cirno_spd_active"] = True
             boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
-        # ---------- Lượt đánh của người chơi ----------
-        round_dmg = 0
+        # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED TỪNG LÁ ----------
+        _ord = _raid_turn_order(active, "allain", "Allain", 1, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
+        round_dmg_total = 0
         dodged_logs = []
-        for c in active:
+        turn_atk_lines = []
+
+        def _al_run_raider(c, is_slow=False):
+            nonlocal round_dmg_total
+            if B["hp"] <= 0:
+                return
             ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            was_stun = B["stunned"]
             d = _jt_player_attack(c, ac, rounds, B, notes)
-            # Double Team của Boss: 40% né hoàn toàn đòn đánh của từng thẻ tiền tuyến
             if dt_turns > 0 and d > 0 and _al_boss_rand.random() < T11_DT_DODGE:
                 dodged_logs.append(f"👥 **[Double Team - Né 40%]** Boss Allain phân thân **né hoàn toàn** đòn của **{ac['name']}** ({c['username']})!")
                 d = 0
-            round_dmg += d
-            c["total_dmg"] += d
+            actual_d = d
+            if dr30_turns > 0 and actual_d > 0:
+                reduced = int(actual_d * T11_TS_DR_PCT)
+                actual_d = max(0, actual_d - reduced)
+                dodged_logs.append(f"🛡️ **[Kiếm Tất Sát -30% ST]** Giảm **-{reduced:,} DMG** của **{ac['name']}** (còn **{actual_d:,} DMG**)!")
+            B["hp"] = max(0, B["hp"] - actual_d)
+            round_dmg_total += actual_d
+            c["total_dmg"] += actual_d
+            turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{actual_d:,} DMG**!")
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(_ord["ctx"], notes)
 
-        # Giảm 30% sát thương nhận (Kiếm Tất Sát! 2 turn)
-        actual_dmg = round_dmg
-        if dr30_turns > 0 and actual_dmg > 0:
-            reduced = int(actual_dmg * T11_TS_DR_PCT)
-            actual_dmg = max(0, actual_dmg - reduced)
-            boss_fx.append(f"🛡️ **[Kiếm Tất Sát - Giảm 30% ST]** Boss Allain giảm **-{reduced:,} DMG** (chỉ nhận **{actual_dmg:,} DMG**)! *(Còn {dr30_turns - 1} turn)*")
+        # 1) Nhóm raider NHANH HƠN/BẰNG Boss hành động (skill + tấn công) TRƯỚC Boss
+        for c in _ord["fast"]:
+            _al_run_raider(c, is_slow=False)
 
-        B["hp"] = max(0, B["hp"] - actual_dmg)
-        player_atk_str = f"Toàn quân gây **{actual_dmg:,} DMG** lên Allain!"
-        # Trang bị Giáp Gaia của Boss: hồi 1,5% máu tối đa khi chịu sát thương
-        if B.get("eq_gaia") and B["hp"] > 0 and actual_dmg > 0:
-            _gh = int(max_hp * GAIA_HEAL_PCT * B.get("heal_mult", 1.0))
-            if _gh > 0:
-                _gold = B["hp"]
-                B["hp"] = min(max_hp, B["hp"] + _gh)
-                if B["hp"] > _gold:
-                    boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Allain chịu sát thương và hồi **+{B['hp'] - _gold:,} HP** (1,5% máu tối đa)!")
-        if dodged_logs:
-            player_atk_str += "\n" + "\n".join(dodged_logs)
+        # 2) Đánh dấu máu toàn tiền tuyến TRƯỚC khi Boss ra đòn
+        _raid_mark_hp_for_boss(active)
 
         # ---------- Lượt hành động của Boss Allain ----------
         action_log = ""
@@ -36911,7 +37393,7 @@ async def execute_allain_raid(channel, raid_data):
         dr_cast_now = False
 
         if B["hp"] <= 0:
-            action_log = "💥 **Allain - Á Liên Song Kiếm đã bị đánh bại! Tàn ảnh song kiếm tan biến!**"
+            action_log = "💥 **Allain - Á Liên Song Kiếm đã bị đánh bại trước khi kịp ra đòn! Tàn ảnh song kiếm tan biến!**"
         else:
             ice_block = False
             if B["ice"] > 0:
@@ -37031,7 +37513,29 @@ async def execute_allain_raid(channel, raid_data):
         if hit_logs:
             action_log += "\n" + "\n".join(hit_logs)
 
-        # Tick thời hạn Double Team & Giảm 30% ST (không giảm ở ngay turn vừa cast để đủ 2 turn trọn vẹn)
+        # ---------- Phòng thủ & hồi sinh ngay sau đòn Boss (trước khi nhóm chậm đánh) ----------
+        action_log += t7_raid_after_boss(active, action_log)
+        kasen_restore_guard(active)
+        tick_wonder_guard(active)
+        restore_t4_save_loop(active, rounds)
+        push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        # 3) Nhóm raider CHẬM HƠN Boss hành động (skill + tấn công) SAU Boss (nếu còn sống!)
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _al_run_raider(c, is_slow=True)
+
+        # Trang bị Giáp Gaia của Boss: hồi 1,5% máu tối đa nếu chịu sát thương trong hiệp
+        if B.get("eq_gaia") and B["hp"] > 0 and round_dmg_total > 0:
+            _gh = int(max_hp * GAIA_HEAL_PCT * B.get("heal_mult", 1.0))
+            if _gh > 0:
+                _gold = B["hp"]
+                B["hp"] = min(max_hp, B["hp"] + _gh)
+                if B["hp"] > _gold:
+                    boss_fx.append(f"🛡️ **[Giáp Gaia - Boss]** Allain chịu sát thương và hồi **+{B['hp'] - _gold:,} HP** (1,5% máu tối đa)!")
+
+        # Tick thời hạn Double Team & Giảm 30% ST
         if dt_turns > 0 and not dt_cast_now:
             dt_turns -= 1
             if dt_turns <= 0:
@@ -37041,21 +37545,21 @@ async def execute_allain_raid(channel, raid_data):
         if dr30_turns > 0 and not dr_cast_now:
             dr30_turns -= 1
 
-        # ---------- Sau lượt Boss: Raid Speed Log + Né/Phản + Thay thẻ ----------
-        action_log += t7_raid_after_boss(active, action_log)
-        kasen_restore_guard(active)
-        tick_wonder_guard(active)
-        restore_t4_save_loop(active, rounds)
+        player_atk_str = f"Tổng sát thương toàn đội: **{round_dmg_total:,} DMG** lên Allain!"
+        if turn_atk_lines:
+            player_atk_str += "\n" + "\n".join(turn_atk_lines)
+        if dodged_logs:
+            player_atk_str += "\n" + "\n".join(dodged_logs)
 
-        push_logs = []
         for c in active:
             ac = c["team_cards"][c["current_card_index"]]
             if ac["current_hp"] <= 0:
                 ac["current_hp"] = 0
-                _g = sakuya3_raid_revive(c, push_logs)
-                if _g:
-                    B["gif"] = _g
-                    continue
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
                 c["current_card_index"] += 1
                 if c["current_card_index"] < len(c["team_cards"]):
                     push_logs.append(f"💀 **{ac['name']}** ({c['username']}) gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
@@ -37072,7 +37576,10 @@ async def execute_allain_raid(channel, raid_data):
                 status.append(f"• **{c['username']}**: ☠️ Đã tử trận")
 
         status_str = "\n".join(status)
-        fields = [("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False)]
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False),
+        ]
         if notes:
             fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes)), False))
         if boss_fx:
