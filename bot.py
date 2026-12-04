@@ -39989,6 +39989,7 @@ async def _execute_nightmare_miko_core(channel, raid_data):
         })
 
     all_turns = []
+    # ---------- PHASE 1: NIGHTMARE MIKO ----------
     p1_hp_init = NIGHTMARE_MIKO_P1_CONFIG["hp"]
     init1 = discord.Embed(
         title="🌙 ĐẠI CHIẾN EVENT BOSS: NIGHTMARE MIKO - VU NỮ ÁC MỘNG (PHASE 1)",
@@ -39998,7 +39999,7 @@ async def _execute_nightmare_miko_core(channel, raid_data):
     init1.set_image(url=NM_BOSS_GIF)
     init1.add_field(
         name="❤️ Sinh Lực Boss Phase 1:",
-        value=f"`{get_hp_bar(p1_hp_init, p1_hp_init)}` **{p1_hp_init:,}/{p1_hp_init:,} HP** | ⚡ SPD **{get_boss_speed('nightmare_miko', 1):,}**",
+        value=f"`{get_hp_bar(p1_hp_init, p1_hp_init)}` **{p1_hp_init:,}/{p1_hp_init:,} HP** | ⚔️ ATK **{NIGHTMARE_MIKO_P1_CONFIG['power']:,}** | ⚡ SPD **{get_boss_speed('nightmare_miko', 1):,}**",
         inline=False
     )
     battle_msg = await channel.send(embed=init1)
@@ -40008,22 +40009,14 @@ async def _execute_nightmare_miko_core(channel, raid_data):
     if hp1 > 0:
         fail = discord.Embed(
             title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC NIGHTMARE MIKO (PHASE 1)!",
-            description=f"🌙 Trận chiến kết thúc sau **{r1} hiệp** — Boss còn **{hp1:,}/{mx1:,} HP**.",
+            description=f"🌙 Trận chiến kết thúc sau **{r1} hiệp** — Boss còn **{hp1:,}/{mx1:,} HP**.\n*(Chưa vượt qua Phase 1 nên không nhận phần thưởng)*",
             color=0xEF4444
         )
         fail.set_thumbnail(url=NM_BOSS_GIF)
         await channel.send(embed=fail, view=OpenDetailsView(all_turns))
         return
 
-    # Phát quà Phase 1 ngay khi hạ Phase 1!
-    p1_drop_lines = []
-    for uid in participants:
-        p = get_player(uid)
-        got1 = _nm_phase1_drops(p)
-        save_player(p)
-        p1_drop_lines.append(f"🎁 **{p['username']}**: " + " • ".join(got1))
-
-    # Hồi phục 100% đội hình cho Phase 2
+    # ---------- CHUYỂN SANG PHASE 2: NIGHTMARE NUN (HỒI 100% HP ĐỘI HÌNH) ----------
     for c in combatants:
         c["current_card_index"] = 0
         c["is_alive"] = len(c["team_cards"]) > 0
@@ -40041,66 +40034,71 @@ async def _execute_nightmare_miko_core(channel, raid_data):
     p2_init = discord.Embed(
         title="🌑 PHASE 2 THỨC TỈNH: NIGHTMARE NUN!",
         description=(
-            "💥 **Nightmare Miko Phase 1 đã gục!** Toàn đội nhận quà Phase 1 & hồi phục **100% HP**!\n"
+            "💥 **Nightmare Miko Phase 1 đã bị hạ gục!** Toàn đội được hồi phục **100% HP** tiến vào Phase 2!\n"
             f"❤️ **Máu Phase 2:** `{p2_hp_init:,} HP` | ⚔️ **ATK:** `{NIGHTMARE_MIKO_P2_CONFIG['power']:,}` | ⚡ **SPD:** `{get_boss_speed('nightmare_miko', 2):,}`\n"
             "💤 **Good Sleep:** Boss không thể mất quá **20% HP tối đa** trong 1 turn!"
         ),
         color=0x312E81
     )
     p2_init.set_image(url=NM_BOSS_GIF)
-    p2_init.add_field(name="🎁 Quà Hạ Phase 1:", value=_jt_cut("\n".join(p1_drop_lines), 950), inline=False)
     battle_msg = await channel.send(embed=p2_init)
     await asyncio.sleep(2.5)
 
     hp2, r2, mx2 = await _nm_run_phase(channel, battle_msg, combatants, 2, all_turns)
-    if hp2 > 0:
-        fail2 = discord.Embed(
-            title="❌ QUÂN ĐOÀN GỤC NGÃ TRƯỚC NIGHTMARE NUN (PHASE 2)!",
-            description=(
-                f"🌑 Phase 2 kết thúc sau **{r2} hiệp** — Nightmare Nun còn **{hp2:,}/{mx2:,} HP**.\n"
-                "*(Quà hạ Phase 1 vẫn được giữ nguyên trong kho của mọi người!)*"
-            ),
-            color=0xEF4444
-        )
-        fail2.set_thumbnail(url=NM_BOSS_GIF)
-        await channel.send(embed=fail2, view=OpenDetailsView(all_turns))
-        return
-
-    # Toàn thắng Phase 2!
+    p2_defeated = (hp2 <= 0)
     total_dmg = sum(c["total_dmg"] for c in combatants)
-    p2_drop_lines = []
+
+    # ---------- TỔNG KẾT & TRAO THƯỞNG CUỐI TRẬN (NHƯ /RAID: THẮNG PHASE NÀO NHẬN THƯỞNG PHASE ĐÓ) ----------
+    p1_summary = []
+    p2_summary = []
     q_notifs_all = []
     for uid in participants:
         p = get_player(uid)
         old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
-        got2 = _nm_phase2_drops(p)
+        got1 = _nm_phase1_drops(p)
+        got2 = _nm_phase2_drops(p) if p2_defeated else []
         qn = update_event_quest_progress(p, "event_raid", 1)
         if qn:
             q_notifs_all.extend(f"**{p['username']}:** {x}" for x in qn)
         save_player(p)
         new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
         lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
-        p2_drop_lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got2))
+        p1_summary.append(f"• **{p['username']}**:{lvl_txt} " + " | ".join(got1))
+        if p2_defeated:
+            p2_summary.append(f"• **{p['username']}**: " + " | ".join(got2))
 
     final = discord.Embed(
-        title="🏆 TOÀN THẮNG EVENT BOSS: NIGHTMARE MIKO - VU NỮ ÁC MỘNG!",
-        description=(
-            f"{XMAS_REIMU_EMOJI} **Cơn ác mộng Giáng Sinh đã tan biến!**\n\n"
-            f"⚔️ **Hạ gục:** Phase 1 (**{r1} hiệp**) • Phase 2 (**{r2} hiệp**)\n"
-            f"💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**"
+        title=(
+            "🏆 KẾT QUẢ ĐẠI CHIẾN: NIGHTMARE MIKO - TOÀN THẮNG CẢ 2 PHASE!"
+            if p2_defeated else
+            "🔥 KẾT QUẢ ĐẠI CHIẾN: HẠ GỤC PHASE 1 - THẤT THỦ PHASE 2!"
         ),
-        color=0x10B981
+        description=(
+            f"**Phase 1 (Nightmare Miko):** 🎉 ĐÃ HẠ GỤC (Boss 0 HP) sau **{r1} hiệp**\n"
+            f"**Phase 2 (Nightmare Nun):** "
+            + (f"🎉 TOÀN THẮNG HUY HOÀNG (Boss 0 HP) sau **{r2} hiệp**" if p2_defeated else f"❌ THẤT THỦ (Boss còn {hp2:,}/{mx2:,} HP) sau **{r2} hiệp**")
+            + f"\n💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**"
+        ),
+        color=0x10B981 if p2_defeated else 0xF59E0B
     )
     final.set_thumbnail(url=NM_BOSS_GIF)
-    chunk, clen, idx = [], 0, 1
-    for ln in p2_drop_lines:
-        if chunk and clen + len(ln) > 950:
-            final.add_field(name=f"🎁 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
-            chunk, clen, idx = [], 0, idx + 1
-        chunk.append(_jt_cut(ln, 900))
-        clen += len(ln) + 1
-    if chunk:
-        final.add_field(name=f"🎁 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
+    final.add_field(
+        name="📦 Phần Thưởng Phase 1 (Nightmare Miko — 1-20 Mảnh Băng, 30/20 Pull, ×2 XP, 7% Shard, 1% Book):",
+        value=_jt_cut("\n".join(p1_summary), 1000),
+        inline=False
+    )
+    if p2_defeated:
+        final.add_field(
+            name="💎 Phần Thưởng Siêu Cấp Phase 2 (Nightmare Nun — 10-20 Mảnh Băng, 50/30 Pull, ×2.5 XP, 10% Shard, 3% Book):",
+            value=_jt_cut("\n".join(p2_summary), 1000),
+            inline=False
+        )
+    else:
+        final.add_field(
+            name="🔒 Phần Thưởng Phase 2:",
+            value="❌ Chưa hạ gục **Nightmare Nun (Phase 2)** nên chỉ nhận phần thưởng **Phase 1**!",
+            inline=False
+        )
     if q_notifs_all:
         final.add_field(name="🎄 Tiến Trình Nhiệm Vụ Sự Kiện:", value=_jt_cut("\n".join(q_notifs_all), 950), inline=False)
     await channel.send(embed=final, view=OpenDetailsView(all_turns))
@@ -40135,7 +40133,7 @@ async def event_raid_timer_lifecycle(channel, raid_data, view):
         if participants:
             raid_data["started"] = True
             names_str = ", ".join(raid_data.get("names", []))
-            if boss_key == "nightmare_miko":
+            if boss_key in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
                 await channel.send(
                     f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
                     f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt bước vào cõi mộng!\n"
@@ -40155,7 +40153,7 @@ async def event_raid_timer_lifecycle(channel, raid_data, view):
                 )
             event_raid_busy = True
             try:
-                if boss_key == "nightmare_miko":
+                if boss_key in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
                     await execute_nightmare_miko_raid(channel, raid_data)
                 elif boss_key == "sukuna":
                     await execute_sukuna_raid(channel, raid_data)
@@ -40184,7 +40182,7 @@ async def event_raid_timer_lifecycle(channel, raid_data, view):
 _XM_PREV_SPAWN_EVENT = spawn_event_boss_raid
 async def spawn_event_boss_raid(channel, author, boss_key="nightmare_miko", is_admin=False):
     global active_event_raid
-    if boss_key != "nightmare_miko":
+    if boss_key not in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
         return await _XM_PREV_SPAWN_EVENT(channel, author, boss_key=boss_key, is_admin=is_admin)
 
     if active_event_raid is not None:
@@ -40222,8 +40220,7 @@ async def spawn_event_boss_raid(channel, author, boss_key="nightmare_miko", is_a
         description=(
             f"👑 **Khởi xướng bởi:** {author.mention}\n\n"
             "🌙 *Giấc mộng kinh hoàng đêm Giáng Sinh đã giáng lâm xuống Gensokyo!*\n"
-            "Tập hợp tối đa **10 dũng giả** chinh phục cả 2 Phase *(có cơ chế Power Scaling như Boss thường)* "
-            "để săn **Mảnh Băng ❄️, Ice of Hero Shard, Picture Book 📖, Vé Pull & XP**!"
+            "Tập hợp tối đa **10 dũng giả** chinh phục cả **2 Phase** *(áp dụng Power Scaling như Boss thường — thắng Phase nào nhận thưởng Phase đó cuối trận)*!"
         ),
         color=0x7C3AED
     )
@@ -40254,7 +40251,7 @@ async def spawn_event_boss_raid(channel, author, boss_key="nightmare_miko", is_a
         inline=False
     )
     embed.add_field(
-        name="🎁 Phần Thưởng (Drop):",
+        name="🎁 Phần Thưởng Theo Phase (Thắng Phase nào nhận quà Phase đó):",
         value=(
             "• **Phase 1:** 1–20 Mảnh Băng (100%) | 30 Pull (90%) | 20 Pull (60%) | ×2 XP (60%) | 1 Ice of Hero Shard (7%) | Picture Book (1%)\n"
             "• **Phase 2:** 10–20 Mảnh Băng (100%) | 50 Pull (80%) | 30 Pull (60%) | ×2.5 XP (60%) | 1 Ice of Hero Shard (10%) | Picture Book (3%)"
