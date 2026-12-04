@@ -38941,10 +38941,11 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
 
 # Hook Raid Type-B (t7_jt_attack)
 _XM_PREV_JT_ATK = t7_jt_attack
-def t7_jt_attack(c, ac, dmg, B, notes, active):
+def t7_jt_attack(c, ac, dmg, B, notes):
     base_p = ac.get("power", 0)
-    dmg = _XM_PREV_JT_ATK(c, ac, dmg, B, notes, active)
+    dmg = _XM_PREV_JT_ATK(c, ac, dmg, B, notes)
     try:
+        active = B.get("active") or []
         ctx = _raid_spd_get_ctx(active, B)
         if ac.get("cirno_fumo") and dmg == base_p and base_p > 0:
             dmg = int(dmg * 1.05)
