@@ -39602,6 +39602,7 @@ async def _nm_run_phase(channel, battle_msg, combatants, phase: int, all_turns: 
             turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): gây **{applied:,} DMG**!")
 
         def _nm_run_raider(c, is_slow: bool):
+            nonlocal good_sleep_triggered
             if B["hp"] <= 0:
                 return
             ac = c["team_cards"][c["current_card_index"]]
@@ -39612,13 +39613,7 @@ async def _nm_run_phase(channel, battle_msg, combatants, phase: int, all_turns: 
                 return
             was_stun = B["stunned"]
             hp_before = B["hp"]
-            if ac["cid"] == 18 and ac.get("is_ace2") and not c.get("sakuya_stun_used") and not B["stunned"]:
-                if _xm_rand.random() < 0.40:
-                    c["sakuya_stun_used"] = True
-                    B["stunned"] = True
-                    B["gif"] = EVOL_CONFIG[18]["skill_gif"]
-                    notes.append(f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)!")
-            dmg = jt_card_attack(c, ac, rounds, B, notes)
+            dmg = _jt_player_attack(c, ac, rounds, B, notes)
             # Kiểm tra sát thương trực tiếp (Flandre / Seiki Bóng Khái Niệm) có vượt trần Good Sleep hoặc trúng Innate Dream không
             direct_lost = hp_before - B["hp"]
             if direct_lost > 0:
