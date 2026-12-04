@@ -3344,6 +3344,132 @@ def raid_cd_remaining(player: dict, uid=None) -> int:
 def raid_cd_text(sec: int) -> str:
     return f"{sec // 60} phút {sec % 60:02d} giây"
 
+RAID_ENTRY_FEES = {
+    "reimu": 4500,
+    "seiki": 4500,
+    "han_seiki": 10000,
+    "giorno": 10000,
+    "kenjaku": 10000,
+}
+RAID_DEFAULT_FEE = 8000
+
+def get_raid_entry_fee(boss_type: str) -> int:
+    k = str(boss_type or "").lower().strip()
+    return RAID_ENTRY_FEES.get(k, RAID_DEFAULT_FEE)
+
+async def _raid_update_lobby_embed(msg, raid_data: dict, max_players: int, view=None):
+    if not msg or not getattr(msg, "embeds", None):
+        return
+    try:
+        embed = msg.embeds[0]
+        count = len(raid_data.get("participants", []))
+        names_val = ", ".join(raid_data.get("names", [])) or "Chưa có ai"
+        idx = 2
+        for i, f in enumerate(embed.fields):
+            if "Người Tham Gia" in str(f.name or ""):
+                idx = i
+                break
+        embed.set_field_at(idx, name=f"👥 Người Tham Gia ({count}/{max_players}):", value=names_val, inline=False)
+        if view is not None:
+            await msg.edit(embed=embed, view=view)
+        else:
+            await msg.edit(embed=embed)
+    except Exception:
+        pass
+
+class RaidJoinConfirmView(discord.ui.View):
+    def __init__(self, raid_data: dict, user_id: int, fee: int, max_players: int, boss_label: str, lobby_msg, lobby_view):
+        super().__init__(timeout=60)
+        self.raid_data = raid_data
+        self.user_id = user_id
+        self.fee = fee
+        self.max_players = max_players
+        self.boss_label = boss_label
+        self.lobby_msg = lobby_msg
+        self.lobby_view = lobby_view
+
+    def _disable_all(self):
+        for child in self.children:
+            child.disabled = True
+
+    @discord.ui.button(label="Yes", style=discord.ButtonStyle.success, emoji="✅")
+    async def yes_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Nút xác nhận này không phải của bạn!", ephemeral=True)
+            return
+        rd = self.raid_data
+        self._disable_all()
+        if rd.get("started") or rd.get("closed"):
+            await interaction.response.edit_message(content="⚠️ Trận chiến đã bắt đầu hoặc phòng chờ đã đóng!", view=self)
+            return
+        uid = interaction.user.id
+        if uid in rd["participants"]:
+            await interaction.response.edit_message(content="⚠️ Bạn đã tham gia phòng Raid này rồi!", view=self)
+            return
+        if len(rd["participants"]) >= self.max_players:
+            await interaction.response.edit_message(content=f"⚠️ Đội hình đã đầy ({self.max_players}/{self.max_players} người)!", view=self)
+            return
+
+        player = get_player(uid, interaction.user.display_name)
+        rem = raid_cd_remaining(player, uid)
+        if rem > 0:
+            await interaction.response.edit_message(content=f"⏳ Bạn đang trong hồi chiêu raid! Cần chờ thêm **{raid_cd_text(rem)}**.", view=self)
+            return
+
+        cur_xu = int(player.get("xu", 0) or 0)
+        if cur_xu < self.fee:
+            await interaction.response.edit_message(
+                content=f"❌ **Xu không đủ, không thể tham gia!** (Cần **{self.fee:,} coin**, hiện có **{cur_xu:,} coin**)",
+                view=self
+            )
+            return
+
+        current_team = [cid for cid in player.get("team", []) if cid in CARDS_DATA and not is_card_locked(player, cid)]
+        if len(current_team) < 3:
+            owned_ids = get_owned_card_ids(player)
+            owned_ids.sort(key=lambda cid: CARDS_DATA[cid]["power"], reverse=True)
+            for cid in owned_ids:
+                if cid not in current_team:
+                    current_team.append(cid)
+                if len(current_team) >= 3:
+                    break
+            player["team"] = current_team
+        if not current_team:
+            await interaction.response.edit_message(content="⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!", view=self)
+            return
+
+        player["xu"] = cur_xu - self.fee
+        if not is_authorized_admin(uid):
+            player["last_raid_join_time"] = time.time()
+        save_player(player)
+
+        rd.setdefault("paid_fees", {})[uid] = self.fee
+        rd["participants"].append(uid)
+        rd["names"].append(interaction.user.display_name)
+        count = len(rd["participants"])
+
+        await interaction.response.edit_message(
+            content=f"✅ Đã trừ **{self.fee:,} coin** (còn lại **{player['xu']:,} coin**) và ghi danh tham gia **{self.boss_label}**!",
+            view=self
+        )
+        try:
+            await interaction.channel.send(
+                f"🔥 {interaction.user.mention} đã bỏ ra **{self.fee:,} coin** tham chiến diệt **{self.boss_label}**! ({count}/{self.max_players} dũng giả)"
+            )
+        except Exception:
+            pass
+        await _raid_update_lobby_embed(self.lobby_msg, rd, self.max_players, self.lobby_view)
+        if count >= self.max_players:
+            rd["start_event"].set()
+
+    @discord.ui.button(label="No", style=discord.ButtonStyle.danger, emoji="❌")
+    async def no_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Nút xác nhận này không phải của bạn!", ephemeral=True)
+            return
+        self._disable_all()
+        await interaction.response.edit_message(content="❎ Đã hủy tham gia Raid.", view=self)
+
 async def raid_cancel_common(interaction: discord.Interaction, raid_data: dict):
     """Hủy raid khi đang ở phòng chờ. Chỉ người mở raid hoặc Admin được hủy."""
     global active_raid, active_prime_raid
@@ -3356,14 +3482,19 @@ async def raid_cancel_common(interaction: discord.Interaction, raid_data: dict):
         return
 
     raid_data["closed"] = True
-    # Hoàn lại cooldown cho tất cả người đã join (vì raid bị hủy)
-    for u in raid_data.get("participants", []):
+    paid_fees = raid_data.get("paid_fees") or {}
+    # Hoàn lại cooldown & phí coin cho tất cả người đã join/mở (vì raid bị hủy)
+    refunded_uids = set(raid_data.get("participants", [])) | set(paid_fees.keys())
+    for u in refunded_uids:
         try:
             p = get_player(u)
             p["last_raid_join_time"] = 0.0
+            fee_back = int(paid_fees.get(u, 0) or 0)
+            if fee_back > 0:
+                p["xu"] = int(p.get("xu", 0) or 0) + fee_back
             save_player(p)
         except Exception as e:
-            print(f"Lỗi reset cooldown raid: {e}", flush=True)
+            print(f"Lỗi reset cooldown/hoàn phí raid: {e}", flush=True)
 
     if active_raid is raid_data:
         active_raid = None
@@ -3379,7 +3510,7 @@ async def raid_cancel_common(interaction: discord.Interaction, raid_data: dict):
         for child in view.children:
             child.disabled = True
     await interaction.response.edit_message(
-        content=f"🛑 **Raid đã bị hủy bởi {interaction.user.mention}.** Cooldown của những người đã tham gia được hoàn lại.",
+        content=f"🛑 **Raid đã bị hủy bởi {interaction.user.mention}.** Cooldown và phí coin của những người đã tham gia được hoàn lại.",
         view=view
     )
 
@@ -3387,8 +3518,10 @@ class RaidJoinView(discord.ui.View):
     def __init__(self, raid_data):
         super().__init__(timeout=None)
         self.raid_data = raid_data
+        fee = get_raid_entry_fee(raid_data.get("boss_type", "reimu"))
+        self.join_button.label = f"⚔️ Tham Gia / Join Raid ({fee:,} coin)"
 
-    @discord.ui.button(label="⚔️ Tham Gia / Join Raid (Miễn phí)", style=discord.ButtonStyle.success, emoji="💥", row=0)
+    @discord.ui.button(label="⚔️ Tham Gia / Join Raid", style=discord.ButtonStyle.success, emoji="💥", row=0)
     async def join_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         if self.raid_data.get("started") or self.raid_data.get("closed"):
             await interaction.response.send_message("Trận chiến đã bắt đầu hoặc thời gian chuẩn bị đã kết thúc!", ephemeral=True)
@@ -3399,12 +3532,12 @@ class RaidJoinView(discord.ui.View):
             await interaction.response.send_message("Bạn đã tham gia hàng ngũ diệt boss rồi!", ephemeral=True)
             return
 
-        if len(self.raid_data["participants"]) >= BOSS_CONFIG["max_players"]:
-            await interaction.response.send_message(f"Đội hình đã đầy ({BOSS_CONFIG['max_players']} người)!", ephemeral=True)
+        max_p = self.raid_data.get("boss_config", {}).get("max_players", BOSS_CONFIG["max_players"])
+        if len(self.raid_data["participants"]) >= max_p:
+            await interaction.response.send_message(f"Đội hình đã đầy ({max_p} người)!", ephemeral=True)
             return
 
         player = get_player(user_id, interaction.user.display_name)
-
         rem = raid_cd_remaining(player, user_id)
         if rem > 0:
             await interaction.response.send_message(f"⏳ Bạn đang trong hồi chiêu raid! Cần chờ thêm **{raid_cd_text(rem)}** mới được tham gia.", ephemeral=True)
@@ -3415,41 +3548,17 @@ class RaidJoinView(discord.ui.View):
             await interaction.response.send_message("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!", ephemeral=True)
             return
 
-        current_team = [cid for cid in player.get("team", []) if cid in CARDS_DATA and not is_card_locked(player, cid)]
-        if len(current_team) < 3:
-            owned_ids = get_owned_card_ids(player)
-            owned_ids.sort(key=lambda cid: CARDS_DATA[cid]["power"], reverse=True)
-            for cid in owned_ids:
-                if cid not in current_team:
-                    current_team.append(cid)
-                if len(current_team) >= 3:
-                    break
-            player["team"] = current_team
-
-        if not is_authorized_admin(user_id):
-            player["last_raid_join_time"] = time.time()   # bắt đầu cooldown 15 phút
-        save_player(player)
-
-        self.raid_data["participants"].append(user_id)
-        self.raid_data["names"].append(interaction.user.display_name)
-        count = len(self.raid_data["participants"])
-
-        await interaction.response.send_message(f"🔥 {interaction.user.mention} đã tham chiến! ({count}/{BOSS_CONFIG['max_players']} dũng giả)", ephemeral=False)
-
-        try:
-            embed = interaction.message.embeds[0]
-            embed.set_field_at(
-                2,
-                name=f"👥 Người Tham Gia ({count}/{BOSS_CONFIG['max_players']}):",
-                value=", ".join(self.raid_data["names"]),
-                inline=False
-            )
-            await interaction.message.edit(embed=embed, view=self)
-        except Exception:
-            pass
-
-        if count >= BOSS_CONFIG["max_players"]:
-            self.raid_data["start_event"].set()
+        btype = self.raid_data.get("boss_type", "reimu")
+        fee = get_raid_entry_fee(btype)
+        bname = self.raid_data.get("boss_config", {}).get("name", "Boss Raid")
+        confirm_view = RaidJoinConfirmView(
+            self.raid_data, user_id, fee, max_p, bname, interaction.message, self
+        )
+        await interaction.response.send_message(
+            f"💰 **Bạn sẽ phải bỏ ra {fee:,} coin để gia nhập, bạn chắc chứ?**\n*(Số dư hiện tại: `{int(player.get('xu', 0) or 0):,}` coin)*",
+            view=confirm_view,
+            ephemeral=True
+        )
 
     @discord.ui.button(label="Hủy Raid", style=discord.ButtonStyle.danger, emoji="🛑", row=0)
     async def cancel_button(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -7804,6 +7913,8 @@ async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: st
         s_key = "yuta"
     elif s_key in ["allain", "t11", "alien", "songkiem"]:
         s_key = "allain"
+    elif s_key in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot"]:
+        s_key = "hero_of_ice"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
@@ -7854,6 +7965,8 @@ async def prefix_admin_add_shard(ctx, loai_shard: str = "seiki", quantity: int =
         s_key = "yuta"
     elif s_key in ["allain", "t11", "alien", "songkiem"]:
         s_key = "allain"
+    elif s_key in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot"]:
+        s_key = "hero_of_ice"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
@@ -7876,7 +7989,8 @@ SHARD_DISPLAY_NAMES = {
     "sukuna": "Sukuna Finger",
     "chariot": "Chariot Shards",
     "yuta": "Yuta Shards",
-    "allain": "Allain Shards"
+    "allain": "Allain Shards",
+    "hero_of_ice": "Ice of Hero Shards"
 }
 
 def normalize_shard_key(raw: str):
@@ -7905,6 +8019,8 @@ def normalize_shard_key(raw: str):
         return "yuta"
     if s in ["allain", "t11", "alien", "songkiem", "allain_shard"]:
         return "allain"
+    if s in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot", "hero_of_ice_shard", "ice_of_hero_shard"]:
+        return "hero_of_ice"
     return None
 
 def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
@@ -7937,6 +8053,7 @@ def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
     app_commands.Choice(name="Chariot Shards (chariot)", value="chariot"),
     app_commands.Choice(name="Yuta Shards (yuta)", value="yuta"),
     app_commands.Choice(name="Allain Shards (allain)", value="allain"),
+    app_commands.Choice(name="Ice of Hero Shards (hero_of_ice)", value="hero_of_ice"),
     app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi")
 ])
 async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
@@ -9832,6 +9949,12 @@ async def handle_collection(ctx_or_interaction):
                 t_shard_info = f"   └ ⚔️ **Allain Shards:** `{_as}/{T11_SHARDS_UNLOCK}` mảnh"
                 if _as >= T11_SHARDS_UNLOCK:
                     t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:allain` để đổi ngay!)*"
+            elif t_cid == "t12":
+                _hs = player.get("shards", {}).get("hero_of_ice", 0)
+                _pb = player.get("items", {}).get("picture_book", 0)
+                t_shard_info = f"   └ ❄️ **Ice of Hero Shards:** `{_hs}/{T12_SHARDS_UNLOCK}` mảnh | 📖 **Picture Book:** `{_pb}/1`"
+                if _hs >= T12_SHARDS_UNLOCK:
+                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:hero_of_ice` để đổi ngay!)*"
             elif t_cid == "t4":
                 fateria_shards = player.get("shards", {}).get("fateria", 0)
                 t_shard_info = f"   └ ⏳ **Mảnh Fateria:** `{fateria_shards}/20` mảnh"
@@ -10219,6 +10342,18 @@ async def handle_view_shards(ctx_or_interaction):
         ),
         inline=False
     )
+    allain_shards = shards_dict.get("allain", 0)
+    hoi_shards = shards_dict.get("hero_of_ice", 0)
+    pbook_cnt = player.get("items", {}).get("picture_book", 0)
+    embed.add_field(
+        name="⚔️ Allain Shards & ❄️ Ice of Hero Shards:",
+        value=(
+            f"• ⚔️ **Allain Shards:** **`{allain_shards}/{T11_SHARDS_UNLOCK}`** (Kho #t11: {player['inventory'].get('t11', 0)} lá) — `/t translate loai_shard:allain`\n"
+            f"• ❄️ **Ice of Hero Shards:** **`{hoi_shards}/{T12_SHARDS_UNLOCK}`** (Kho #t12: {player['inventory'].get('t12', 0)} lá) | 📖 **Picture Book:** `{pbook_cnt}`\n"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:hero_of_ice` ({T12_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t12` ({T12_SHARDS_ACE2} mảnh + 1 Picture Book)"
+        ),
+        inline=False
+    )
     embed.set_thumbnail(url=card_info["image"])
     if isinstance(ctx_or_interaction, discord.Interaction):
         await ctx_or_interaction.response.send_message(embed=embed)
@@ -10239,7 +10374,8 @@ class ShardGroup(app_commands.Group, name="t", description="Quản lý kho mản
         app_commands.Choice(name="Sukuna Finger (10 ngón -> Thẻ [T] #t8 Sukuna)", value="sukuna"),
         app_commands.Choice(name="Chariot Shards (15 mảnh -> Thẻ [T] #t9 Silver Chariot)", value="chariot"),
         app_commands.Choice(name="Yuta Shards (5 mảnh -> Thẻ [T] #t10 Yuta)", value="yuta"),
-        app_commands.Choice(name="Allain Shards (10 mảnh -> Thẻ [T] #t11 Allain)", value="allain")
+        app_commands.Choice(name="Allain Shards (10 mảnh -> Thẻ [T] #t11 Allain)", value="allain"),
+        app_commands.Choice(name="Ice of Hero Shards (15 mảnh -> Thẻ [T] #t12 Hero of Ice)", value="hero_of_ice")
     ])
     async def slash_t_translate(self, interaction: discord.Interaction, loai_shard: str = "seiki"):
         await handle_translate_shard(interaction, loai_shard)
@@ -15503,6 +15639,9 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
     elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
     elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
     elif clean_vp in ["quy_kiem", "quykiem", "kiem_quy", "kiemquy"]: clean_vp = "quy_kiem"
+    elif clean_vp in ["ice_shard", "iceshard", "manh_bang", "manhbang", "bang", "ice"]: clean_vp = "ice_shard"
+    elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
+    elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)   # fenrir/nanh -> nanh_fenrir, gaia/giap -> giap_gaia
 
     if clean_vp not in ITEMS_DATABASE:
@@ -15553,16 +15692,16 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
 # ==============================================================================
 
 # 1. NHÓM LỆNH /EVENT (Gồm: /event info, /event shop, /event raid)
-class EventGroup(app_commands.Group, name="event", description="Sự kiện Halloween Event 2026"):
-    @app_commands.command(name="info", description="Xem nội dung và nhiệm vụ sự kiện Halloween 2026")
+class EventGroup(app_commands.Group, name="event", description="Sự kiện Giáng Sinh 2026"):
+    @app_commands.command(name="info", description="xem nhiệm vụ sự kiện")
     async def slash_event_info_cmd(self, interaction: discord.Interaction):
         await handle_event_info(interaction)
 
-    @app_commands.command(name="shop", description="Cửa hàng sự kiện Halloween đổi quà bằng Kẹo 🍬")
+    @app_commands.command(name="shop", description="shop event")
     async def slash_event_shop_cmd(self, interaction: discord.Interaction):
         await handle_event_shop(interaction)
 
-    @app_commands.command(name="raid", description="Mở phòng chờ triệu hồi Event Boss Kizuna cho tất cả mọi người (Hồi chiêu 1 tiếng)")
+    @app_commands.command(name="raid", description="Chọn Event Boss để mở phòng chiến đấu (Hồi chiêu 1 tiếng)")
     async def slash_event_raid_cmd(self, interaction: discord.Interaction):
         await handle_event_raid_open(interaction)
 
@@ -15577,6 +15716,7 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
     @app_commands.command(name="use", description="Sử dụng vật phẩm có mác [E] trong kho đồ")
     @app_commands.describe(item_id="Mã vật phẩm muốn dùng")
     @app_commands.choices(item_id=[
+        app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
         app_commands.Choice(name="Rương Halloween Ma Quái [E] (ruong_halloween_e)", value="ruong_halloween_e"),
         app_commands.Choice(name="Giáp Gaia 🛡️ (giap_gaia)", value="giap_gaia"),
         app_commands.Choice(name="Nanh Fenrir 🐺 (nanh_fenrir)", value="nanh_fenrir"),
@@ -15593,6 +15733,9 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
     @app_commands.command(name="trade", description="Trao đổi vật phẩm (Items) với người chơi khác")
     @app_commands.describe(user="Người chơi nhận", vat_pham="Mã vật phẩm", so_luong="Số lượng")
     @app_commands.choices(vat_pham=[
+        app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
+        app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
+        app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
         app_commands.Choice(name="Thánh Lõi", value="thanh_loi"),
         app_commands.Choice(name="Kẹo Halloween", value="keo_halloween"),
         app_commands.Choice(name="Rương Halloween [E]", value="ruong_halloween_e"),
@@ -15615,36 +15758,19 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
 bot.tree.add_command(ItemGroup())
 
 # 3. LỆNH SLASH ADMIN: /event_admin start & /event_admin end
-class EventAdminGroup(app_commands.Group, name="event_admin", description="[Admin] Quản trị sự kiện Halloween Event"):
-    @app_commands.command(name="start", description="[Admin] Bật sự kiện Halloween Event 2026")
-    async def start(self, interaction: discord.Interaction):
-        if not is_authorized_admin(interaction.user.id):
-            await interaction.response.send_message("⛔ Không có quyền!", ephemeral=True)
-            return
-        EVENT_CONFIG["active"] = True
-        await interaction.response.send_message("🎃 **Đã BẬT sự kiện Halloween Event 2026!** Các lệnh `/event info`, `/event shop`, `/event raid` đã mở lại bình thường.")
+class EventAdminGroup(app_commands.Group, name="event_admin", description="[Admin] Quản trị sự kiện"):
+    @app_commands.command(name="start", description="[Admin] Chọn và bật sự kiện")
+    @app_commands.describe(su_kien="Chọn sự kiện muốn mở")
+    @app_commands.choices(su_kien=[
+        app_commands.Choice(name="❄️ Giáng Sinh Năm 2026", value="christmas_2026"),
+        app_commands.Choice(name="🎃 Halloween 2026 (Cũ)", value="halloween_2026"),
+    ])
+    async def start(self, interaction: discord.Interaction, su_kien: str = "christmas_2026"):
+        await handle_event_admin_start(interaction, su_kien)
 
-    @app_commands.command(name="end", description="[Admin] Đóng sự kiện Halloween Event 2026")
+    @app_commands.command(name="end", description="[Admin] Đóng sự kiện hiện tại")
     async def end(self, interaction: discord.Interaction):
-        global active_event_raid
-        if not is_authorized_admin(interaction.user.id):
-            await interaction.response.send_message("⛔ Không có quyền!", ephemeral=True)
-            return
-        EVENT_CONFIG["active"] = False
-        if active_event_raid is not None:
-            active_event_raid["closed"] = True
-            if active_event_raid.get("task") and not active_event_raid["task"].done():
-                active_event_raid["task"].cancel()
-            if active_event_raid.get("view"):
-                for child in active_event_raid["view"].children:
-                    child.disabled = True
-                if active_event_raid.get("msg"):
-                    try:
-                        await active_event_raid["msg"].edit(view=active_event_raid["view"])
-                    except Exception:
-                        pass
-            active_event_raid = None
-        await interaction.response.send_message("🚫 **Đã ĐÓNG sự kiện Halloween Event 2026!** Toàn bộ lệnh `/event info`, `/event shop`, `/event raid` đã bị khóa.")
+        await handle_event_admin_end(interaction)
 
 bot.tree.add_command(EventAdminGroup())
 
@@ -15657,34 +15783,12 @@ async def prefix_event_admin_group(ctx):
     await ctx.send(f"🎃 Trạng thái sự kiện hiện tại: **{status}**. Dùng `!event_admin end` hoặc `!event_admin start`.")
 
 @prefix_event_admin_group.command(name="start")
-async def prefix_admin_event_start(ctx):
-    if not is_authorized_admin(ctx.author.id):
-        await ctx.send("⛔ Không có quyền!")
-        return
-    EVENT_CONFIG["active"] = True
-    await ctx.send("🎃 **Đã BẬT sự kiện Halloween Event 2026!** Các lệnh `/event info`, `/event shop`, `/event raid` đã mở lại bình thường.")
+async def prefix_admin_event_start(ctx, su_kien: str = "christmas_2026"):
+    await handle_event_admin_start(ctx, su_kien)
 
 @prefix_event_admin_group.command(name="end")
 async def prefix_admin_event_end(ctx):
-    global active_event_raid
-    if not is_authorized_admin(ctx.author.id):
-        await ctx.send("⛔ Không có quyền!")
-        return
-    EVENT_CONFIG["active"] = False
-    if active_event_raid is not None:
-        active_event_raid["closed"] = True
-        if active_event_raid.get("task") and not active_event_raid["task"].done():
-            active_event_raid["task"].cancel()
-        if active_event_raid.get("view"):
-            for child in active_event_raid["view"].children:
-                child.disabled = True
-            if active_event_raid.get("msg"):
-                try:
-                    await active_event_raid["msg"].edit(view=active_event_raid["view"])
-                except Exception:
-                    pass
-        active_event_raid = None
-    await ctx.send("🚫 **Đã ĐÓNG sự kiện Halloween Event 2026!** Toàn bộ lệnh `/event info`, `/event shop`, `/event raid` đã bị khóa.")
+    await handle_event_admin_end(ctx)
 
 # 4. HỖ TRỢ LỆNH PREFIX (!EVENT & !ITEM)
 @bot.group(name="event", invoke_without_command=True)
@@ -15733,6 +15837,9 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)"
     )
     @app_commands.choices(vat_pham=[
+        app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
+        app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
+        app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
         app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi"),
         app_commands.Choice(name="Kẹo Halloween 🍬 (keo_halloween)", value="keo_halloween"),
         app_commands.Choice(name="Rương Halloween Ma Quái [E] (ruong_halloween_e)", value="ruong_halloween_e"),
@@ -15808,6 +15915,9 @@ async def prefix_admin_give_item(ctx, vat_pham: str = "thanh_loi", so_luong: int
     elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
     elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
     elif clean_vp in ["quy_kiem", "quykiem", "kiem_quy", "kiemquy"]: clean_vp = "quy_kiem"
+    elif clean_vp in ["ice_shard", "iceshard", "manh_bang", "manhbang", "bang", "ice"]: clean_vp = "ice_shard"
+    elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
+    elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)
 
     if clean_vp not in ITEMS_DATABASE:
@@ -17065,8 +17175,10 @@ class PrimeRaidJoinView(discord.ui.View):
     def __init__(self, raid_data):
         super().__init__(timeout=None)
         self.raid_data = raid_data
+        fee = get_raid_entry_fee("han_seiki")
+        self.join_button.label = f"⚔️ Tham Gia Diệt Han Seiki ({fee:,} coin)"
 
-    @discord.ui.button(label="⚔️ Tham Gia Diệt Han Seiki (Miễn phí)", style=discord.ButtonStyle.success, emoji="⚖️", row=0)
+    @discord.ui.button(label="⚔️ Tham Gia Diệt Han Seiki (10,000 coin)", style=discord.ButtonStyle.success, emoji="⚖️", row=0)
     async def join_button(self, interaction: discord.Interaction, button: discord.ui.Button):
         rd = self.raid_data
         if rd.get("started") or rd.get("closed"):
@@ -17085,25 +17197,20 @@ class PrimeRaidJoinView(discord.ui.View):
         if rem > 0:
             await interaction.response.send_message(f"⏳ Bạn đang trong hồi chiêu raid! Cần chờ thêm **{raid_cd_text(rem)}** mới được tham gia.", ephemeral=True)
             return
-        if not _prime_prepare_team(player):
+        has_any_card = len(player.get("team", [])) > 0 or any(cnt > 0 for cnt in player.get("inventory", {}).values())
+        if not has_any_card:
             await interaction.response.send_message("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!", ephemeral=True)
             return
-        if not is_authorized_admin(uid):
-            player["last_raid_join_time"] = time.time()
-        save_player(player)
 
-        rd["participants"].append(uid)
-        rd["names"].append(interaction.user.display_name)
-        count = len(rd["participants"])
-        await interaction.response.send_message(f"🔥 {interaction.user.mention} đã tham chiến diệt **Han Seiki**! ({count}/{PRIME_MAX_PLAYERS} dũng giả)")
-        try:
-            embed = interaction.message.embeds[0]
-            embed.set_field_at(2, name=f"👥 Người Tham Gia ({count}/{PRIME_MAX_PLAYERS}):", value=", ".join(rd["names"]), inline=False)
-            await interaction.message.edit(embed=embed, view=self)
-        except Exception:
-            pass
-        if count >= PRIME_MAX_PLAYERS:
-            rd["start_event"].set()
+        fee = get_raid_entry_fee("han_seiki")
+        confirm_view = RaidJoinConfirmView(
+            rd, uid, fee, PRIME_MAX_PLAYERS, "Han Seiki the Prime One", interaction.message, self
+        )
+        await interaction.response.send_message(
+            f"💰 **Bạn sẽ phải bỏ ra {fee:,} coin để gia nhập, bạn chắc chứ?**\n*(Số dư hiện tại: `{int(player.get('xu', 0) or 0):,}` coin)*",
+            view=confirm_view,
+            ephemeral=True
+        )
 
     @discord.ui.button(label="Hủy Raid", style=discord.ButtonStyle.danger, emoji="🛑", row=0)
     async def cancel_button(self, interaction: discord.Interaction, button: discord.ui.Button):
@@ -17362,12 +17469,19 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
         await reply("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!")
         return
 
-    # Người mở raid cũng chịu cooldown 15 phút (tính như đã join)
+    entry_fee = get_raid_entry_fee(key)
+    cur_xu = int(player.get("xu", 0) or 0)
+    if cur_xu < entry_fee:
+        await reply(f"❌ **Xu không đủ, không thể mở Raid!** Mở **{RAID_BOSS_LABELS[key]}** cần **{entry_fee:,} coin** (hiện có **{cur_xu:,} coin**).")
+        return
+
+    # Trừ phí mở raid & tính cooldown 15 phút (tính như đã join)
+    player["xu"] = cur_xu - entry_fee
     if not is_adm:
         player["last_raid_join_time"] = time.time()
     save_player(player)
 
-    text = f"⚔️ **{user.display_name}** đã mở nghi lễ triệu hồi raid **{RAID_BOSS_LABELS[key]}**!"
+    text = f"⚔️ **{user.display_name}** đã trả **{entry_fee:,} coin** để mở nghi lễ triệu hồi raid **{RAID_BOSS_LABELS[key]}**! *(Người tham gia cũng cần **{entry_fee:,} coin**)*"
     if is_inter:
         await ctx_or_interaction.response.send_message(text)
     else:
@@ -17378,32 +17492,25 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
             await spawn_prime_raid(channel, user, is_admin=is_adm)
             if active_prime_raid is not None:
                 active_prime_raid["opener_id"] = user.id
+                active_prime_raid.setdefault("paid_fees", {})[user.id] = entry_fee
         else:
             await spawn_boss_raid(channel, user, boss_type=key, admin=is_adm)
             rd = active_raid
             if rd is not None:
                 rd["opener_id"] = user.id
+                rd.setdefault("paid_fees", {})[user.id] = entry_fee
                 # Người mở raid tự động có tên trong danh sách
                 if user.id not in rd["participants"]:
                     rd["participants"].insert(0, user.id)
                     rd["names"].insert(0, user.display_name)
-                try:
-                    msg = rd.get("msg")
-                    emb = msg.embeds[0]
-                    emb.set_field_at(
-                        2,
-                        name=f"👥 Người Tham Gia ({len(rd['participants'])}/{BOSS_CONFIG['max_players']}):",
-                        value=", ".join(rd["names"]),
-                        inline=False
-                    )
-                    await msg.edit(embed=emb)
-                except Exception as e:
-                    print(f"Lỗi cập nhật danh sách người mở raid: {e}", flush=True)
+                max_p = rd.get("boss_config", {}).get("max_players", BOSS_CONFIG["max_players"])
+                await _raid_update_lobby_embed(rd.get("msg"), rd, max_p)
     except Exception as e:
-        # Mở raid lỗi -> hoàn cooldown cho người mở
+        # Mở raid lỗi -> hoàn cooldown & phí coin cho người mở
         print(f"Lỗi mở raid: {e}", flush=True)
         try:
             player["last_raid_join_time"] = 0.0
+            player["xu"] = int(player.get("xu", 0) or 0) + entry_fee
             save_player(player)
         except Exception:
             pass
@@ -21617,7 +21724,7 @@ try:
     _evt_grp = bot.tree.get_command("event")
     if _evt_grp is not None:
         _evt_grp.add_command(app_commands.Command(
-            name="quest", description="Xem nhiệm vụ Halloween & bấm Redo để làm lại khi đã hoàn thành",
+            name="quest", description="xem nhiệm vụ sự kiện",
             callback=_event_quest_cb))
 except Exception as _e:
     print(f"[LIEM] lỗi thêm /event quest: {_e}", flush=True)
@@ -32263,6 +32370,7 @@ T_CARD_BUTTONS = [
     ("t9",  "#t9 Chariot",   "🗡️", "ChariotCardView"),
     ("t10", "#t10 Yuta",     "💍", "YutaCardView"),
     ("t11", "#t11 Allain",   "⚔️", "AllainCardView"),
+    ("t12", "#t12 Hero of Ice", "❄️", "HeroOfIceCardView"),
 ]
 T_CARD_PER_PAGE = 5      # 5 thẻ T / trang (tối đa 6, đừng đặt lớn hơn vì Discord chỉ cho 5 nút / hàng)
 
@@ -37779,6 +37887,2487 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     raid_data["task"] = asyncio.create_task(raid_timer_lifecycle(channel, raid_data, view))
 
 # ===================== HẾT KHỐI QUỶ KIẾM + BOSS RAID ALLAIN =====================
+
+
+# ==============================================================================
+# [UPDATE 2026-12-04] GIÁNG SINH 2026 • EVENT SHOP BĂNG GIÁ • CIRNO FUMO
+# • THẺ T #t12 HERO OF ICE (ACE 1 & 2) • EVENT BOSS NIGHTMARE MIKO (2 PHASE)
+# • EVENT BOSS POWER SCALING
+# ==============================================================================
+import random as _xm_rand
+import sys as _xm_sys
+from datetime import timezone as _xm_tz
+
+XMAS_MARISA_EMOJI = "<:Marisa:1570021332148682802>"
+XMAS_REIMU_EMOJI  = "<:Reimu:1570021357754912768>"
+XMAS_CIRNO_EMOJI  = "<:Cirno:1570024276336320555>"
+
+XMAS_EVENT_BANNER = (
+    "https://media.discordapp.net/attachments/1527157582115111077/1575898644584988712/"
+    "hakurei_reimu_and_kirisame_marisa_touhou_drawn_by_merukoodo__f4fcfcacdc22007339eede99c4187bc9.png"
+    "?ex=6b13873b&is=6b1235bb&hm=1fc2b2da2cdd12ec18eb6f4c46c366f8be82d819e83f1bede98257415fac6995"
+    "&format=webp&quality=lossless&width=302&height=384"
+)
+
+NM_BOSS_GIF         = "https://static2.klipy.com/ii/f87f46a2c5aeaeed4c68910815f73eaf/48/b4/85m99CyP.gif"
+NM_YINYANG_GIF      = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/2c/21/SK8uBDAE.gif"
+NM_DRAGON_GIF       = "https://static2.klipy.com/ii/f2418c18bcce1850365b13c6a1a83808/e7/35/4db8oFgIO9XEX.gif"
+NM_INNATE_GIF       = "https://static2.klipy.com/ii/f2418c18bcce1850365b13c6a1a83808/06/a2/ByksKscdzn3sKaIV9Do.gif"
+NM_SCARLET_GIF      = "https://static2.klipy.com/ii/e7539ef2aad336edaa067c28ee130b3c/c0/dc/cz3xwZ0OYUw0Wm609DC.gif"
+NM_DREAMEND_GIF     = "https://static2.klipy.com/ii/f2418c18bcce1850365b13c6a1a83808/1b/fe/SnA12zCyrGYm.gif"
+
+T12_EVOL_GIF        = "https://static2.klipy.com/ii/71b2873e478b9d8d0482ea3ec777ba7f/36/11/ehSuLmhr.gif"
+T12_CARD_GIF        = "https://static2.klipy.com/ii/806058dc2bb1252215f5013346b7dd2c/75/e1/jOYmo2IyEqsLIM.gif"
+
+T12_BASE_POWER      = 666
+T12_BASE_HP         = 6500
+T12_BASE_SPEED      = 750
+T12_SHARDS_UNLOCK   = 15
+T12_SHARDS_ACE2     = 10
+T12_ACE2_PRESTIGE   = 0
+T12_SHARD_ALIASES   = (
+    "hero_of_ice", "ice_of_hero", "iceofhero", "heroofice",
+    "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot", "hero_of_ice_shard", "ice_of_hero_shard"
+)
+
+# ==============================================================================
+# 1. VẬT PHẨM MỚI: MẢNH BĂNG (ICE SHARD), PICTURE BOOK, CIRNO FUMO
+# ==============================================================================
+ITEMS_DATABASE["ice_shard"] = {
+    "id": "ice_shard",
+    "name": "Mảnh Băng (Ice Shard) ❄️",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Đơn vị tiền tệ sự kiện Giáng Sinh 2026, dùng đổi thưởng trong `/event shop`."
+}
+ITEMS_DATABASE["picture_book"] = {
+    "id": "picture_book",
+    "name": "Picture Book 📖",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Sách tranh kỳ diệu dùng để `/evol` thẻ **[#t12] Hero of Ice** lên **Ace 2 ⭐⭐**. Rơi từ Event Boss Nightmare Miko hoặc hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026."
+}
+ITEMS_DATABASE["cirno_fumo"] = {
+    "id": "cirno_fumo",
+    "name": f"Cirno Fumo {XMAS_CIRNO_EMOJI}",
+    "usable": True,
+    "tradeable": True,
+    "desc": f"{XMAS_CIRNO_EMOJI} Dùng `/item use cirno_fumo`: **tăng 10% tốc chạy vĩnh viễn** và **+5% sát thương đánh thường** cho toàn bộ đội hình!"
+}
+
+_XM_PREV_ITEM_USE = handle_item_use
+async def handle_item_use(ctx_or_interaction, item_id: str):
+    clean = str(item_id or "").strip().lower()
+    if clean in ("cirno_fumo", "cirnofumo", "fumo", "fumocirno"):
+        is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+        user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+        player = get_player(user.id, user.display_name)
+        p_items = player.setdefault("items", {})
+        async def _reply(msg=None, embed=None, eph=False):
+            if is_inter:
+                await ctx_or_interaction.response.send_message(content=msg, embed=embed, ephemeral=eph)
+            else:
+                await ctx_or_interaction.send(content=msg, embed=embed)
+        if player.get("cirno_fumo_active"):
+            await _reply(f"✅ Bạn đã kích hoạt **Cirno Fumo {XMAS_CIRNO_EMOJI}** vĩnh viễn rồi! *(Buff: +10% SPD & +5% ST đánh thường đang hoạt động. Fumo dư có thể dùng `/item trade`)*", eph=True)
+            return
+        if p_items.get("cirno_fumo", 0) <= 0:
+            await _reply(f"❌ Bạn chưa có **Cirno Fumo {XMAS_CIRNO_EMOJI}** trong kho! Hãy đổi tại `/event shop` (75 ice shard).", eph=True)
+            return
+        p_items["cirno_fumo"] -= 1
+        player["cirno_fumo_active"] = True
+        save_player(player)
+        emb = discord.Embed(
+            title=f"❄️ KÍCH HOẠT CIRNO FUMO {XMAS_CIRNO_EMOJI} THÀNH CÔNG!",
+            description=(
+                f"{XMAS_CIRNO_EMOJI} **Cirno Fumo** đã đồng hành vĩnh viễn cùng đội hình của **{user.display_name}**!\n\n"
+                "• ⚡ **+10% Tốc chạy (SPD) vĩnh viễn** cho toàn bộ thẻ bài!\n"
+                "• ⚔️ **+5% Sát thương đánh thường** trong mọi trận đấu!\n\n"
+                f"🎒 *Số Cirno Fumo còn lại trong kho:* `{p_items['cirno_fumo']}` cái"
+            ),
+            color=0x38BDF8
+        )
+        await _reply(embed=emb)
+        return
+    return await _XM_PREV_ITEM_USE(ctx_or_interaction, item_id)
+
+_XM_PREV_ITEM_CHECK = handle_item_check
+async def handle_item_check(ctx_or_interaction):
+    user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    p_items = player.get("items", {})
+    act = get_active_equipment(player)
+    lines = []
+    for ik, iv in ITEMS_DATABASE.items():
+        cnt = p_items.get(ik, 0)
+        tag = " `[E - Có thể Dùng]`" if iv.get("usable") else ""
+        worn = " ✅ **(Đang trang bị)**" if ik in act.values() else ""
+        if ik == "cirno_fumo" and player.get("cirno_fumo_active"):
+            worn = " ✅ **(Đã kích hoạt vĩnh viễn: +10% SPD & +5% ST đánh thường)**"
+        lines.append(f"• **{iv['name']}**{tag}{worn}: `{cnt}` cái\n  └ *{iv['desc']}*")
+    embed = discord.Embed(
+        title=f"🎒 KHO VẬT PHẨM (ITEMS) - {user.display_name.upper()}",
+        description="\n\n".join(lines)[:4000],
+        color=0x3B82F6
+    )
+    embed.set_footer(text="Dùng /item use cirno_fumo, /item use giap_gaia hoặc /weapond để kích hoạt / trang bị")
+    if isinstance(ctx_or_interaction, discord.Interaction):
+        await ctx_or_interaction.response.send_message(embed=embed)
+    else:
+        await ctx_or_interaction.send(embed=embed)
+
+# Hook Cirno Fumo vào đội hình & tốc độ
+_XM_PREV_APPLY_EQ = apply_equipment_to_cards
+def apply_equipment_to_cards(player: dict, cards: list):
+    _XM_PREV_APPLY_EQ(player, cards)
+    try:
+        if player and player.get("cirno_fumo_active"):
+            for card in (cards or []):
+                card["cirno_fumo"] = True
+                card["fumo_spd_pct"] = 0.10
+    except Exception as e:
+        print(f"[FUMO] lỗi apply_equipment: {e}", flush=True)
+
+_XM_PREV_EFF_CARD_SPD = get_effective_card_speed
+def get_effective_card_speed(card: dict, level: int = 1) -> int:
+    if not isinstance(card, dict):
+        return 400
+    evo = 3 if card.get("is_ace3") else (2 if card.get("is_ace2") else 0)
+    base = get_card_speed(card.get("cid", 1), level, evo)
+    skill_bonus = get_card_skill_speed_bonus(card, level)
+    fumo_bonus = _spd_round_half_up(base * float(card.get("fumo_spd_pct", 0.0) or 0.0))
+    debuff_pct = (
+        float(card.get("pat_spd_debuff", 0.0) or 0.0)
+        + float(card.get("cirno_spd_debuff", 0.0) or 0.0)
+        + float(card.get("fateria_spd_debuff", 0.0) or 0.0)
+        + float(card.get("kisami_spd_debuff", 0.0) or 0.0)
+        + float(card.get("t12_spd_debuff", 0.0) or 0.0)
+        + float(card.get("spd_debuff_pct", 0.0) or 0.0)
+    )
+    mult = max(0.10, 1.0 - debuff_pct)
+    return max(1, _spd_round_half_up((base + fumo_bonus + skill_bonus) * mult))
+
+
+# ==============================================================================
+# 2. SỰ KIỆN GIÁNG SINH NĂM 2026: /event info • /event shop • /event raid • /event_admin
+# ==============================================================================
+EVENT_PRESETS = {
+    "christmas_2026": {
+        "id": "christmas_2026",
+        "name": "Giáng Sinh Năm 2026",
+        "active": True,
+        "start_date": "2026-12-04",
+        "end_date": "2026-12-30",
+        "banner": XMAS_EVENT_BANNER,
+        "quote": f'{XMAS_MARISA_EMOJI} "Thu thập những mảnh kẹo và đổi lấy phần thưởng nào!"',
+        "quests": {
+            "battle":     {"target": 100, "name": "Chiến đấu PvE (/battle) 100 lần"},
+            "pvp":        {"target": 50,  "name": "Đại chiến PvP (/pvp) 50 lần"},
+            "raid":       {"target": 30,  "name": "Đánh Boss Raid Thường 30 lần"},
+            "event_raid": {"target": 30,  "name": "Đánh Event Boss (Nightmare Miko) 30 lần"},
+        },
+        "reward": {
+            "picture_book": 1,
+            "tokens": 250,
+        },
+    },
+    "halloween_2026": {
+        "id": "halloween_2026",
+        "name": "Halloween Event 2026 - Lễ Hội Kẹo Ma Quái",
+        "active": True,
+        "start_date": "2026-10-25",
+        "end_date": "2026-11-10",
+        "banner": EVENT_CONFIG.get("banner", ""),
+        "quote": 'Marisa: "Thu thập những mảnh kẹo và đổi lấy phần thưởng nào!"',
+        "quests": {
+            "battle":     {"target": 100, "name": "Chiến đấu PvE (/battle) 100 lần"},
+            "pvp":        {"target": 100, "name": "Đại chiến PvP (/pvp) 100 lần"},
+            "raid":       {"target": 30,  "name": "Đánh Boss Raid Thường 30 lần"},
+            "event_raid": {"target": 30,  "name": "Đánh Event Boss (Kizuna / Sukuna) 30 lần"},
+        },
+        "reward": {
+            "thanh_loi": 1,
+            "tokens": 250,
+        },
+    },
+}
+
+def _apply_event_preset(event_id: str, active: bool = True):
+    preset = EVENT_PRESETS.get(event_id) or EVENT_PRESETS["christmas_2026"]
+    EVENT_CONFIG.clear()
+    EVENT_CONFIG.update(preset)
+    EVENT_CONFIG["quests"] = {k: dict(v) for k, v in preset["quests"].items()}
+    EVENT_CONFIG["reward"] = dict(preset["reward"])
+    EVENT_CONFIG["active"] = active
+
+# Kích hoạt mặc định Giáng Sinh 2026
+_apply_event_preset("christmas_2026", active=True)
+
+def _xmas_countdown_text() -> str:
+    vn_tz = _xm_tz(timedelta(hours=7))
+    now = datetime.now(vn_tz)
+    start_dt = datetime(2026, 12, 4, 0, 0, 0, tzinfo=vn_tz)
+    end_dt   = datetime(2026, 12, 30, 23, 59, 59, tzinfo=vn_tz)
+    if now < start_dt:
+        diff = start_dt - now
+        d = diff.days
+        h, rem = divmod(diff.seconds, 3600)
+        m = rem // 60
+        return f"`04/12/2026` ➔ `30/12/2026` *(⏳ Mở sau {d} ngày {h} giờ {m} phút)*"
+    if now <= end_dt:
+        diff = end_dt - now
+        d = diff.days
+        h, rem = divmod(diff.seconds, 3600)
+        m = rem // 60
+        return f"`04/12/2026` ➔ `30/12/2026` *(⏳ Còn **{d} ngày {h} giờ {m} phút**)*"
+    return "`04/12/2026` ➔ `30/12/2026` *(🏁 Đã kết thúc)*"
+
+# Cập nhật tiến trình nhiệm vụ sự kiện Giáng Sinh 2026
+_XM_PREV_UPDATE_QUEST = update_event_quest_progress
+def update_event_quest_progress(player: dict, quest_type: str, amount: int = 1) -> list:
+    if not EVENT_CONFIG.get("active", True):
+        return []
+    if EVENT_CONFIG.get("id") != "christmas_2026":
+        return _XM_PREV_UPDATE_QUEST(player, quest_type, amount)
+
+    ep = player.setdefault("xmas2026_progress", {
+        "battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "claimed": False
+    })
+    if ep.get("claimed", False):
+        return []
+    quests = EVENT_CONFIG.get("quests", {})
+    if quest_type not in quests:
+        return []
+
+    notifs = []
+    target = quests[quest_type]["target"]
+    name = quests[quest_type]["name"]
+    old_val = ep.get(quest_type, 0)
+    if old_val < target:
+        new_val = min(target, old_val + amount)
+        ep[quest_type] = new_val
+        if new_val >= target:
+            notifs.append(f"❄️ **Hoàn thành Nhiệm vụ Giáng Sinh 2026:** *{name}* ({target}/{target})! 🎉")
+
+        if all(ep.get(qk, 0) >= qcfg["target"] for qk, qcfg in quests.items()) and not ep.get("claimed", False):
+            ep["claimed"] = True
+            p_items = player.setdefault("items", {})
+            p_items["picture_book"] = p_items.get("picture_book", 0) + 1
+            player["tokens"] = player.get("tokens", 0) + 250
+            notifs.append(
+                "🎄 **HOÀN THÀNH TOÀN BỘ 4/4 NHIỆM VỤ SỰ KIỆN GIÁNG SINH 2026!**\n"
+                "🎁 Nhận ngay phần thưởng tối thượng: **+1 Picture Book 📖** *(dùng `/evol` Hero of Ice Ace 2)* và **+250 Tokens 💎**!"
+            )
+    return notifs
+
+async def check_event_is_active(ctx_or_interaction) -> bool:
+    if not EVENT_CONFIG.get("active", True):
+        ev_name = EVENT_CONFIG.get("name", "Sự kiện")
+        msg = f"🚫 **Sự kiện {ev_name} hiện đã kết thúc hoặc đang đóng!** Hẹn gặp lại bạn ở sự kiện tiếp theo nhé!"
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            if ctx_or_interaction.response.is_done():
+                await ctx_or_interaction.followup.send(msg, ephemeral=True)
+            else:
+                await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return False
+    return True
+
+class XmasQuestRedoView(discord.ui.View):
+    def __init__(self, user_id: int, can_redo: bool):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        btn = discord.ui.Button(
+            label="🔄 Làm Lại Nhiệm Vụ (Redo)",
+            style=discord.ButtonStyle.success,
+            disabled=not can_redo,
+            row=0
+        )
+        btn.callback = self.on_redo
+        self.add_item(btn)
+
+    async def on_redo(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bảng nhiệm vụ của bạn!", ephemeral=True)
+            return
+        if not EVENT_CONFIG.get("active", True) or EVENT_CONFIG.get("id") != "christmas_2026":
+            await interaction.response.send_message("🚫 Sự kiện Giáng Sinh 2026 hiện không hoạt động!", ephemeral=True)
+            return
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        ep = p.get("xmas2026_progress") or {}
+        if not ep.get("claimed"):
+            await interaction.response.send_message("⚠️ Bạn chưa hoàn thành & nhận thưởng 4/4 nhiệm vụ nên chưa thể Redo!", ephemeral=True)
+            return
+        p["xmas2026_progress"] = {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "claimed": False}
+        p["xmas_redo_count"] = p.get("xmas_redo_count", 0) + 1
+        save_player(p)
+        for child in self.children:
+            child.disabled = True
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send(
+            f"🔄 **{interaction.user.display_name}** đã làm mới 4 nhiệm vụ Giáng Sinh 2026 (lần Redo thứ {p['xmas_redo_count']})!\n"
+            "Hoàn thành lại 4/4 để nhận tiếp **+1 Picture Book 📖** và **+250 Tokens 💎**."
+        )
+
+def _build_xmas_info_embed(user, player: dict) -> discord.Embed:
+    ep = player.setdefault("xmas2026_progress", {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "claimed": False})
+    ice_shards = int(player.get("items", {}).get("ice_shard", 0) or 0)
+    st_b  = "✅ ĐÃ HOÀN THÀNH" if ep.get("battle", 0) >= 100 else f"🔴 Đang làm ({ep.get('battle', 0)}/100)"
+    st_p  = "✅ ĐÃ HOÀN THÀNH" if ep.get("pvp", 0) >= 50     else f"🔴 Đang làm ({ep.get('pvp', 0)}/50)"
+    st_r  = "✅ ĐÃ HOÀN THÀNH" if ep.get("raid", 0) >= 30    else f"🔴 Đang làm ({ep.get('raid', 0)}/30)"
+    st_er = "✅ ĐÃ HOÀN THÀNH" if ep.get("event_raid", 0) >= 30 else f"🔴 Đang làm ({ep.get('event_raid', 0)}/30)"
+    reward_st = "✅ ĐÃ HOÀN THÀNH & NHẬN THƯỞNG!" if ep.get("claimed") else "⏳ Đang thực hiện"
+
+    embed = discord.Embed(
+        title="❄️ GIÁNG SINH NĂM 2026 — SỰ KIỆN ĐẶC BIỆT",
+        description=(
+            f'{XMAS_MARISA_EMOJI} **"Thu thập những mảnh kẹo và đổi lấy phần thưởng nào!"**\n\n'
+            f"📅 **Thời gian diễn ra:** {_xmas_countdown_text()}\n"
+            f"❄️ **Số mảnh băng của bạn:** **`{ice_shards:,}` ice shard**\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"{XMAS_REIMU_EMOJI} **TIẾN TRÌNH NHIỆM VỤ SỰ KIỆN (EVENT QUESTS):**\n"
+            f"• ⚔️ **Chiến đấu PvE (`/battle`) 100 lần:** {st_b}\n"
+            f"• 🥊 **Đại chiến PvP (`/pvp`) 50 lần:** {st_p}\n"
+            f"• 👺 **Đánh Boss Raid Thường 30 lần:** {st_r}\n"
+            f"• 🌙 **Đánh Event Boss (Nightmare Miko) 30 lần:** {st_er}\n\n"
+            f"🎁 **PHẦN THƯỞNG HOÀN THÀNH 4/4 NHIỆM VỤ:**\n"
+            f"• 📖 **+1 Vật phẩm Picture Book** dùng để `/evol` **Hero of Ice Ace 2**\n"
+            f"• 💎 **+250 Tokens**\n"
+            f"• Trạng thái nhận quà: **{reward_st}**"
+        ),
+        color=0x38BDF8
+    )
+    embed.set_image(url=XMAS_EVENT_BANNER)
+    embed.add_field(
+        name="🌙 EVENT BOSS (dùng `/event raid` để chọn Boss):",
+        value=(
+            "• 🌙 **Nightmare Miko - Vu Nữ Ác Mộng** *(2 Phase: 98K HP / 250K HP • Power Scaling như Boss thường)*\n"
+            "  └ Rơi **Mảnh Băng (Ice Shard)**, **Ice of Hero Shard**, **Picture Book**, **Vé Pull**, **XP**!\n"
+            "• ⏳ **Hồi lệnh mở `/event raid`: 1 tiếng**"
+        ),
+        inline=False
+    )
+    embed.set_footer(text="Dùng /event shop để đổi ice shard lấy quà • Dùng /event raid để săn Nightmare Miko!")
+    return embed
+
+class EventInfoPickerView(discord.ui.View):
+    def __init__(self, user):
+        super().__init__(timeout=120)
+        self.user = user
+        opts = []
+        if EVENT_CONFIG.get("id") == "halloween_2026":
+            opts.append(discord.SelectOption(
+                label="🎃 Halloween Event 2026",
+                value="halloween_2026",
+                description="Xem nhiệm vụ & thông tin Halloween 2026"
+            ))
+        else:
+            opts.append(discord.SelectOption(
+                label="❄️ Giáng Sinh Năm 2026",
+                value="christmas_2026",
+                description="04/12/2026 ➔ 30/12/2026 • Săn Nightmare Miko & đổi quà băng giá"
+            ))
+        sel = discord.ui.Select(placeholder="🎄 Chọn sự kiện muốn xem...", options=opts)
+        sel.callback = self.on_select
+        self.add_item(sel)
+
+    async def on_select(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Hãy tự gõ `/event info` để xem nhiệm vụ của bạn!", ephemeral=True)
+            return
+        choice = interaction.data["values"][0]
+        if choice == "christmas_2026":
+            player = get_player(self.user.id, self.user.display_name)
+            ep = player.setdefault("xmas2026_progress", {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "claimed": False})
+            emb = _build_xmas_info_embed(self.user, player)
+            await interaction.response.edit_message(embed=emb, view=XmasQuestRedoView(self.user.id, bool(ep.get("claimed"))))
+        else:
+            # Fallback Halloween cũ nếu Admin cố tình bật lại Halloween
+            await interaction.response.defer()
+            await _XM_PREV_EVENT_INFO(interaction)
+
+_XM_PREV_EVENT_INFO = handle_event_info
+async def handle_event_info(ctx_or_interaction):
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    emb = discord.Embed(
+        title="🎄 CHỌN SỰ KIỆN ĐANG DIỄN RA",
+        description=(
+            "Hãy chọn sự kiện bên dưới để xem thông tin chi tiết và tiến trình nhiệm vụ:\n\n"
+            + (
+                f"❄️ **Giáng Sinh Năm 2026** — {_xmas_countdown_text()}\n"
+                "*(Sự kiện Halloween 2026 đã kết thúc)*"
+                if EVENT_CONFIG.get("id") != "halloween_2026"
+                else "🎃 **Halloween Event 2026**"
+            )
+        ),
+        color=0x38BDF8 if EVENT_CONFIG.get("id") != "halloween_2026" else 0xF97316
+    )
+    emb.set_thumbnail(url=EVENT_CONFIG.get("banner", XMAS_EVENT_BANNER))
+    view = EventInfoPickerView(user)
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb, view=view)
+    else:
+        await ctx_or_interaction.send(embed=emb, view=view)
+
+# ---------------- /event shop (CỬA HÀNG BĂNG GIÁ GIÁNG SINH - PHÂN TRANG MŨI TÊN) ----------------
+XMAS_SHOP_ITEMS = [
+    {
+        "num": 1, "id": "sukuna_shard", "name": "Sukuna Shard", "emoji": "🫳",
+        "price": 50, "kind": "shard", "key": "sukuna",
+        "desc": "Mảnh quy đổi thẻ [T] #t8 Ryomen Sukuna."
+    },
+    {
+        "num": 2, "id": "kizuna_shard", "name": "Kizuna Shard", "emoji": "🩸",
+        "price": 50, "kind": "shard", "key": "kizuna",
+        "desc": "Mảnh quy đổi thẻ [T] #t3 Kizuna."
+    },
+    {
+        "num": 3, "id": "kizuna_thanh_loi", "name": 'Kizuna "Thánh Lõi"', "emoji": "🌟",
+        "price": 200, "kind": "item_sync_shard", "key": "thanh_loi",
+        "desc": "Vật phẩm Thánh Lõi dùng tiến hóa [#t3] Kizuna lên Ace 2 ⭐⭐."
+    },
+    {
+        "num": 4, "id": "hero_of_ice_shard", "name": "Ice of Hero Shard", "emoji": "❄️",
+        "price": 15, "kind": "shard", "key": "hero_of_ice",
+        "desc": "Mảnh đổi thẻ [T] #t12 Hero of Ice (15 mảnh Ace 1 / 10 mảnh + Picture Book Ace 2)."
+    },
+    {
+        "num": 5, "id": "crystal", "name": "Crystal", "emoji": "💎",
+        "price": 50, "kind": "item", "key": "crystal",
+        "desc": "Gom 10 Crystal dùng `/crystal` đổi 1 Vé Allies."
+    },
+    {
+        "num": 6, "id": "cirno_fumo", "name": f"Cirno Fumo {XMAS_CIRNO_EMOJI}", "emoji": XMAS_CIRNO_EMOJI,
+        "price": 75, "kind": "item", "key": "cirno_fumo",
+        "desc": "Vật phẩm `/item`: giúp **tăng 10% tốc chạy vĩnh viễn** và **+5% sát thương đánh thường**."
+    },
+]
+XMAS_SHOP_PER_PAGE = 3
+
+class XmasEventShopView(discord.ui.View):
+    def __init__(self, user, page: int = 0):
+        super().__init__(timeout=180)
+        self.user = user
+        self.page = page
+        self.total_pages = max(1, (len(XMAS_SHOP_ITEMS) + XMAS_SHOP_PER_PAGE - 1) // XMAS_SHOP_PER_PAGE)
+        self._build_components()
+
+    def build_embed(self) -> discord.Embed:
+        player = get_player(self.user.id, self.user.display_name)
+        ice = int(player.get("items", {}).get("ice_shard", 0) or 0)
+        start = self.page * XMAS_SHOP_PER_PAGE
+        chunk = XMAS_SHOP_ITEMS[start:start + XMAS_SHOP_PER_PAGE]
+        rows = []
+        for it in chunk:
+            rows.append(
+                f"**{it['num']}. {it['emoji']} {it['name']}** — **`{it['price']:,}` ice shard**\n"
+                f"   └ *{it['desc']}*"
+            )
+        embed = discord.Embed(
+            title="❄️ CỬA HÀNG BĂNG GIÁ GIÁNG SINH (EVENT SHOP)",
+            description=(
+                f"Chào mừng **{self.user.display_name}** ghé thăm cửa hàng băng giá của Cirno {XMAS_CIRNO_EMOJI}\n\n"
+                f"❄️ **Số ice shard hiện có:** **`{ice:,}` ice shard**\n\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏷️ **DANH MỤC ĐỔI THƯỞNG (Trang {self.page + 1}/{self.total_pages}):**\n\n"
+                + "\n\n".join(rows)
+            ),
+            color=0x38BDF8
+        )
+        embed.set_image(url=XMAS_EVENT_BANNER)
+        embed.set_footer(text=f"Trang {self.page + 1}/{self.total_pages} • Dùng nút ◀️ / ▶️ để chuyển trang & bấm nút số để đổi ngay!")
+        return embed
+
+    def _build_components(self):
+        self.clear_items()
+        start = self.page * XMAS_SHOP_PER_PAGE
+        chunk = XMAS_SHOP_ITEMS[start:start + XMAS_SHOP_PER_PAGE]
+        for it in chunk:
+            lbl = f"{it['num']}. {it['name'].replace(XMAS_CIRNO_EMOJI, '').strip()} ({it['price']})"
+            btn = discord.ui.Button(label=lbl[:80], style=discord.ButtonStyle.primary, row=0)
+            btn.callback = self._make_buy_cb(it)
+            self.add_item(btn)
+
+        prev_btn = discord.ui.Button(label="◀️ Trang Trước", style=discord.ButtonStyle.secondary, disabled=(self.page <= 0), row=1)
+        prev_btn.callback = self.on_prev
+        self.add_item(prev_btn)
+
+        page_btn = discord.ui.Button(label=f"Trang {self.page + 1}/{self.total_pages}", style=discord.ButtonStyle.secondary, disabled=True, row=1)
+        self.add_item(page_btn)
+
+        next_btn = discord.ui.Button(label="Trang Sau ▶️", style=discord.ButtonStyle.secondary, disabled=(self.page >= self.total_pages - 1), row=1)
+        next_btn.callback = self.on_next
+        self.add_item(next_btn)
+
+    def _make_buy_cb(self, item_cfg: dict):
+        async def _cb(interaction: discord.Interaction):
+            if interaction.user.id != self.user.id:
+                await interaction.response.send_message("❌ Hãy tự gõ `/event shop` để mở cửa hàng của riêng bạn!", ephemeral=True)
+                return
+            if not EVENT_CONFIG.get("active", True):
+                await interaction.response.send_message("🚫 **Sự kiện đã kết thúc!** Cửa hàng băng giá đã đóng cửa.", ephemeral=True)
+                return
+            p = get_player(self.user.id, self.user.display_name)
+            p_items = p.setdefault("items", {})
+            p_shards = p.setdefault("shards", {})
+            cur_ice = int(p_items.get("ice_shard", 0) or 0)
+            price = item_cfg["price"]
+            if cur_ice < price:
+                await interaction.response.send_message(
+                    f"❌ Bạn không đủ **ice shard**! Cần **{price:,}**, hiện có **{cur_ice:,} ice shard**.",
+                    ephemeral=True
+                )
+                return
+            p_items["ice_shard"] = cur_ice - price
+            k = item_cfg["key"]
+            if item_cfg["kind"] == "shard":
+                p_shards[k] = p_shards.get(k, 0) + 1
+                have_now = p_shards[k]
+            elif item_cfg["kind"] == "item_sync_shard":
+                p_items[k] = p_items.get(k, 0) + 1
+                p_shards[k] = p_items[k]
+                have_now = p_items[k]
+            else:
+                p_items[k] = p_items.get(k, 0) + 1
+                have_now = p_items[k]
+            save_player(p)
+            extra_tip = " *(Dùng `/item use cirno_fumo` để kích hoạt buff vĩnh viễn!)*" if k == "cirno_fumo" else ""
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+            await interaction.followup.send(
+                f"✅ Đã đổi thành công **+1 {item_cfg['name']}** (-`{price:,}` ice shard | Còn lại: **`{p_items['ice_shard']:,}`** ice shard | Kho: `{have_now}`)!{extra_tip}",
+                ephemeral=True
+            )
+        return _cb
+
+    async def on_prev(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Không phải cửa hàng của bạn!", ephemeral=True)
+            return
+        self.page = max(0, self.page - 1)
+        self._build_components()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def on_next(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Không phải cửa hàng của bạn!", ephemeral=True)
+            return
+        self.page = min(self.total_pages - 1, self.page + 1)
+        self._build_components()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+async def handle_event_shop(ctx_or_interaction):
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    view = XmasEventShopView(user, page=0)
+    emb = view.build_embed()
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb, view=view)
+    else:
+        await ctx_or_interaction.send(embed=emb, view=view)
+
+# ---------------- /event_admin start & end ----------------
+async def handle_event_admin_start(ctx_or_interaction, su_kien: str = "christmas_2026"):
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    async def _send(msg, eph=False):
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=eph)
+        else:
+            await ctx_or_interaction.send(msg)
+    if not is_authorized_admin(user.id):
+        await _send("⛔ Không có quyền!", eph=True)
+        return
+    key = str(su_kien or "christmas_2026").lower().strip()
+    if key in ("xmas", "christmas", "giangsinh", "giang_sinh", "noel", "christmas_2026"):
+        key = "christmas_2026"
+    elif key in ("halloween", "halloween_2026", "hw"):
+        key = "halloween_2026"
+    else:
+        await _send("❌ Sự kiện không hợp lệ! Hãy chọn `christmas_2026` hoặc `halloween_2026`.", eph=True)
+        return
+    _apply_event_preset(key, active=True)
+    await _send(
+        f"🎄 **Đã BẬT sự kiện {EVENT_CONFIG['name']}!**\n"
+        "Các lệnh `/event info`, `/event shop`, `/event raid` đã mở và đồng bộ theo sự kiện này."
+    )
+
+async def handle_event_admin_end(ctx_or_interaction):
+    global active_event_raid
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    async def _send(msg, eph=False):
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=eph)
+        else:
+            await ctx_or_interaction.send(msg)
+    if not is_authorized_admin(user.id):
+        await _send("⛔ Không có quyền!", eph=True)
+        return
+    ev_name = EVENT_CONFIG.get("name", "Sự kiện")
+    EVENT_CONFIG["active"] = False
+    if active_event_raid is not None:
+        active_event_raid["closed"] = True
+        if active_event_raid.get("task") and not active_event_raid["task"].done():
+            active_event_raid["task"].cancel()
+        if active_event_raid.get("view"):
+            for child in active_event_raid["view"].children:
+                child.disabled = True
+            if active_event_raid.get("msg"):
+                try:
+                    await active_event_raid["msg"].edit(view=active_event_raid["view"])
+                except Exception:
+                    pass
+        active_event_raid = None
+    await _send(f"🚫 **Đã ĐÓNG sự kiện {ev_name}!** Toàn bộ lệnh `/event info`, `/event shop`, `/event raid` đã bị khóa.")
+
+
+# ==============================================================================
+# 3. THẺ NHÓM T MỚI: #t12 HERO OF ICE - CIRNO (ACE 1 & ACE 2)
+# ==============================================================================
+CARD_SPEED["t12"] = T12_BASE_SPEED
+CARD_SPEED["T12"] = T12_BASE_SPEED
+
+CARDS_DATA["t12"] = {
+    "id": "t12",
+    "name": "Hero of Ice - Cirno",
+    "rank": "T",
+    "power": T12_BASE_POWER,
+    "hp": T12_BASE_HP,
+    "image": T12_CARD_GIF,
+    "unlock_gif": T12_CARD_GIF,
+    "passive": {
+        "name": "Courage Bar • Dash / Snow Flight",
+        "desc": (
+            "• **Courage Bar:** +1 level Courage mỗi turn (+5% ATK & hồi 5% HP tối đa mỗi level). "
+            "Buff ATK không mất khi tiêu tốn Courage dùng skill (tối đa +25% Ace 1 / +45% Ace 2).\n"
+            "• **Dash (15% Ace 1) / Snow Flight (25% Ace 2):** Né đòn đánh thường (không né skill)."
+        )
+    },
+    "skills": {
+        "freezing_beam": {"name": "Cirno Freezing Beam", "chance": 0.20},
+        "glacier_shield": {"name": "Cirno Glacier Shield", "chance": 0.20},
+    }
+}
+CARD_ALIASES.update({
+    "hero_of_ice": "t12", "ice_of_hero": "t12", "heroofice": "t12",
+    "iceofhero": "t12", "t12": "t12", "cirno_t": "t12", "hero_ice": "t12"
+})
+T_ACE2_PRESTIGE_REQ["t12"] = T12_ACE2_PRESTIGE
+T_PRESTIGE_NAMES["t12"] = "Hero of Ice"
+if "t12" not in EVOL_ORDER:
+    EVOL_ORDER.append("t12")
+EVOL_T_SHARD["t12"] = ("hero_of_ice", T12_SHARDS_UNLOCK)
+CHARACTER_DETAILS["t12"] = {
+    "title": "Anh Hùng Băng Giá (Nhóm T - Giáng Sinh 2026)",
+    "skill_name": "Courage Bar • Dash/Snow Flight • Freezing Beam • Glacier Shield • Đổi Vũ Khí • Frozen Ray • Extreme Snowstorm • Frost Heal • Absolute Zero",
+    "skill_desc": f"Hero of Ice - Cirno ({T12_BASE_POWER} ATK / {T12_BASE_HP:,} HP / {T12_BASE_SPEED} SPD). Đổi bằng {T12_SHARDS_UNLOCK} Ice of Hero Shards."
+}
+EVOL_CONFIG["t12"] = {
+    "id": "t12", "key": "hero_of_ice", "name": "Hero of Ice - Cirno",
+    "title": "[#t12] Hero of Ice - Cirno - Ace 2 ⭐⭐", "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": 0, "required_pulls": 0, "required_shards": T12_SHARDS_ACE2,
+    "required_item": "picture_book",
+    "evol_gif": T12_EVOL_GIF,
+    "skill_name": "Thay Đổi Vũ Khí • Frozen Ray • Extreme Snowstorm • Frost Heal • Absolute Zero",
+    "skill_desc": "Mở khóa bộ 4 vũ khí hoán đổi (10%), Courage Bar tối đa Lv.9 (+45% ATK), Snow Flight 25% và 4 tuyệt kỹ băng giá!",
+    "bonus_power": 300, "bonus_hp": 300
+}
+try:
+    KJ_SW["t12"] = {
+        "s1": [{"n": "Cirno Freezing Beam", "ch": .20, "m": 2.0, "t": "one"}],
+        "s2": [
+            {"n": "Frozen Ray", "ch": .15, "m": 2.0, "t": "one"},
+            {"n": "Extreme Snowstorm", "ch": .15, "m": 1.0, "t": "one"},
+            {"n": "Absolute Zero", "ch": .10, "m": 1.5, "t": "one"},
+        ]
+    }
+except Exception:
+    pass
+
+T12_WEAPONS = {
+    "secret_manual": ("Secret Manual 📘", "Vũ khí cơ bản, không có điểm mạnh hay điểm yếu."),
+    "icy_hakkero":   ("Icy-Hakkero ❄️🌟", "×1.5 ATK đánh thường nhưng 20% hụt đòn đánh thường (skill không bị tính rate)."),
+    "heros_emblem":  ("Hero's Emblem 🏅", "Gây thêm sát thương đốt = 5% ATK mỗi khi đánh thường."),
+    "gohei":         ("Gohei 🪄", "Đòn đánh thường khiến kẻ địch chịu thêm +5% sát thương từ mọi nguồn trong turn đó."),
+}
+
+def _t12_is(card) -> bool:
+    try:
+        return str(card.get("cid")).lower() == "t12"
+    except Exception:
+        return False
+
+def t12_combat_turn(card: dict, is_ace2: bool = False, skills_locked: bool = False, is_stunned: bool = False):
+    """
+    Lượt chiến đấu chuẩn của [#t12] Hero of Ice - Cirno (Ace 1 & Ace 2).
+    Trả về dict: multiplier, bonus_dmg, shield, halve_skill_turns, slow_turns,
+                 stun_turns, gohei_vuln, is_skill_cast, gif, logs.
+    """
+    res = {
+        "multiplier": 1.0, "bonus_dmg": 0, "shield": False,
+        "halve_skill_turns": 0, "slow_turns": 0, "stun_turns": 0,
+        "gohei_vuln": False, "is_skill_cast": False, "gif": None, "logs": []
+    }
+    if is_stunned:
+        return res
+    logs = res["logs"]
+    st = card.setdefault("t12_state", {
+        "courage": 0, "atk_stacks": 0, "weapon": "secret_manual",
+        "frost_heal_used": 0, "abs_zero_used": 0, "glacier_shield": False
+    })
+    st["glacier_shield"] = False
+    erased = card.get("erased_skill")
+    tag = f"{XMAS_CIRNO_EMOJI} **[Ace 2] [#t12] Hero of Ice**" if is_ace2 else f"{XMAS_CIRNO_EMOJI} **[T] [#t12] Hero of Ice**"
+    mx = max(1, int(card.get("max_hp") or card.get("hp") or 1))
+    base_atk = max(1, int(card.get("power") or 1))
+
+    # 1) Passive: Courage Bar (+1 courage mỗi turn; buff ATK KHÔNG mất khi tụt courage!)
+    max_courage = 9 if is_ace2 else 5
+    max_atk_pct = 0.45 if is_ace2 else 0.25
+    if erased != "t12_courage":
+        if st["courage"] < max_courage:
+            st["courage"] += 1
+        st["atk_stacks"] = st.get("atk_stacks", 0) + 1
+        atk_buff_pct = min(max_atk_pct, st["atk_stacks"] * 0.05)
+        heal_amt = int(mx * 0.05 * st["courage"])
+        old_hp = card.get("current_hp", mx)
+        card["current_hp"] = min(mx, old_hp + heal_amt)
+        healed = max(0, card["current_hp"] - old_hp)
+        logs.append(
+            f"❄️ {tag} - **Courage Bar (Lv.{st['courage']}/{max_courage})**: "
+            f"**+{int(round(atk_buff_pct * 100))}% ATK** *(tích lũy bền vững)* & hồi **+{healed:,} HP** ({st['courage'] * 5}% HP tối đa)!"
+        )
+    else:
+        atk_buff_pct = 0.0
+
+    atk_mult = 1.0 + atk_buff_pct
+
+    # 2) Ace 2 Side Skill: Thay đổi vũ khí (10%, không giới hạn)
+    if is_ace2 and not skills_locked and erased != "t12_weapon":
+        if _xm_rand.random() < 0.10:
+            cur_w = st.get("weapon", "secret_manual")
+            others = [w for w in T12_WEAPONS.keys() if w != cur_w]
+            new_w = _xm_rand.choice(others)
+            st["weapon"] = new_w
+            wname, wdesc = T12_WEAPONS[new_w]
+            res["gif"] = T12_EVOL_GIF
+            logs.append(f"🔄 {tag} kích hoạt **Thay Đổi Vũ Khí (10%)** → trang bị **{wname}**! *({wdesc})*")
+
+    # 3) Main Skills (chỉ kích hoạt khi đủ level courage)
+    if not skills_locked:
+        if not is_ace2:
+            opts = []
+            if erased != "t12_beam" and st["courage"] >= 3:
+                opts.append(("beam", 0.20))
+            if erased != "t12_shield" and st["courage"] >= 2:
+                opts.append(("shield", 0.20))
+            _xm_rand.shuffle(opts)
+            for key, ch in opts:
+                if _xm_rand.random() >= ch:
+                    continue
+                if key == "beam":
+                    st["courage"] -= 3
+                    res["multiplier"] = 2.0 * atk_mult
+                    res["halve_skill_turns"] = 2
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_CARD_GIF
+                    logs.append(
+                        f"🧊 {tag} tung **Cirno Freezing Beam** (20%, tốn 3 Courage → còn Lv.{st['courage']})! "
+                        f"Gây **×2 ATK** & **giảm một nửa tỉ lệ dùng chiêu của đối thủ trong 2 lượt**!"
+                    )
+                elif key == "shield":
+                    st["courage"] -= 2
+                    st["glacier_shield"] = True
+                    res["shield"] = True
+                    res["multiplier"] = atk_mult
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_CARD_GIF
+                    logs.append(
+                        f"🛡️ {tag} dựng **Cirno Glacier Shield** (20%, tốn 2 Courage → còn Lv.{st['courage']})! "
+                        f"**MIỄN TOÀN BỘ SÁT THƯƠNG** trong turn này!"
+                    )
+                break
+        else:
+            opts = []
+            if erased != "t12_ray" and st["courage"] >= 3:
+                opts.append(("ray", 0.15))
+            if erased != "t12_snow" and st["courage"] >= 2:
+                opts.append(("snow", 0.15))
+            if erased != "t12_heal" and st["courage"] >= 1 and st.get("frost_heal_used", 0) < 3:
+                opts.append(("heal", 0.15))
+            if erased != "t12_abszero" and st["courage"] >= 2 and st.get("abs_zero_used", 0) < 2:
+                opts.append(("abszero", 0.10))
+            _xm_rand.shuffle(opts)
+            for key, ch in opts:
+                if _xm_rand.random() >= ch:
+                    continue
+                if key == "ray":
+                    st["courage"] -= 3
+                    res["multiplier"] = 2.0 * atk_mult
+                    res["halve_skill_turns"] = 2
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_EVOL_GIF
+                    logs.append(
+                        f"❄️⚡ {tag} tung **Frozen Ray** (15%, tốn 3 Courage → còn Lv.{st['courage']})! "
+                        f"Gây **×2 ATK** & **giảm 50% tỉ lệ dùng chiêu đối thủ trong 2 lượt**!"
+                    )
+                elif key == "snow":
+                    st["courage"] -= 2
+                    res["multiplier"] = 1.0 * atk_mult
+                    res["slow_turns"] = 2
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_EVOL_GIF
+                    logs.append(
+                        f"🌨️ {tag} gọi **Extreme Snowstorm** (15%, tốn 2 Courage → còn Lv.{st['courage']})! "
+                        f"Gây **×1 ATK** & **giảm 20% SPD đối thủ trong 2 turn**!"
+                    )
+                elif key == "heal":
+                    st["courage"] -= 1
+                    st["frost_heal_used"] = st.get("frost_heal_used", 0) + 1
+                    h_val = int(mx * 0.10)
+                    o_hp = card.get("current_hp", mx)
+                    card["current_hp"] = min(mx, o_hp + h_val)
+                    res["multiplier"] = atk_mult
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_EVOL_GIF
+                    logs.append(
+                        f"💚 {tag} thi triển **Frost Heal** (15%, Lần {st['frost_heal_used']}/3, tốn 1 Courage → còn Lv.{st['courage']})! "
+                        f"Hồi phục **+{card['current_hp'] - o_hp:,} HP** (10% HP tối đa)!"
+                    )
+                elif key == "abszero":
+                    st["courage"] -= 2
+                    st["abs_zero_used"] = st.get("abs_zero_used", 0) + 1
+                    res["multiplier"] = 1.5 * atk_mult
+                    res["stun_turns"] = 2
+                    res["is_skill_cast"] = True
+                    res["gif"] = T12_EVOL_GIF
+                    logs.append(
+                        f"🧊💥 {tag} phóng **Absolute Zero** (10%, Lần {st['abs_zero_used']}/2, tốn 2 Courage → còn Lv.{st['courage']})! "
+                        f"Gây **×1.5 ATK** và **ĐÓNG BĂNG đối thủ trong 2 turn**!"
+                    )
+                break
+
+    # 4) Nếu không tung Main Skill (đánh thường) -> áp dụng Courage ATK + Vũ khí Ace 2 (nếu có)
+    if not res["is_skill_cast"]:
+        res["multiplier"] = atk_mult
+        if is_ace2:
+            w = st.get("weapon", "secret_manual")
+            if w == "icy_hakkero":
+                if _xm_rand.random() < 0.20:
+                    res["multiplier"] = 0.0
+                    logs.append(f"💨 {tag} *(Icy-Hakkero)* đánh thường bị **HỤT** (20%)!")
+                else:
+                    res["multiplier"] = 1.5 * atk_mult
+                    logs.append(f"🌟 {tag} *(Icy-Hakkero)* đánh thường cường hóa **×1.5 ATK**!")
+            elif w == "heros_emblem":
+                burn = max(1, int(base_atk * atk_mult * 0.05))
+                res["bonus_dmg"] += burn
+                logs.append(f"🔥 {tag} *(Hero's Emblem)* thiêu đốt thêm **+{burn:,} DMG** (5% ATK)!")
+            elif w == "gohei":
+                res["gohei_vuln"] = True
+                logs.append(f"🪄 {tag} *(Gohei)* đánh dấu kẻ địch chịu thêm **+5% sát thương từ mọi nguồn** trong turn này!")
+
+    return res
+
+def _t12_is_normal_boss_attack(boss_log: str) -> bool:
+    low = str(boss_log or "").lower()
+    return ("đánh thường" in low or "phóng đạn hắc ám" in low) and "[kỹ năng]" not in low and "[skill" not in low
+
+def _t12_try_dodge_normal(card: dict, logs: list, owner_label: str = "") -> bool:
+    if not _t12_is(card) or card.get("erased_skill") == "t12_dodge":
+        return False
+    is_ace2 = bool(card.get("is_ace2"))
+    ch = 0.25 if is_ace2 else 0.15
+    sname = "Snow Flight (25%)" if is_ace2 else "Dash (15%)"
+    if _xm_rand.random() < ch:
+        who = f" ({owner_label})" if owner_label else ""
+        logs.append(f"💨 {XMAS_CIRNO_EMOJI} **[#t12 Hero of Ice]**{who} kích hoạt **{sname}** — né hoàn toàn đòn đánh thường!")
+        return True
+    return False
+
+# ---------------- HOOK #t12 & CIRNO FUMO VÀO SPEED, RAID, STORY, BATTLE, PVP ----------------
+BOSS_SPEED["nightmare_miko"] = 4000
+
+_XM_PREV_BOSS_SPD = get_effective_boss_speed
+def get_effective_boss_speed(boss_type: str, phase: int = 1, debuff_pct: float = 0.0, kenjaku_swap: bool = False, buff_pct: float = 0.0) -> int:
+    # Passive Gensokyo's Nightmare: tốc độ Nightmare Miko KHÔNG BAO GIỜ bị giảm
+    if str(boss_type or "").lower() == "nightmare_miko":
+        debuff_pct = 0.0
+    return _XM_PREV_BOSS_SPD(boss_type, phase, debuff_pct=debuff_pct, kenjaku_swap=kenjaku_swap, buff_pct=buff_pct)
+
+_XM_PREV_TURN_ORDER = _raid_turn_order
+def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
+    res = _XM_PREV_TURN_ORDER(active, boss_type, boss_name, phase, rnd, L=L, B=B)
+    try:
+        ctx = res["ctx"]
+        # Absolute Zero đóng băng turn 2 tiếp theo
+        if ctx.get("t12_freeze_extra", 0) > 0:
+            ctx["t12_freeze_extra"] -= 1
+            if not res["pre_stun"]:
+                res["pre_stun"] = True
+                res["notes"].append(f"🧊 **[Absolute Zero - #t12 Hero of Ice]** Boss vẫn bị đóng băng (mất lượt)! *(Còn {ctx['t12_freeze_extra']} lượt)*")
+        # Extreme Snowstorm (-20% SPD trong 2 turn) — không có tác dụng lên Nightmare Miko
+        if ctx.get("t12_slow_turns", 0) > 0:
+            ctx["t12_slow_turns"] -= 1
+            if str(boss_type or "").lower() == "nightmare_miko":
+                res["notes"].append("🌙 **[Gensokyo's Nightmare]** Nightmare Miko miễn nhiễm hoàn toàn hiệu ứng giảm tốc độ!")
+            else:
+                # Re-calculate boss speed with extra -20% debuff and rebuild fast/slow cleanly
+                old_spd = res["boss_spd"]
+                new_spd = max(1, _spd_round_half_up(old_spd * 0.80))
+                if new_spd < old_spd:
+                    res["boss_spd"] = new_spd
+                    fast_items, slow_items = [], []
+                    for c in (active or []):
+                        cards = c.get("team_cards", [])
+                        idx = c.get("current_card_index", 0)
+                        if idx >= len(cards):
+                            continue
+                        ac = cards[idx]
+                        spd = ac.get("_raid_spd_val", get_effective_card_speed(ac, c.get("level", 1)))
+                        if spd >= new_spd:
+                            fast_items.append((spd, _xm_rand.random(), c, ac))
+                        else:
+                            slow_items.append((spd, _xm_rand.random(), c, ac))
+                    fast_items.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                    slow_items.sort(key=lambda x: (x[0], x[1]), reverse=True)
+                    res["fast"] = [x[2] for x in fast_items]
+                    res["slow"] = [x[2] for x in slow_items]
+                    parts = []
+                    step = 0
+                    for spd, _, c, ac in fast_items:
+                        ic = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+                        parts.append(f"{ic} **{_raid_short_card_name(ac)}** ({c['username']} • `{spd:,}`)")
+                        step += 1
+                    ic_b = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+                    parts.append(f"{ic_b} 👺 **{boss_name}** (`{new_spd:,}` *(Snowstorm -20%)*)")
+                    step += 1
+                    for spd, _, c, ac in slow_items:
+                        ic = _NUM_EMOJIS[min(step, len(_NUM_EMOJIS) - 1)]
+                        parts.append(f"{ic} **{_raid_short_card_name(ac)}** ({c['username']} • `{spd:,}`)")
+                        step += 1
+                    res["order_str"] = " → ".join(parts)
+                    ctx["boss_spd"] = new_spd
+                    ctx["order_str"] = res["order_str"]
+                    res["notes"].append(f"🌨️ **[Extreme Snowstorm - #t12 Hero of Ice]** Giảm **20% SPD** Boss còn `{new_spd:,}`! *(Còn {ctx['t12_slow_turns']} lượt)*")
+    except Exception as e:
+        print(f"[T12] lỗi turn_order: {e}", flush=True)
+    return res
+
+_XM_PREV_MARK_HP = _raid_mark_hp_for_boss
+def _raid_mark_hp_for_boss(active):
+    _XM_PREV_MARK_HP(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards):
+            cards[idx]["t12_hp_mark"] = cards[idx].get("current_hp", 0)
+
+# Hook Raid Type-A (t7_raid_attack)
+_XM_PREV_RAID_ATK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    base_p = ac.get("power", 0)
+    card_dmg, boss_stunned, turn_image, notif = _XM_PREV_RAID_ATK(
+        c, ac, card_dmg, boss_stunned, turn_image, notif, active, L
+    )
+    try:
+        ctx = _raid_spd_get_ctx(active)
+        # Cirno Fumo: +5% sát thương đánh thường
+        if ac.get("cirno_fumo") and card_dmg == base_p and base_p > 0:
+            card_dmg = int(card_dmg * 1.05)
+        if _t12_is(ac):
+            r = t12_combat_turn(ac, is_ace2=bool(ac.get("is_ace2")), skills_locked=bool(L.get("player_skills_locked")))
+            card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"]
+            if r["halve_skill_turns"] > 0:
+                ctx["t12_halve_skill_turns"] = max(ctx.get("t12_halve_skill_turns", 0), r["halve_skill_turns"])
+            if r["slow_turns"] > 0:
+                ctx["t12_slow_turns"] = max(ctx.get("t12_slow_turns", 0), r["slow_turns"])
+            if r["stun_turns"] > 0:
+                boss_stunned = True
+                if r["stun_turns"] >= 2:
+                    ctx["t12_freeze_extra"] = max(ctx.get("t12_freeze_extra", 0), r["stun_turns"] - 1)
+            if r["gohei_vuln"]:
+                ctx["gohei_vuln_rnd"] = ctx.get("last_rnd", 0)
+            if r["gif"] and not turn_image:
+                turn_image = r["gif"]
+            if r["logs"]:
+                txt = "\n".join(f"({c['username']}) {l}" for l in r["logs"])
+                notif = (notif + "\n" if notif else "") + txt
+            ac["t12_hp_mark"] = ac.get("current_hp", 0)
+        # Gohei +5% sát thương từ mọi nguồn trong turn này
+        if ctx.get("gohei_vuln_rnd") == ctx.get("last_rnd", -99) and card_dmg > 0:
+            card_dmg = int(card_dmg * 1.05)
+    except Exception as e:
+        print(f"[T12/FUMO] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+# Hook Raid Type-B (t7_jt_attack)
+_XM_PREV_JT_ATK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes, active):
+    base_p = ac.get("power", 0)
+    dmg = _XM_PREV_JT_ATK(c, ac, dmg, B, notes, active)
+    try:
+        ctx = _raid_spd_get_ctx(active, B)
+        if ac.get("cirno_fumo") and dmg == base_p and base_p > 0:
+            dmg = int(dmg * 1.05)
+        if _t12_is(ac):
+            r = t12_combat_turn(ac, is_ace2=bool(ac.get("is_ace2")), skills_locked=False)
+            dmg = int(dmg * r["multiplier"]) + r["bonus_dmg"]
+            if r["halve_skill_turns"] > 0:
+                ctx["t12_halve_skill_turns"] = max(ctx.get("t12_halve_skill_turns", 0), r["halve_skill_turns"])
+            if r["slow_turns"] > 0:
+                ctx["t12_slow_turns"] = max(ctx.get("t12_slow_turns", 0), r["slow_turns"])
+            if r["stun_turns"] > 0:
+                B["stunned"] = True
+                if r["stun_turns"] >= 2:
+                    ctx["t12_freeze_extra"] = max(ctx.get("t12_freeze_extra", 0), r["stun_turns"] - 1)
+            if r["gohei_vuln"]:
+                ctx["gohei_vuln_rnd"] = ctx.get("last_rnd", 0)
+            if r["gif"] and not B.get("gif"):
+                B["gif"] = r["gif"]
+            notes.extend(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t12_hp_mark"] = ac.get("current_hp", 0)
+        if ctx.get("gohei_vuln_rnd") == ctx.get("last_rnd", -99) and dmg > 0:
+            dmg = int(dmg * 1.05)
+    except Exception as e:
+        print(f"[T12/FUMO] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+# Hook Sau đòn Boss Raid: Glacier Shield & Dash / Snow Flight
+_XM_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _XM_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        is_norm = _t12_is_normal_boss_attack(boss_log)
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            if not _t12_is(ac):
+                continue
+            mark = ac.pop("t12_hp_mark", None)
+            st = ac.get("t12_state") or {}
+            if mark is not None and ac.get("current_hp", mark) < mark:
+                if st.get("glacier_shield"):
+                    ac["current_hp"] = mark
+                    st["glacier_shield"] = False
+                    extra.append(f"🛡️ {XMAS_CIRNO_EMOJI} **[#t12 Hero of Ice - Glacier Shield]** ({c['username']}) chặn đứng toàn bộ sát thương của Boss!")
+                elif is_norm and _t12_try_dodge_normal(ac, extra, c["username"]):
+                    ac["current_hp"] = mark
+    except Exception as e:
+        print(f"[T12] lỗi after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+# Hook Story
+_XM_PREV_STORY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    base_p = pc.get("power", 0)
+    card_dmg, guard, stun, gif = _XM_PREV_STORY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if pc.get("cirno_fumo") and card_dmg == base_p and base_p > 0:
+            card_dmg = int(card_dmg * 1.05)
+        if _t12_is(pc):
+            r = t12_combat_turn(pc, is_ace2=bool(pc.get("is_ace2")))
+            card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"]
+            if r["gohei_vuln"]:
+                card_dmg = int(card_dmg * 1.05)
+            if r["shield"]:
+                guard = True
+            if r["stun_turns"] > 0:
+                stun = True
+            gif = gif or r["gif"]
+            logs.extend(r["logs"])
+            if not guard and _t12_try_dodge_normal(pc, logs):
+                guard = True
+    except Exception as e:
+        print(f"[T12] lỗi story_apply: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+# Hook Battle & PvP
+def _t12_duel_hook(card, actions, fr):
+    name = fr.f_code.co_name
+    loc = fr.f_locals
+    enemy, own_stun = None, False
+    if name == "handle_battle" and loc.get("pc") is card:
+        enemy = loc.get("oc")
+        own_stun = bool(loc.get("stunned_pc"))
+    elif name == "run_pvp_match":
+        if loc.get("cc") is card:
+            enemy = loc.get("tc")
+            own_stun = bool(loc.get("c_stunned"))
+        elif loc.get("tc") is card:
+            enemy = loc.get("cc")
+            own_stun = bool(loc.get("t_stunned"))
+    if enemy is None or own_stun:
+        return
+    if card.get("cirno_fumo") and enemy.get("current_hp", 0) > 0:
+        fumo_extra = max(1, int(card.get("power", 0) * 0.05))
+        enemy["current_hp"] = max(0, enemy["current_hp"] - fumo_extra)
+    if not _t12_is(card):
+        return
+    r = t12_combat_turn(card, is_ace2=bool(card.get("is_ace2")), is_stunned=False)
+    actions.extend(r["logs"])
+    extra = int(card.get("power", 0) * (r["multiplier"] - 1.0)) + r["bonus_dmg"]
+    if r["gohei_vuln"]:
+        extra += max(1, int(card.get("power", 0) * 0.05))
+    if r["multiplier"] == 0.0:
+        # Icy-Hakkero miss: refund base damage
+        enemy["current_hp"] = min(enemy.get("max_hp", enemy.get("hp", 999999)), enemy.get("current_hp", 0) + card.get("power", 0))
+    elif extra > 0 and enemy.get("current_hp", 0) > 0:
+        enemy["current_hp"] = max(0, enemy["current_hp"] - extra)
+    if r["slow_turns"] > 0:
+        enemy["t12_spd_debuff"] = 0.20
+    if r["gif"] and not loc.get("turn_image") and globals().get("_FA_FRAME_OK"):
+        _fa_frame_write(fr, {"turn_image": r["gif"]})
+
+_XM_PREV_DUEL_DEF = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    out = _XM_PREV_DUEL_DEF(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if _t12_is(front) or front.get("cirno_fumo"):
+            fr = _xm_sys._getframe(1)
+            try:
+                _t12_duel_hook(front, actions, fr)
+            finally:
+                del fr
+    except Exception as e:
+        print(f"[T12] lỗi duel_defend: {e}", flush=True)
+    return out
+
+_XM_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    try:
+        if _t12_is(card) and mark is not None and card.get("current_hp", mark) < mark:
+            st = card.get("t12_state") or {}
+            if st.get("glacier_shield"):
+                card["current_hp"] = mark
+                st["glacier_shield"] = False
+                logs.append(f"🛡️ {XMAS_CIRNO_EMOJI} **[#t12 Hero of Ice - Glacier Shield]** Miễn toàn bộ sát thương trong turn này!")
+            elif incoming == base_power and _t12_try_dodge_normal(card, logs):
+                card["current_hp"] = mark
+        card.pop("t12_spd_debuff", None)
+    except Exception as e:
+        print(f"[T12] lỗi gaia_post: {e}", flush=True)
+    return _XM_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+
+_XM_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _XM_PREV_RESET(c)
+    for card in c.get("team_cards", []):
+        for k in ("t12_state", "t12_hp_mark", "t12_spd_debuff"):
+            card.pop(k, None)
+
+_XM_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t12_is(target_card) and not target_card.get("erased_skill"):
+        pool = [("t12_courage", "Courage Bar"), ("t12_dodge", "Dash / Snow Flight")]
+        if target_card.get("is_ace2"):
+            pool += [("t12_weapon", "Thay Đổi Vũ Khí"), ("t12_ray", "Frozen Ray"),
+                     ("t12_snow", "Extreme Snowstorm"), ("t12_heal", "Frost Heal"), ("t12_abszero", "Absolute Zero")]
+        else:
+            pool += [("t12_beam", "Cirno Freezing Beam"), ("t12_shield", "Cirno Glacier Shield")]
+        key, name = _xm_rand.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _XM_PREV_ERASE(target_card)
+
+# ---------------- /t translate, /evol, /check CHO #t12 HERO OF ICE ----------------
+_XM_PREV_TRANSLATE = handle_translate_shard
+async def handle_translate_shard(ctx_or_interaction, loai_shard: str = "seiki"):
+    key = str(loai_shard or "").lower().strip()
+    if key not in T12_SHARD_ALIASES:
+        return await _XM_PREV_TRANSLATE(ctx_or_interaction, loai_shard)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    shards = player.setdefault("shards", {})
+    cur = shards.get("hero_of_ice", 0)
+    card = CARDS_DATA["t12"]
+    if cur < T12_SHARDS_UNLOCK:
+        msg = f"❌ **Không đủ mảnh!** Bạn có **{cur}/{T12_SHARDS_UNLOCK} Ice of Hero Shards**."
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return
+    shards["hero_of_ice"] = cur - T12_SHARDS_UNLOCK
+    unl = player.setdefault("unlocked_cards", [])
+    if "t12" not in unl:
+        unl.append("t12")
+    inv = player.setdefault("inventory", {})
+    inv["t12"] = inv.get("t12", 0) + 1
+    save_player(player)
+    embed = discord.Embed(
+        title=f"❄️ QUY ĐỔI THÀNH CÔNG: HERO OF ICE - CIRNO {XMAS_CIRNO_EMOJI}!",
+        description=(
+            f"✨ **Chúc mừng {user.mention}!** Bạn đã dung hợp **{T12_SHARDS_UNLOCK} Ice of Hero Shards**!\n\n"
+            f"🎴 **THẺ NHẬN ĐƯỢC:** **[T] #t12 Hero of Ice - Cirno**\n"
+            f"• ⚔️ ATK **{card['power']:,}** | ❤️ HP **{card['hp']:,}** | ⚡ SPD **{T12_BASE_SPEED:,}**\n"
+            f"• ❄️ **Courage Bar:** +1 Courage/turn (+5% ATK bền vững tối đa +25% & hồi 5% HP/lv, max Lv.5)\n"
+            f"• 💨 **Dash (15%):** Né đòn đánh thường\n"
+            f"• 🧊 **Cirno Freezing Beam (20%, 3 Courage):** ×2 ATK & giảm 50% tỉ lệ dùng chiêu địch 2 turn\n"
+            f"• 🛡️ **Cirno Glacier Shield (20%, 2 Courage):** Miễn toàn bộ sát thương trong turn\n\n"
+            f"📦 **Mảnh còn lại:** `{shards['hero_of_ice']}` | 🎒 **Kho thẻ:** `{inv['t12']}` lá"
+        ),
+        color=0x38BDF8
+    )
+    embed.set_image(url=T12_CARD_GIF)
+    embed.set_footer(text="Dùng /team add id_the:t12 để đưa Hero of Ice vào đội hình • /evol t12 để lên Ace 2!")
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed)
+    else:
+        await ctx_or_interaction.send(embed=embed)
+
+def execute_hero_of_ice_ace2(player):
+    if is_card_ace2(player, "t12"):
+        return False, "⚠️ **[#t12] Hero of Ice - Cirno** đã đạt **Ace 2 ⭐⭐** từ trước rồi!", None
+    if not is_card_unlocked(player, "t12") and player.get("inventory", {}).get("t12", 0) <= 0:
+        return False, (
+            f"❌ **Bạn chưa mở khóa thẻ [#t12] Hero of Ice (Ace 1)!**\n"
+            f"• Thu thập **{T12_SHARDS_UNLOCK} Ice of Hero Shards** rồi dùng `/t translate loai_shard:hero_of_ice` trước."
+        ), None
+    shards = player.setdefault("shards", {})
+    items = player.setdefault("items", {})
+    cur_s = shards.get("hero_of_ice", 0)
+    cur_pb = items.get("picture_book", 0)
+    missing = []
+    if cur_s < T12_SHARDS_ACE2:
+        missing.append(f"• ❄️ Ice of Hero Shards: `{cur_s}/{T12_SHARDS_ACE2}`")
+    if cur_pb < 1:
+        missing.append(f"• 📖 Picture Book: `{cur_pb}/1` *(rơi từ Nightmare Miko hoặc hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026)*")
+    if missing:
+        return False, "❌ **Chưa đủ nguyên liệu tiến hóa [#t12] Hero of Ice Ace 2!**\n" + "\n".join(missing), None
+    shards["hero_of_ice"] = cur_s - T12_SHARDS_ACE2
+    items["picture_book"] = cur_pb - 1
+    player.setdefault("evolutions", {})["t12"] = 2
+    save_player(player)
+    embed = discord.Embed(
+        title=f"🌟 TIẾN HÓA THÀNH CÔNG: [#t12] HERO OF ICE - ACE 2 ⭐⭐ {XMAS_CIRNO_EMOJI}!",
+        description=(
+            "❄️ **ANH HÙNG BĂNG GIÁ THỨC TỈNH — MỞ KHÓA BỘ KỸ NĂNG ACE 2:**\n\n"
+            "• ❄️ **Courage Bar (Nâng cấp):** Tối đa **Lv.9**, buff ATK tích lũy lên tới **+45%** *(không mất khi dùng skill)*!\n"
+            "• 💨 **Snow Flight (25%):** Né đòn đánh thường & miễn sát thương!\n"
+            "• 🔄 **Thay Đổi Vũ Khí (10%):** Hoán đổi *Secret Manual / Icy-Hakkero / Hero's Emblem / Gohei*!\n"
+            "• ❄️⚡ **Frozen Ray (15%, 3 Courage):** ×2 ATK & giảm 50% tỉ lệ dùng chiêu địch 2 turn!\n"
+            "• 🌨️ **Extreme Snowstorm (15%, 2 Courage):** ×1 ATK & giảm 20% SPD địch 2 turn!\n"
+            "• 💚 **Frost Heal (15%, 1 Courage, max 3):** Hồi 10% HP tối đa!\n"
+            "• 🧊💥 **Absolute Zero (10%, 2 Courage, max 2):** ×1.5 ATK & đóng băng địch 2 turn!\n\n"
+            f"📉 **Chi phí:** {T12_SHARDS_ACE2} Ice of Hero Shards (còn `{shards['hero_of_ice']}`) + 1 Picture Book (còn `{items['picture_book']}`)\n"
+            "💪 **Buff Ace 2:** +300 ATK | +300 HP | +100 SPD vĩnh viễn!"
+        ),
+        color=0x38BDF8
+    )
+    embed.set_image(url=T12_EVOL_GIF)
+    embed.set_footer(text="Touhou Evolution System • Hero of Ice Ace 2 Activated • Card ID #t12")
+    return True, "", embed
+
+_XM_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower() in ("t12", "hero_of_ice", "ice_of_hero", "heroofice", "iceofhero", "hero_ice"):
+        return execute_hero_of_ice_ace2(player)
+    return _XM_PREV_EXEC_EVOL(player, cid)
+
+_XM_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t12" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        items = player.get("items", {}) or {}
+        own = is_card_unlocked(player, "t12") or inv.get("t12", 0) > 0
+        have_s = shards.get("hero_of_ice", 0)
+        have_pb = items.get("picture_book", 0)
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t12] Hero of Ice - Cirno (Ace 1)"),
+            _rq(have_s >= T12_SHARDS_ACE2, f"Ice of Hero Shards: {have_s}/{T12_SHARDS_ACE2}"),
+            _rq(have_pb >= 1, f"Picture Book 📖: {have_pb}/1"),
+        ]
+        if _raw_ace2(player, "t12"):
+            return rows, ("done" if is_card_ace2(player, "t12") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _XM_PREV_EVOL_REQ(player, key, stage)
+
+class HeroOfIceCardView(discord.ui.View):
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.back_index = back_index
+        self.show_ace = show_ace
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        if self.show_ace:
+            toggle = discord.ui.Button(label="⭐ Xem Bản Ace 1", style=discord.ButtonStyle.secondary, emoji="🔄", row=0)
+        else:
+            toggle = discord.ui.Button(label="🌟 Xem Ace 2 ⭐⭐", style=discord.ButtonStyle.success, emoji="✨", row=0)
+        toggle.callback = self.on_toggle
+        self.add_item(toggle)
+        back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
+        back.callback = self.on_back
+        self.add_item(back)
+
+    def get_embed(self):
+        card = CARDS_DATA["t12"]
+        player = get_player(self.user_id) if self.user_id else None
+        lvl = player.get("level", 1) if player else 1
+        owned = player.get("inventory", {}).get("t12", 0) if player else 0
+        shards = player.get("shards", {}).get("hero_of_ice", 0) if player else 0
+        pbooks = player.get("items", {}).get("picture_book", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = card["power"] + (ACE_POWER_BUFF if ace else 0)
+        hp = card["hp"] + (ACE_HP_BUFF if ace else 0)
+        spd_base = get_card_speed("t12", 1, evo)
+        spd_team = get_card_speed("t12", lvl, evo)
+        embed = discord.Embed(
+            title=f"🌟 [Ace 2 ⭐⭐] #t12 HERO OF ICE - CIRNO {XMAS_CIRNO_EMOJI}" if ace else f"❄️ [THẺ ĐẶC BIỆT NHÓM T] #t12 HERO OF ICE - CIRNO {XMAS_CIRNO_EMOJI}",
+            description=(
+                "🔥 **Đang xem: ACE 2 ⭐⭐** *(+300 ATK / +300 HP / +100 SPD)*\n"
+                f"📖 Yêu cầu tiến hóa: **{T12_SHARDS_ACE2} Ice of Hero Shards** + **1 Picture Book** (`/evol t12`)"
+                if ace else
+                f"✨ Mở khóa bằng **{T12_SHARDS_UNLOCK} Ice of Hero Shards** (`/t translate loai_shard:hero_of_ice`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐!**"
+            ),
+            color=0x38BDF8
+        )
+        embed.set_image(url=T12_EVOL_GIF if ace else T12_CARD_GIF)
+        embed.add_field(
+            name="⚔️ SỨC MẠNH & CHỈ SỐ:",
+            value=(
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_base:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_team:,}` SPD"
+            ),
+            inline=False
+        )
+        if not ace:
+            embed.add_field(
+                name="❄️ NỘI TẠI & KỸ NĂNG (ACE 1):",
+                value=(
+                    "• ❄️ **Courage Bar:** +1 Courage/turn (max Lv.5). Nhận **+5% ATK** *(không mất khi tụt Courage, tối đa +25%)* & hồi **5% HP tối đa**/lv.\n"
+                    "• 💨 **Dash (15%):** Né đòn đánh thường *(không né skill)*.\n"
+                    "• 🧊 **Cirno Freezing Beam (20%, tốn 3 Courage):** ×2 ATK & giảm 50% tỉ lệ dùng chiêu đối thủ trong 2 lượt.\n"
+                    "• 🛡️ **Cirno Glacier Shield (20%, tốn 2 Courage):** Miễn toàn bộ sát thương trong turn đó."
+                ),
+                inline=False
+            )
+        else:
+            embed.add_field(
+                name="🌟 NỘI TẠI & KỸ NĂNG (ACE 2 ⭐⭐):",
+                value=(
+                    "• ❄️ **Courage Bar:** +1 Courage/turn (max Lv.9). Buff **+5% ATK** bền vững (tối đa **+45%**) & hồi **5% HP**/lv.\n"
+                    "• 💨 **Snow Flight (25%):** Né đòn đánh thường *(không né skill)*.\n"
+                    "• 🔄 **Thay Đổi Vũ Khí (10%):** *Secret Manual* (cơ bản) | *Icy-Hakkero* (×1.5 đánh thường, 20% hụt) | *Hero's Emblem* (+5% ATK đốt đánh thường) | *Gohei* (+5% ST nhận từ mọi nguồn trong turn).\n"
+                    "• ❄️⚡ **Frozen Ray (15%, 3 Courage):** ×2 ATK & giảm 50% tỉ lệ dùng chiêu địch 2 turn.\n"
+                    "• 🌨️ **Extreme Snowstorm (15%, 2 Courage):** ×1 ATK & giảm 20% SPD địch 2 turn.\n"
+                    "• 💚 **Frost Heal (15%, 1 Courage, max 3):** Hồi 10% HP tối đa.\n"
+                    "• 🧊💥 **Absolute Zero (10%, 2 Courage, max 2):** ×1.5 ATK & đóng băng địch 2 turn."
+                ),
+                inline=False
+            )
+        embed.set_footer(text=f"Sở hữu: {owned} lá • Ice of Hero Shards: {shards} • Picture Book: {pbooks}")
+        return embed
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
+
+    async def on_back(self, interaction: discord.Interaction):
+        v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
+        await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
+
+_XM_PREV_CHECK = handle_check_character
+async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
+    s = str(nhan_vat or "").strip().lower().replace("#", "").replace(" ", "")
+    if s in ("t12", "hero_of_ice", "ice_of_hero", "heroofice", "iceofhero", "cirno_t", "hero_ice", "ice_hero"):
+        user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+        hv = HeroOfIceCardView(user.id, 0)
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            await ctx_or_interaction.response.send_message(embed=hv.get_embed(), view=hv)
+        else:
+            await ctx_or_interaction.send(embed=hv.get_embed(), view=hv)
+        return
+    return await _XM_PREV_CHECK(ctx_or_interaction, nhan_vat)
+
+try:
+    _RG_LOOP_FUNCS.add("_nm_run_phase")
+    _FA_MODE_FUNCS.add("_nm_run_phase")
+except Exception:
+    pass
+
+
+# ==============================================================================
+# 4. EVENT BOSS POWER SCALING (ÁP DỤNG CHO MỌI EVENT BOSS) + NIGHTMARE MIKO
+# ==============================================================================
+NIGHTMARE_MIKO_P1_CONFIG = _ScaledBossCfg({
+    "id": "nightmare_miko",
+    "name": "Nightmare Miko - Vu Nữ Ác Mộng",
+    "hp": 98000,
+    "power": 8500,
+    "max_players": 10,
+    "image": NM_BOSS_GIF,
+})
+NIGHTMARE_MIKO_P2_CONFIG = _ScaledBossCfg({
+    "id": "nightmare_miko_p2",
+    "name": "Nightmare Nun (Phase 2)",
+    "hp": 250000,
+    "power": 18000,
+    "max_players": 10,
+    "image": NM_BOSS_GIF,
+})
+
+def _ev_scale_wrapper(fn, boss_type_key: str):
+    async def _wrapped(channel, raid_data):
+        lv = _bs_top_level(raid_data)
+        multi = len(raid_data.get("participants") or []) >= 2
+        tok_lv = _BOSS_LVL.set(lv)
+        tok_m = _BOSS_MULTI.set(multi)
+        tok_r = _RG_RAID_CTX.set(True)
+        try:
+            if lv > 1:
+                try:
+                    rd_copy = dict(raid_data)
+                    rd_copy.setdefault("boss_type", boss_type_key)
+                    emb = _lv_notice_embed(rd_copy, lv)
+                    if multi:
+                        emb.description += f"\n👥 Raid có **từ 2 người**: buff máu Boss **×{BOSS_LV_HP_MULT_MULTI:g}** (+{int(get_level_hp_buff(lv) * BOSS_LV_HP_MULT_MULTI):,} HP)!"
+                    await channel.send(embed=emb)
+                except Exception:
+                    pass
+            return await fn(channel, raid_data)
+        finally:
+            _RG_RAID_CTX.reset(tok_r)
+            _BOSS_MULTI.reset(tok_m)
+            _BOSS_LVL.reset(tok_lv)
+    return _wrapped
+
+# Bật Power Scaling chính thức cho Kizuna & Sukuna Event Boss!
+execute_event_raid = _ev_scale_wrapper(execute_event_raid, "kizuna_event")
+execute_sukuna_raid = _ev_scale_wrapper(execute_sukuna_raid, "sukuna")
+
+def _nm_grant_xp_mult(p: dict, mult: float) -> int:
+    _l, xp_in, needed, _r = get_level_progress(p.get("xp", 0), p.get("prestige", 0))
+    base_xp = xp_in if xp_in > 0 else max(500, needed // 5)
+    gain = int(base_xp * mult)
+    if gain > 0:
+        p["xp"] = p.get("xp", 0) + gain
+    return gain
+
+def _nm_phase1_drops(p: dict) -> list:
+    got = []
+    items = p.setdefault("items", {})
+    shards = p.setdefault("shards", {})
+    ice = _xm_rand.randint(1, 20)
+    items["ice_shard"] = items.get("ice_shard", 0) + ice
+    got.append(f"❄️ **+{ice} Mảnh Băng** (100%)")
+    if _xm_rand.random() < 0.90:
+        p["pull_tickets"] = p.get("pull_tickets", 0.0) + 30.0
+        got.append("🎟️ **+30 Vé Pull** (90%)")
+    if _xm_rand.random() < 0.60:
+        p["pull_tickets"] = p.get("pull_tickets", 0.0) + 20.0
+        got.append("🎟️ **+20 Vé Pull** (60%)")
+    if _xm_rand.random() < 0.60:
+        g = _nm_grant_xp_mult(p, 2.0)
+        got.append(f"✨ **+{g:,} XP** (60% • ×2 XP hiện tại)")
+    if _xm_rand.random() < 0.07:
+        shards["hero_of_ice"] = shards.get("hero_of_ice", 0) + 1
+        got.append("❄️ **+1 Ice of Hero Shard** (7%)")
+    if _xm_rand.random() < 0.01:
+        items["picture_book"] = items.get("picture_book", 0) + 1
+        got.append("📖 **+1 Picture Book** (1% SIÊU HIẾM!)")
+    return got
+
+def _nm_phase2_drops(p: dict) -> list:
+    got = []
+    items = p.setdefault("items", {})
+    shards = p.setdefault("shards", {})
+    ice = _xm_rand.randint(10, 20)
+    items["ice_shard"] = items.get("ice_shard", 0) + ice
+    got.append(f"❄️ **+{ice} Mảnh Băng** (100%)")
+    if _xm_rand.random() < 0.80:
+        p["pull_tickets"] = p.get("pull_tickets", 0.0) + 50.0
+        got.append("🎟️ **+50 Vé Pull** (80%)")
+    if _xm_rand.random() < 0.60:
+        p["pull_tickets"] = p.get("pull_tickets", 0.0) + 30.0
+        got.append("🎟️ **+30 Vé Pull** (60%)")
+    if _xm_rand.random() < 0.60:
+        g = _nm_grant_xp_mult(p, 2.5)
+        got.append(f"✨ **+{g:,} XP** (60% • ×2.5 XP hiện tại)")
+    if _xm_rand.random() < 0.10:
+        shards["hero_of_ice"] = shards.get("hero_of_ice", 0) + 1
+        got.append("❄️ **+1 Ice of Hero Shard** (10%)")
+    if _xm_rand.random() < 0.03:
+        items["picture_book"] = items.get("picture_book", 0) + 1
+        got.append("📖 **+1 Picture Book** (3% SIÊU HIẾM!)")
+    return got
+
+def _nm_apply_boss_hit(active, dmg_each: int, B: dict, rounds: int, is_normal: bool, boss_label: str) -> str:
+    log_lines = []
+    for c in active:
+        ac = c["team_cards"][c["current_card_index"]]
+        invul = False
+        if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _xm_rand.random() < 0.10:
+            invul = True
+            log_lines.append(f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương!")
+        elif ac["cid"] == 15 and ac.get("is_ace2") and not c.get("reimu_invul_used") and _xm_rand.random() < 0.40:
+            c["reimu_invul_used"] = True
+            invul = True
+            B["gif"] = B["gif"] or EVOL_CONFIG[15]["skill_gif"]
+            log_lines.append(f"🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!")
+        elif str(ac["cid"]).lower() == "t1" and (
+            c.get("seiki_invul_turn") == rounds
+            or (not c.get("seiki_seal_used") and not ac.get("is_ace2") and _xm_rand.random() < 0.40)
+        ):
+            c["seiki_seal_used"] = True
+            c["seiki_used_turn"] = rounds
+            invul = True
+            B["gif"] = B["gif"] or T1_SEAL_GIF
+            log_lines.append(f"🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!")
+        elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+            invul = True
+            ref = int(dmg_each * 0.60)
+            if not B.get("innate_active"):
+                # Good Sleep cap in Phase 2
+                cap_rem = B.get("good_sleep_rem")
+                if cap_rem is not None:
+                    ref = min(ref, cap_rem)
+                    B["good_sleep_rem"] = max(0, cap_rem - ref)
+                B["hp"] = max(0, B["hp"] - ref)
+                c["total_dmg"] += ref
+            log_lines.append(f"🛡️ **[Ace 2] [#t3] Kizuna** ({c['username']}) duy trì **Wonder Guard**! Phản **{ref:,} DMG**!")
+        if not invul:
+            if str(ac["cid"]).lower() == "t2":
+                adapt = min(0.90, c.get("mahoraga_adapt_turns", 1) * 0.05)
+                taken = int(dmg_each * (1.0 - adapt))
+                ac["current_hp"] -= taken
+                log_lines.append(f"🛡️ **[#t2] Mahoraga** ({c['username']}) Thích Nghi (-{int(adapt*100)}%), nhận **{taken:,} DMG**!")
+            else:
+                ac["current_hp"] -= dmg_each
+    return ("\n" + "\n".join(log_lines)) if log_lines else ""
+
+async def _nm_run_phase(channel, battle_msg, combatants, phase: int, all_turns: list):
+    cfg = NIGHTMARE_MIKO_P1_CONFIG if phase == 1 else NIGHTMARE_MIKO_P2_CONFIG
+    max_hp = cfg["hp"]
+    power = cfg["power"]
+    boss_name = "Nightmare Miko" if phase == 1 else "Nightmare Nun (P2)"
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
+        "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
+        "true_cap": int(max_hp * 0.50), "true_accum": 0,
+        "boss_type": "nightmare_miko", "boss_name": boss_name, "active": [],
+        "innate_active": False, "good_sleep_rem": None,
+    }
+    # Phase 1 state
+    orb_hp = 0
+    orb_turns = 0
+    innate_turns = 0
+    # Phase 2 state
+    sheep_hp = 0
+    sheep_turns = 0
+    scarlet_cd = 0
+    vision_turns = 0
+    dreamend_cd = 0
+    ruler_uses = 0
+    clones = []         # list of summoned clone dicts
+    seen_cards = {}     # key -> card snapshot (alive or dead)
+
+    rounds = 0
+    max_rounds = 45
+    while B["hp"] > 0 and rounds < max_rounds:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        B["active"] = active
+        B["gif"] = None
+        B["stunned"] = False
+        B["locked_now"] = B["fate"] > 0
+        if B["locked_now"]:
+            B["fate"] -= 1
+        B["innate_active"] = (innate_turns > 0)
+        good_sleep_cap = int(max_hp * 0.20) if phase == 2 else None
+        B["good_sleep_rem"] = good_sleep_cap
+
+        # Ghi nhận mọi thẻ bài đã xuất hiện trên sân (phục vụ Ruler of Dreams)
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            ckey = (c["uid"], c["current_card_index"])
+            if ckey not in seen_cards:
+                seen_cards[ckey] = {
+                    "cid": ac["cid"], "name": ac["name"], "owner": c["username"],
+                    "power": ac["power"], "max_hp": ac["max_hp"], "current_hp": ac["max_hp"],
+                    "is_ace2": bool(ac.get("is_ace2")), "level": c.get("level", 1)
+                }
+
+        notes = []
+        boss_fx = []
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _xm_rand.random() < 0.20 and not B["innate_active"]:
+                md = power
+                if B["good_sleep_rem"] is not None:
+                    md = min(md, B["good_sleep_rem"])
+                    B["good_sleep_rem"] -= md
+                B["hp"] = max(0, B["hp"] - md)
+                boss_fx.append(f"🌀 **[Red Eye Mind]** Boss tự gây **{md:,} DMG** lên mình!")
+        if B["molten"] > 0:
+            B["molten"] -= 1
+            if not B["innate_active"]:
+                ab, B["true_accum"], _ = apply_raid_true_damage(int(max_hp * 0.02), B["true_accum"], B["true_cap"], "Mặt Đất Nung Chảy")
+                if B["good_sleep_rem"] is not None:
+                    ab = min(ab, B["good_sleep_rem"])
+                    B["good_sleep_rem"] -= ab
+                if ab > 0:
+                    B["hp"] = max(0, B["hp"] - ab)
+                    boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Boss gây **{ab:,} DMG**!")
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            boss_fx.append("🌙 **[Gensokyo's Nightmare]** Miễn nhiễm hoàn toàn Perfect Freeze!")
+        if B["ice"] > 0:
+            B["ice"] -= 1
+            if _xm_rand.random() < 0.40:
+                B["stunned"] = True
+                boss_fx.append("❄️ **[Ice spear]** Giáo băng cầm chân Boss (40%)!")
+
+        _ord = _raid_turn_order(active, "nightmare_miko", boss_name, phase, rounds, B=B)
+        notes.extend(_ord["notes"])
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        ctx = _ord["ctx"]
+
+        round_dmg_total = 0
+        turn_atk_lines = []
+        good_sleep_triggered = False
+
+        def _nm_deal_to_boss(raw_dmg: int, attacker_c: dict, ac: dict, tag_o: str):
+            nonlocal orb_hp, sheep_hp, round_dmg_total, good_sleep_triggered
+            # Dream World's End (Phase 2): 40% hụt (kể cả skill!)
+            if phase == 2 and vision_turns > 0 and _xm_rand.random() < 0.40:
+                turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): 🌫️ **HỤT ĐÒN (40% - Dream World's End)**!")
+                return
+            # Innate Dream (Phase 1): bất tử
+            if phase == 1 and innate_turns > 0:
+                turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): **{raw_dmg:,} DMG** → ✨ Bị **Innate Dream** bất tử hóa (0 DMG)!")
+                return
+            # Scarlet Nightmare Sheep (Phase 2): tank trọn sát thương
+            if phase == 2 and sheep_turns > 0 and sheep_hp > 0:
+                abs_d = min(sheep_hp, raw_dmg)
+                sheep_hp -= abs_d
+                rem = raw_dmg - abs_d
+                if sheep_hp <= 0:
+                    boss_fx.append("🐑 Đàn cừu **Scarlet Nightmare** đã bị đánh tan!")
+                if rem <= 0:
+                    turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): **{raw_dmg:,} DMG** → 🐑 Đàn cừu hấp thụ toàn bộ *(còn `{sheep_hp:,}` HP)*!")
+                    return
+                raw_dmg = rem
+            # Yin-Yang Asuka-i (Phase 1): hấp thụ 80% sát thương
+            if phase == 1 and orb_turns > 0 and orb_hp > 0:
+                to_orb = int(raw_dmg * 0.80)
+                to_boss = raw_dmg - to_orb
+                abs_orb = min(orb_hp, to_orb)
+                orb_hp -= abs_orb
+                to_boss += (to_orb - abs_orb)
+                B["hp"] = max(0, B["hp"] - to_boss)
+                round_dmg_total += to_boss
+                attacker_c["total_dmg"] += to_boss
+                extra_orb = f" *(2 cầu Yin-Yang hấp thụ {abs_orb:,}, còn `{orb_hp:,}` HP)*"
+                turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): xuyên qua gây **{to_boss:,} DMG**{extra_orb}")
+                return
+            # Clone ally splash (Phase 2): nếu có bản sao, 25% đòn dội sang bản sao gần nhất để đội có thể tiêu diệt
+            alive_clones = [cl for cl in clones if cl["current_hp"] > 0]
+            if alive_clones:
+                splash = int(raw_dmg * 0.25)
+                alive_clones[0]["current_hp"] = max(0, alive_clones[0]["current_hp"] - splash)
+                if alive_clones[0]["current_hp"] <= 0:
+                    boss_fx.append(f"💥 Bản sao **{alive_clones[0]['name']}** đã bị tiêu diệt!")
+            # Good Sleep cap (Phase 2): không mất quá 20% max HP / turn (kể cả sát thương chuẩn!)
+            applied = raw_dmg
+            if B["good_sleep_rem"] is not None:
+                if applied > B["good_sleep_rem"]:
+                    applied = B["good_sleep_rem"]
+                    good_sleep_triggered = True
+                B["good_sleep_rem"] = max(0, B["good_sleep_rem"] - applied)
+            B["hp"] = max(0, B["hp"] - applied)
+            round_dmg_total += applied
+            attacker_c["total_dmg"] += applied
+            turn_atk_lines.append(f"• [{tag_o}] **{ac['name']}** ({attacker_c['username']}): gây **{applied:,} DMG**!")
+
+        def _nm_run_raider(c, is_slow: bool):
+            if B["hp"] <= 0:
+                return
+            ac = c["team_cards"][c["current_card_index"]]
+            if is_slow and ac["current_hp"] <= 0:
+                turn_atk_lines.append(
+                    f"💀 **{ac['name']}** ({c['username']}) bị hạ trước lượt (SPD `{ac.get('_raid_spd_val', 0):,}` < Boss `{_ord['boss_spd']:,}`) → không kịp ra đòn!"
+                )
+                return
+            was_stun = B["stunned"]
+            hp_before = B["hp"]
+            if ac["cid"] == 18 and ac.get("is_ace2") and not c.get("sakuya_stun_used") and not B["stunned"]:
+                if _xm_rand.random() < 0.40:
+                    c["sakuya_stun_used"] = True
+                    B["stunned"] = True
+                    B["gif"] = EVOL_CONFIG[18]["skill_gif"]
+                    notes.append(f"⏳ **[Ace 2] [#20] Sakuya** ({c['username']}) kích hoạt **Thời Gian Đóng Băng** (40%)!")
+            dmg = jt_card_attack(c, ac, rounds, B, notes)
+            # Kiểm tra sát thương trực tiếp (Flandre / Seiki Bóng Khái Niệm) có vượt trần Good Sleep hoặc trúng Innate Dream không
+            direct_lost = hp_before - B["hp"]
+            if direct_lost > 0:
+                if phase == 1 and innate_turns > 0:
+                    B["hp"] = hp_before
+                elif B["good_sleep_rem"] is not None:
+                    allowed = min(direct_lost, B["good_sleep_rem"])
+                    if allowed < direct_lost:
+                        B["hp"] = hp_before - allowed
+                        good_sleep_triggered = True
+                    B["good_sleep_rem"] = max(0, B["good_sleep_rem"] - allowed)
+            if is_slow and B["stunned"] and not was_stun:
+                B["stunned"] = False
+                _raid_slow_defer_stun(ctx, notes)
+            _nm_deal_to_boss(dmg, c, ac, "🐢Sau Boss" if is_slow else "⚡Trước Boss")
+
+        # 1) Nhóm raider NHANH HƠN Boss
+        for c in _ord["fast"]:
+            _nm_run_raider(c, is_slow=False)
+
+        # 2) Lượt của Boss
+        _raid_mark_hp_for_boss(active)
+        skill_rate_mult = 0.5 if ctx.get("t12_halve_skill_turns", 0) > 0 else 1.0
+        if ctx.get("t12_halve_skill_turns", 0) > 0:
+            ctx["t12_halve_skill_turns"] -= 1
+            boss_fx.append(f"🧊 **[Freezing Beam / Frozen Ray]** Tỉ lệ tung chiêu của Boss bị **giảm một nửa** trong hiệp này!")
+
+        action_log = ""
+        innate_cast_now = False
+        orb_cast_now = False
+        sheep_cast_now = False
+        vision_cast_now = False
+
+        if B["hp"] <= 0:
+            action_log = f"💥 **{boss_name} đã bị đánh gục!**"
+        elif B["stunned"]:
+            action_log = f"❄️ **{boss_name}** bị đóng băng / choáng, mất lượt phản công!"
+        else:
+            num_f = max(1, len(active))
+            if phase == 1:
+                inn_mult = 2.0 if innate_turns > 0 else 1.0
+                opts = []
+                if not B["locked_now"]:
+                    if B["erased"] != "innate_dream" and innate_turns <= 0:
+                        opts.append(("innate", 0.10 * skill_rate_mult))
+                    if B["erased"] != "dragon_circle":
+                        opts.append(("dragon", 0.25 * skill_rate_mult))
+                    if B["erased"] != "yinyang" and orb_turns <= 0:
+                        opts.append(("yinyang", 0.20 * skill_rate_mult))
+                _xm_rand.shuffle(opts)
+                chosen = "normal"
+                for k_s, ch in opts:
+                    if _xm_rand.random() < ch:
+                        chosen = k_s
+                        break
+                if chosen == "innate":
+                    innate_turns = 2
+                    innate_cast_now = True
+                    B["innate_active"] = True
+                    B["gif"] = NM_INNATE_GIF
+                    tot = int(power * 2.0)
+                    each = max(100, tot // num_f)
+                    action_log = (
+                        f"✨ **[ULTIMATE] Nightmare Miko** kích hoạt **\"Innate Dream\" (10%)**! "
+                        f"Tiến vào trạng thái **BẤT TỬ & ×2 SÁT THƯƠNG trong 2 turns**!\n"
+                        f"⚔️ Đòn đánh cường hóa **×2 ({tot:,} DMG)**, chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, False, boss_name)
+                elif chosen == "dragon":
+                    B["gif"] = NM_DRAGON_GIF
+                    tot = int(power * 3.0 * inn_mult)
+                    each = max(100, tot // num_f)
+                    inn_txt = " *(×2 Innate Dream!)*" if inn_mult > 1 else ""
+                    action_log = (
+                        f"🐉 **[KỸ NĂNG] Nightmare Miko** thi triển **Divine Arts \"Omnidirectional Dragon-Slaying Circle\" (25%)**! "
+                        f"Phóng linh cầu gây **×3 ATK{inn_txt} ({tot:,} DMG)**, chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, False, boss_name)
+                elif chosen == "yinyang":
+                    orb_hp = int(max_hp * 0.50)
+                    orb_turns = 2
+                    orb_cast_now = True
+                    B["gif"] = NM_YINYANG_GIF
+                    tot = int(power * inn_mult)
+                    each = max(100, tot // num_f)
+                    action_log = (
+                        f"☯️ **[KỸ NĂNG] Nightmare Miko** kích hoạt **Treasure \"Yin-Yang Asuka-i\" (20%)**! "
+                        f"Triệu hồi 2 quả cầu Yin-Yang khổng lồ (**{orb_hp:,} HP**, hấp thụ **80% sát thương** trong 2 turn)!\n"
+                        f"⚔️ Đồng thời đánh thường chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, True, boss_name)
+                else:
+                    tot = int(power * inn_mult)
+                    each = max(100, tot // num_f)
+                    inn_txt = " *(×2 Innate Dream!)*" if inn_mult > 1 else ""
+                    action_log = f"⚔️ **Nightmare Miko** đánh thường **{tot:,} DMG{inn_txt}**, chia đều **{each:,} DMG** lên {num_f} thẻ tiền tuyến!"
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, True, boss_name)
+            else:
+                # Phase 2: Nightmare Nun
+                opts = []
+                if not B["locked_now"]:
+                    if B["erased"] != "dream_end" and dreamend_cd <= 0:
+                        opts.append(("dream_end", 0.09 * skill_rate_mult))
+                    if B["erased"] != "ruler" and ruler_uses < 2 and seen_cards:
+                        opts.append(("ruler", 0.10 * skill_rate_mult))
+                    if B["erased"] != "scarlet" and scarlet_cd <= 0 and sheep_turns <= 0:
+                        opts.append(("scarlet", 0.25 * skill_rate_mult))
+                    if B["erased"] != "ultramarine":
+                        opts.append(("ultramarine", 0.25 * skill_rate_mult))
+                _xm_rand.shuffle(opts)
+                chosen = "normal"
+                for k_s, ch in opts:
+                    if _xm_rand.random() < ch:
+                        chosen = k_s
+                        break
+                if chosen == "dream_end":
+                    vision_turns = 2
+                    dreamend_cd = 2
+                    vision_cast_now = True
+                    B["gif"] = NM_DREAMEND_GIF
+                    tot = int(power * 2.5)
+                    each = max(100, tot // num_f)
+                    action_log = (
+                        f"🌫️ **[KỸ NĂNG] Nightmare Nun** kích hoạt **Dream World's End (9%)**! "
+                        f"Gây **×2.5 ATK ({tot:,} DMG)** chia đều **{each:,} DMG** và giảm tầm nhìn khiến mọi đòn tấn công vào Boss có **40% bị HỤT** trong **2 turns**!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, False, boss_name)
+                elif chosen == "ruler":
+                    ruler_uses += 1
+                    picked = dict(_xm_rand.choice(list(seen_cards.values())))
+                    picked["current_hp"] = picked["max_hp"]
+                    clones.append(picked)
+                    each = max(100, power // num_f)
+                    action_log = (
+                        f"🪞 **[KỸ NĂNG] Nightmare Nun** thi triển **Ruler of Dreams (10% • Lần {ruler_uses}/2)**! "
+                        f"Triệu hồi bản sao **{picked['name']}** (❤️ `{picked['max_hp']:,}` HP | ⚔️ `{picked['power']:,}` ATK) làm đồng minh!\n"
+                        f"⚔️ Boss đánh thường chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, True, boss_name)
+                elif chosen == "scarlet":
+                    sheep_hp = int(max_hp * 0.30)
+                    sheep_turns = 1
+                    scarlet_cd = 1
+                    sheep_cast_now = True
+                    B["gif"] = NM_SCARLET_GIF
+                    each = max(100, power // num_f)
+                    action_log = (
+                        f"🐑 **[KỸ NĂNG] Nightmare Nun** tung **Dream Sign \"Scarlet Nightmare\" (25%)**! "
+                        f"Gây **×1 ATK** (chia đều **{each:,} DMG**) và triệu hồi đàn cừu (**{sheep_hp:,} HP**) tank trọn sát thương trong 1 turn!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, False, boss_name)
+                elif chosen == "ultramarine":
+                    tot = int(power * 2.0)
+                    each = max(100, tot // num_f)
+                    action_log = (
+                        f"🌕 **[KỸ NĂNG] Nightmare Nun** xả **Moon Sign \"Ultramarine Lunatic Dream\" (25%)**! "
+                        f"Loạt đạn dày đặc gây **×2 ATK ({tot:,} DMG)**, chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    )
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, False, boss_name)
+                else:
+                    each = max(100, power // num_f)
+                    action_log = f"⚔️ **Nightmare Nun** đánh thường **{power:,} DMG**, chia đều **{each:,} DMG** lên {num_f} thẻ!"
+                    action_log += _nm_apply_boss_hit(active, each, B, rounds, True, boss_name)
+
+            # Các bản sao (Ruler of Dreams) còn sống cùng tấn công!
+            for cl in [x for x in clones if x["current_hp"] > 0]:
+                alive_targets = [c for c in active if c["team_cards"][c["current_card_index"]]["current_hp"] > 0]
+                if not alive_targets:
+                    break
+                tc = _xm_rand.choice(alive_targets)
+                tac = tc["team_cards"][tc["current_card_index"]]
+                cdmg = cl["power"]
+                sw = KJ_SW.get(cl["cid"]) or KJ_SW.get(str(cl["cid"]).lower())
+                skill_tag = "đánh thường"
+                if sw:
+                    pool = sw.get("s2") if cl.get("is_ace2") and sw.get("s2") else sw.get("s1", [])
+                    for sk in pool:
+                        if _xm_rand.random() < sk.get("ch", 0.0):
+                            cdmg = int(cdmg * sk.get("m", 1.0)) + int(tac["max_hp"] * sk.get("pct_max", 0.0))
+                            skill_tag = f"tung **{sk['n']}**"
+                            break
+                tac["current_hp"] -= cdmg
+                action_log += f"\n🪞 **[Bản sao {cl['name']}]** (❤️`{cl['current_hp']:,}`) {skill_tag} gây **{cdmg:,} DMG** lên **{tac['name']}** ({tc['username']})!"
+
+        action_log += t7_raid_after_boss(active, action_log)
+        kasen_restore_guard(active)
+        tick_wonder_guard(active)
+        restore_t4_save_loop(active, rounds)
+        push_logs = []
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        # 3) Nhóm raider CHẬM HƠN Boss
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _nm_run_raider(c, is_slow=True)
+
+        if good_sleep_triggered:
+            boss_fx.append(f"💤 **[Good Sleep]** Nightmare Nun không thể mất quá **20% HP tối đa ({good_sleep_cap:,} DMG)** trong 1 turn!")
+
+        # Tick cooldowns & durations
+        if innate_turns > 0 and not innate_cast_now:
+            innate_turns -= 1
+            if innate_turns <= 0:
+                boss_fx.append("✨ **Innate Dream** kết thúc — Nightmare Miko không còn bất tử!")
+        if orb_turns > 0 and not orb_cast_now:
+            orb_turns -= 1
+            if orb_turns <= 0:
+                orb_hp = 0
+                boss_fx.append("☯️ 2 quả cầu **Yin-Yang Asuka-i** đã tự tan biến sau 2 turn.")
+        if sheep_turns > 0 and not sheep_cast_now:
+            sheep_turns -= 1
+            if sheep_turns <= 0:
+                sheep_hp = 0
+                boss_fx.append("🐑 Đàn cừu **Scarlet Nightmare** đã tan biến.")
+        if scarlet_cd > 0 and not sheep_cast_now:
+            scarlet_cd -= 1
+        if vision_turns > 0 and not vision_cast_now:
+            vision_turns -= 1
+            if vision_turns <= 0:
+                boss_fx.append("🌫️ Hiệu ứng giảm tầm nhìn **Dream World's End** đã tan!")
+        if dreamend_cd > 0 and not vision_cast_now:
+            dreamend_cd -= 1
+
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** ({c['username']}) gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        player_atk_str = f"Tổng sát thương thực lên Boss: **{round_dmg_total:,} DMG**!"
+        if turn_atk_lines:
+            player_atk_str = "\n".join(turn_atk_lines) + "\n" + player_atk_str
+        status = [
+            f"• **{c['username']}**: {c['team_cards'][c['current_card_index']]['name']} (❤️ {max(0, c['team_cards'][c['current_card_index']]['current_hp']):,}/{c['team_cards'][c['current_card_index']]['max_hp']:,} HP)"
+            if c["current_card_index"] < len(c["team_cards"]) else f"• **{c['username']}**: ☠️ Đã tử trận"
+            for c in combatants
+        ]
+
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(player_atk_str), False),
+        ]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes)), False))
+        if boss_fx:
+            fields.append(("🌙 Nội Tại & Trạng Thái Boss:", _jt_cut("\n".join(boss_fx)), False))
+        fields.append(("👺 Phản Kích Của Boss:", _jt_cut(action_log), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs)), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut("\n".join(status)), False))
+
+        rem_color = 0x7C3AED if phase == 1 else 0x312E81
+        round_embed = discord.Embed(
+            title=f"🌙 HIỆP {rounds} - {boss_name.upper()}",
+            description=f"❤️ **Máu Boss (P{phase}):** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**",
+            color=rem_color
+        )
+        for fn_k, fv_k, fi_k in fields:
+            round_embed.add_field(name=fn_k, value=fv_k, inline=fi_k)
+        if B["gif"]:
+            round_embed.set_image(url=B["gif"])
+        else:
+            round_embed.set_thumbnail(url=NM_BOSS_GIF)
+
+        all_turns.append({
+            "round": rounds, "phase": phase,
+            "title": f"P{phase} - Hiệp {rounds}: {boss_name}",
+            "short_label": f"P{phase}-H{rounds}",
+            "short_desc": f"Boss còn {B['hp']:,} HP",
+            "desc": f"🌙 **{boss_name}**\n❤️ Máu Boss: `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**",
+            "color": rem_color, "image": B["gif"], "fields": fields
+        })
+        try:
+            await battle_msg.edit(embed=round_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(3.0)
+
+    return B["hp"], rounds, max_hp
+
+async def _execute_nightmare_miko_core(channel, raid_data):
+    participants = raid_data.get("participants", [])
+    if not participants:
+        await channel.send("🌙 Nightmare Miko đã tan vào giấc mộng vì không có ai nghênh chiến...")
+        return
+
+    combatants = []
+    for uid in participants:
+        p = get_player(uid)
+        lvl_pwr = get_level_atk_buff(p["level"])
+        lvl_hp = get_level_hp_buff(p["level"])
+        team_cids = [cid for cid in p.get("team", []) if cid in CARDS_DATA and not is_card_locked(p, cid)]
+        if len(team_cids) < 3:
+            owned_ids = get_owned_card_ids(p)
+            owned_ids.sort(key=lambda x: CARDS_DATA[x]["power"], reverse=True)
+            for cid in owned_ids:
+                if cid not in team_cids:
+                    team_cids.append(cid)
+                if len(team_cids) >= 3:
+                    break
+            p["team"] = team_cids
+            save_player(p)
+        team_cards = []
+        for cid in team_cids[:3]:
+            card = CARDS_DATA.get(cid)
+            if card:
+                is_ace = is_card_ace2(p, cid)
+                cp = card["power"] + lvl_pwr + (ACE_POWER_BUFF if is_ace else 0)
+                ch = card["hp"] + lvl_hp + (ACE_HP_BUFF if is_ace else 0)
+                team_cards.append({
+                    "cid": cid,
+                    "name": f"[Ace 2 ⭐⭐] #{disp_id(card['id'])} {card['name']}" if is_ace else f"{format_card_id(card['id'])} {card['name']}",
+                    "base_name": card["name"], "rank": card["rank"],
+                    "power": cp, "max_hp": ch, "current_hp": ch, "is_ace2": is_ace
+                })
+        apply_sakuya_ace3_to_cards(p, team_cards)
+        combatants.append({
+            "uid": uid, "username": p["username"], "level": p["level"],
+            "team_cards": team_cards, "current_card_index": 0,
+            "is_alive": len(team_cards) > 0, "total_dmg": 0,
+            "yukari_station_used": False, "yukari_lastword_used": False,
+            "sakuya_stun_used": False, "reimu_invul_used": False, "marisa_spark_used": False,
+            "flandre_used": False, "reisen_used": False, "cirno_freeze_used": False,
+            "seiki_seal_used": False, "seiki_spark_used": False, "seiki_heal_used": False,
+            "seiki_used_turn": -1, "seiki_invul_turn": -1, "t4_invul_turn": -1, "used_turn": -1,
+            "seal_used": False, "bong_used": False, "med_used": False,
+            "mahoraga_adapt_turns": 0, "t3_state": {}, "t4_state": {}, "t5_state": {}, "t6_state": {}, "s3_state": {}
+        })
+
+    all_turns = []
+    p1_hp_init = NIGHTMARE_MIKO_P1_CONFIG["hp"]
+    init1 = discord.Embed(
+        title="🌙 ĐẠI CHIẾN EVENT BOSS: NIGHTMARE MIKO - VU NỮ ÁC MỘNG (PHASE 1)",
+        description=f"🔥 **{len(combatants)} Dũng Giả** tiến vào cõi mộng đối đầu **Nightmare Miko**!",
+        color=0x7C3AED
+    )
+    init1.set_image(url=NM_BOSS_GIF)
+    init1.add_field(
+        name="❤️ Sinh Lực Boss Phase 1:",
+        value=f"`{get_hp_bar(p1_hp_init, p1_hp_init)}` **{p1_hp_init:,}/{p1_hp_init:,} HP** | ⚡ SPD **{get_boss_speed('nightmare_miko', 1):,}**",
+        inline=False
+    )
+    battle_msg = await channel.send(embed=init1)
+    await asyncio.sleep(2.0)
+
+    hp1, r1, mx1 = await _nm_run_phase(channel, battle_msg, combatants, 1, all_turns)
+    if hp1 > 0:
+        fail = discord.Embed(
+            title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC NIGHTMARE MIKO (PHASE 1)!",
+            description=f"🌙 Trận chiến kết thúc sau **{r1} hiệp** — Boss còn **{hp1:,}/{mx1:,} HP**.",
+            color=0xEF4444
+        )
+        fail.set_thumbnail(url=NM_BOSS_GIF)
+        await channel.send(embed=fail, view=OpenDetailsView(all_turns))
+        return
+
+    # Phát quà Phase 1 ngay khi hạ Phase 1!
+    p1_drop_lines = []
+    for uid in participants:
+        p = get_player(uid)
+        got1 = _nm_phase1_drops(p)
+        save_player(p)
+        p1_drop_lines.append(f"🎁 **{p['username']}**: " + " • ".join(got1))
+
+    # Hồi phục 100% đội hình cho Phase 2
+    for c in combatants:
+        c["current_card_index"] = 0
+        c["is_alive"] = len(c["team_cards"]) > 0
+        for fk in ("yukari_station_used", "yukari_lastword_used", "sakuya_stun_used", "reimu_invul_used",
+                   "marisa_spark_used", "flandre_used", "reisen_used", "cirno_freeze_used",
+                   "seiki_seal_used", "seiki_spark_used", "seiki_heal_used", "seal_used", "bong_used", "med_used"):
+            c[fk] = False
+        c["mahoraga_adapt_turns"] = 0
+        c["t3_state"] = {}; c["t4_state"] = {}; c["t5_state"] = {}; c["t6_state"] = {}
+        reset_sakuya3_phase(c)
+        for card in c["team_cards"]:
+            card["current_hp"] = card["max_hp"]
+
+    p2_hp_init = NIGHTMARE_MIKO_P2_CONFIG["hp"]
+    p2_init = discord.Embed(
+        title="🌑 PHASE 2 THỨC TỈNH: NIGHTMARE NUN!",
+        description=(
+            "💥 **Nightmare Miko Phase 1 đã gục!** Toàn đội nhận quà Phase 1 & hồi phục **100% HP**!\n"
+            f"❤️ **Máu Phase 2:** `{p2_hp_init:,} HP` | ⚔️ **ATK:** `{NIGHTMARE_MIKO_P2_CONFIG['power']:,}` | ⚡ **SPD:** `{get_boss_speed('nightmare_miko', 2):,}`\n"
+            "💤 **Good Sleep:** Boss không thể mất quá **20% HP tối đa** trong 1 turn!"
+        ),
+        color=0x312E81
+    )
+    p2_init.set_image(url=NM_BOSS_GIF)
+    p2_init.add_field(name="🎁 Quà Hạ Phase 1:", value=_jt_cut("\n".join(p1_drop_lines), 950), inline=False)
+    battle_msg = await channel.send(embed=p2_init)
+    await asyncio.sleep(2.5)
+
+    hp2, r2, mx2 = await _nm_run_phase(channel, battle_msg, combatants, 2, all_turns)
+    if hp2 > 0:
+        fail2 = discord.Embed(
+            title="❌ QUÂN ĐOÀN GỤC NGÃ TRƯỚC NIGHTMARE NUN (PHASE 2)!",
+            description=(
+                f"🌑 Phase 2 kết thúc sau **{r2} hiệp** — Nightmare Nun còn **{hp2:,}/{mx2:,} HP**.\n"
+                "*(Quà hạ Phase 1 vẫn được giữ nguyên trong kho của mọi người!)*"
+            ),
+            color=0xEF4444
+        )
+        fail2.set_thumbnail(url=NM_BOSS_GIF)
+        await channel.send(embed=fail2, view=OpenDetailsView(all_turns))
+        return
+
+    # Toàn thắng Phase 2!
+    total_dmg = sum(c["total_dmg"] for c in combatants)
+    p2_drop_lines = []
+    q_notifs_all = []
+    for uid in participants:
+        p = get_player(uid)
+        old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        got2 = _nm_phase2_drops(p)
+        qn = update_event_quest_progress(p, "event_raid", 1)
+        if qn:
+            q_notifs_all.extend(f"**{p['username']}:** {x}" for x in qn)
+        save_player(p)
+        new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        p2_drop_lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got2))
+
+    final = discord.Embed(
+        title="🏆 TOÀN THẮNG EVENT BOSS: NIGHTMARE MIKO - VU NỮ ÁC MỘNG!",
+        description=(
+            f"{XMAS_REIMU_EMOJI} **Cơn ác mộng Giáng Sinh đã tan biến!**\n\n"
+            f"⚔️ **Hạ gục:** Phase 1 (**{r1} hiệp**) • Phase 2 (**{r2} hiệp**)\n"
+            f"💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**"
+        ),
+        color=0x10B981
+    )
+    final.set_thumbnail(url=NM_BOSS_GIF)
+    chunk, clen, idx = [], 0, 1
+    for ln in p2_drop_lines:
+        if chunk and clen + len(ln) > 950:
+            final.add_field(name=f"🎁 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
+            chunk, clen, idx = [], 0, idx + 1
+        chunk.append(_jt_cut(ln, 900))
+        clen += len(ln) + 1
+    if chunk:
+        final.add_field(name=f"🎁 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
+    if q_notifs_all:
+        final.add_field(name="🎄 Tiến Trình Nhiệm Vụ Sự Kiện:", value=_jt_cut("\n".join(q_notifs_all), 950), inline=False)
+    await channel.send(embed=final, view=OpenDetailsView(all_turns))
+
+execute_nightmare_miko_raid = _ev_scale_wrapper(_execute_nightmare_miko_core, "nightmare_miko")
+
+
+# ==============================================================================
+# 5. /event raid (DROPDOWN 3 BOSS) + SPAWN & LIFECYCLE CHO NIGHTMARE MIKO
+# ==============================================================================
+async def event_raid_timer_lifecycle(channel, raid_data, view):
+    global active_event_raid, event_raid_busy
+    try:
+        try:
+            await asyncio.wait_for(raid_data["start_event"].wait(), timeout=120.0)
+        except asyncio.TimeoutError:
+            pass
+
+        for child in view.children:
+            child.disabled = True
+        if raid_data.get("msg"):
+            try:
+                await raid_data["msg"].edit(view=view)
+            except Exception:
+                pass
+
+        if raid_data.get("started") or raid_data.get("closed"):
+            return
+
+        participants = raid_data.get("participants", [])
+        boss_key = raid_data.get("boss_key", "nightmare_miko")
+        if participants:
+            raid_data["started"] = True
+            names_str = ", ".join(raid_data.get("names", []))
+            if boss_key == "nightmare_miko":
+                await channel.send(
+                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt bước vào cõi mộng!\n"
+                    f"🌙 **Nightmare Miko - Vu Nữ Ác Mộng** mở mắt — **TRẬN CHIẾN BẮT ĐẦU!**"
+                )
+            elif boss_key == "sukuna":
+                await channel.send(
+                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lãnh địa nguyền vương!\n"
+                    f"👹 **Ryomen Sukuna** — **TRẬN CHIẾN BẮT ĐẦU!**"
+                )
+            else:
+                await channel.send(
+                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lâu đài huyết tộc!\n"
+                    f"🩸 **Kizuna - Huyết Ma Đế** — **TRẬN CHIẾN BẮT ĐẦU!**"
+                )
+            event_raid_busy = True
+            try:
+                if boss_key == "nightmare_miko":
+                    await execute_nightmare_miko_raid(channel, raid_data)
+                elif boss_key == "sukuna":
+                    await execute_sukuna_raid(channel, raid_data)
+                else:
+                    await execute_event_raid(channel, raid_data)
+            except Exception as e:
+                print(f"Lỗi khi thực thi Event Raid: {e}", flush=True)
+                try:
+                    await channel.send(f"⚠️ Sự cố kỹ thuật: `{e}`")
+                except Exception:
+                    pass
+            finally:
+                active_event_raid = None
+                event_raid_busy = False
+        else:
+            raid_data["closed"] = True
+            active_event_raid = None
+            await channel.send(f"🌌 **{raid_data.get('boss_label', 'Event Boss')}** đã biến mất vì không có ai nghênh chiến...")
+    except asyncio.CancelledError:
+        return
+    except Exception as ex:
+        print(f"Lỗi trong event_raid_timer_lifecycle: {ex}", flush=True)
+        active_event_raid = None
+        event_raid_busy = False
+
+_XM_PREV_SPAWN_EVENT = spawn_event_boss_raid
+async def spawn_event_boss_raid(channel, author, boss_key="nightmare_miko", is_admin=False):
+    global active_event_raid
+    if boss_key != "nightmare_miko":
+        return await _XM_PREV_SPAWN_EVENT(channel, author, boss_key=boss_key, is_admin=is_admin)
+
+    if active_event_raid is not None:
+        if active_event_raid.get("task") and not active_event_raid["task"].done():
+            active_event_raid["task"].cancel()
+        active_event_raid = None
+
+    start_event = asyncio.Event()
+    raid_data = {
+        "channel_id": channel.id,
+        "boss_key": "nightmare_miko",
+        "boss_type": "nightmare_miko",
+        "boss_label": "Nightmare Miko - Vu Nữ Ác Mộng",
+        "boss_config": NIGHTMARE_MIKO_P1_CONFIG,
+        "max_players": 10,
+        "participants": [author.id],
+        "names": [author.display_name],
+        "created_timestamp": time.time(),
+        "start_event": start_event,
+        "started": False,
+        "closed": False,
+        "msg": None,
+        "view": None,
+        "task": None,
+    }
+    active_event_raid = raid_data
+
+    title = (
+        "🚨 [ADMIN EVENT] TRIỆU HỒI EVENT BOSS: NIGHTMARE MIKO - VU NỮ ÁC MỘNG!"
+        if is_admin else
+        "❄️ CẢNH BÁO EVENT BOSS GIÁNG SINH 2026: NIGHTMARE MIKO - VU NỮ ÁC MỘNG!"
+    )
+    embed = discord.Embed(
+        title=title,
+        description=(
+            f"👑 **Khởi xướng bởi:** {author.mention}\n\n"
+            "🌙 *Giấc mộng kinh hoàng đêm Giáng Sinh đã giáng lâm xuống Gensokyo!*\n"
+            "Tập hợp tối đa **10 dũng giả** chinh phục cả 2 Phase *(có cơ chế Power Scaling như Boss thường)* "
+            "để săn **Mảnh Băng ❄️, Ice of Hero Shard, Picture Book 📖, Vé Pull & XP**!"
+        ),
+        color=0x7C3AED
+    )
+    embed.set_image(url=NM_BOSS_GIF)
+    embed.add_field(
+        name="❤️ Máu & Sức Mạnh:",
+        value=(
+            "• **Phase 1 (Nightmare Miko):** `98,000 HP` | `8,500 ATK` | ⚡ SPD `4,000`\n"
+            "• **Phase 2 (Nightmare Nun):** `250,000 HP` | `18,000 ATK` | ⚡ SPD `5,000` *(+25%)*"
+        ),
+        inline=True
+    )
+    embed.add_field(
+        name="🌙 Nội Tại Độc Quyền:",
+        value=(
+            "• **Gensokyo's Nightmare:** SPD không bao giờ bị giảm!\n"
+            "• **Good Sleep (P2):** Không thể mất quá **20% HP tối đa/turn**!"
+        ),
+        inline=True
+    )
+    embed.add_field(name="👥 Người Tham Gia (1/10):", value=author.display_name, inline=False)
+    embed.add_field(
+        name="🔮 Bộ Kỹ Năng:",
+        value=(
+            "**Phase 1:** *Yin-Yang Asuka-i (20%)* (2 cầu 50% HP, hút 80% ST 2t) • *Dragon-Slaying Circle (25%)* (×3 ATK) • *Innate Dream (10%)* (Bất tử & ×2 ST 2t)\n"
+            "**Phase 2:** *Scarlet Nightmare (25%)* (đàn cừu 30% HP tank 1t) • *Ruler of Dreams (10%, max 2)* (triệu hồi bản sao thẻ đã ra sân) • *Ultramarine Lunatic Dream (25%)* (×2 ATK) • *Dream World's End (9%)* (×2.5 ATK + 40% hụt đòn 2t)"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="🎁 Phần Thưởng (Drop):",
+        value=(
+            "• **Phase 1:** 1–20 Mảnh Băng (100%) | 30 Pull (90%) | 20 Pull (60%) | ×2 XP (60%) | 1 Ice of Hero Shard (7%) | Picture Book (1%)\n"
+            "• **Phase 2:** 10–20 Mảnh Băng (100%) | 50 Pull (80%) | 30 Pull (60%) | ×2.5 XP (60%) | 1 Ice of Hero Shard (10%) | Picture Book (3%)"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="⏱️ Thời Gian Chuẩn Bị (2 Phút):",
+        value="Có **2 phút (120 giây)** để bấm **Tham Gia** bên dưới! Đủ 10 người hoặc hết giờ sẽ tự khai màn!",
+        inline=False
+    )
+    embed.set_footer(text="Event Boss Giáng Sinh 2026 • Power Scaling như Boss thường • Tối đa 10 người")
+
+    view = EventRaidJoinView(raid_data)
+    raid_data["view"] = view
+    msg = await channel.send(embed=embed, view=view)
+    raid_data["msg"] = msg
+    raid_data["task"] = asyncio.create_task(event_raid_timer_lifecycle(channel, raid_data, view))
+
+class EventBossDropdownView(discord.ui.View):
+    def __init__(self, user, is_admin: bool):
+        super().__init__(timeout=60)
+        self.user = user
+        self.is_admin = is_admin
+        self.msg = None
+        sel = discord.ui.Select(
+            placeholder="🌙 Chọn Event Boss để mở phòng...",
+            options=[
+                discord.SelectOption(
+                    label="🌙 Nightmare Miko - Vu Nữ Ác Mộng",
+                    value="nightmare_miko",
+                    description="Giáng Sinh 2026 • 2 Phase (98K / 250K HP) • Đang mở!"
+                ),
+                discord.SelectOption(
+                    label="🩸 Kizuna - Huyết Ma Đế",
+                    value="kizuna",
+                    description="Sự kiện Halloween 2026 (Đã kết thúc)"
+                ),
+                discord.SelectOption(
+                    label="👹 Ryomen Sukuna - Nguyền Vương",
+                    value="sukuna",
+                    description="Sự kiện Halloween 2026 (Đã kết thúc)"
+                ),
+            ]
+        )
+        sel.callback = self.on_select
+        self.add_item(sel)
+
+    async def on_select(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Đây không phải bảng chọn Boss của bạn! Hãy tự gõ `/event raid`.", ephemeral=True)
+            return
+        boss_key = interaction.data["values"][0]
+        cur_ev = EVENT_CONFIG.get("id", "christmas_2026")
+
+        if cur_ev == "christmas_2026" and boss_key in ("kizuna", "sukuna"):
+            for child in self.children:
+                child.disabled = True
+            await interaction.response.edit_message(
+                content="🚫 **Sự kiện đã kết thúc!** Hãy dùng `/event raid` và chọn lại.",
+                embed=None, view=self
+            )
+            self.stop()
+            return
+        if cur_ev == "halloween_2026" and boss_key == "nightmare_miko":
+            for child in self.children:
+                child.disabled = True
+            await interaction.response.edit_message(
+                content="🚫 **Sự kiện Giáng Sinh hiện chưa mở!** Hãy dùng `/event raid` và chọn lại.",
+                embed=None, view=self
+            )
+            self.stop()
+            return
+
+        player = get_player(self.user.id, self.user.display_name)
+        reason = _event_raid_block_reason(player, self.is_admin)
+        if reason:
+            await interaction.response.send_message(reason, ephemeral=True)
+            return
+        if not _prime_prepare_team(player):
+            await interaction.response.send_message("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!", ephemeral=True)
+            return
+        player["last_event_raid_time"] = time.time()
+        save_player(player)
+
+        for child in self.children:
+            child.disabled = True
+        lbl_map = {
+            "nightmare_miko": "Nightmare Miko - Vu Nữ Ác Mộng",
+            "sukuna": "Ryomen Sukuna - Nguyền Vương",
+            "kizuna": "Kizuna - Huyết Ma Đế",
+        }
+        await interaction.response.edit_message(
+            content=f"❄️ **{self.user.display_name}** đã kích hoạt nghi lễ mở phòng **Event Boss {lbl_map[boss_key]}**!",
+            embed=None, view=self
+        )
+        self.stop()
+        await spawn_event_boss_raid(interaction.channel, self.user, boss_key, is_admin=self.is_admin)
+
+async def handle_event_raid_open(ctx_or_interaction):
+    if active_train is not None:
+        await _train_reply(ctx_or_interaction, "🏋️ Đang có phòng **/train**! Hãy đợi trận train kết thúc rồi mở Event Boss.")
+        return
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    is_adm = is_authorized_admin(user.id)
+
+    reason = _event_raid_block_reason(player, is_adm)
+    if reason:
+        if is_inter:
+            await ctx_or_interaction.response.send_message(reason, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(reason)
+        return
+
+    embed = discord.Embed(
+        title="❄️ CHỌN EVENT BOSS — /EVENT RAID",
+        description=(
+            "Hãy chọn Boss trong menu bên dưới để mở phòng chờ (2 phút):\n\n"
+            "• 🌙 **Nightmare Miko - Vu Nữ Ác Mộng** *(Giáng Sinh 2026 — Đang mở!)*\n"
+            "• 🩸 **Kizuna - Huyết Ma Đế** *(Sự kiện Halloween — Đã kết thúc)*\n"
+            "• 👹 **Ryomen Sukuna - Nguyền Vương** *(Sự kiện Halloween — Đã kết thúc)*\n\n"
+            "⏳ **Hồi lệnh mở `/event raid`: 1 tiếng** • Event Boss áp dụng Power Scaling như Boss thường."
+        ),
+        color=0x38BDF8
+    )
+    embed.set_image(url=NM_BOSS_GIF)
+    view = EventBossDropdownView(user, is_adm)
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed, view=view)
+        try:
+            view.msg = await ctx_or_interaction.original_response()
+        except Exception:
+            pass
+    else:
+        view.msg = await ctx_or_interaction.send(embed=embed, view=view)
+
+# ===================== HẾT KHỐI GIÁNG SINH 2026 • #t12 HERO OF ICE • NIGHTMARE MIKO =====================
 
 import sys
 
