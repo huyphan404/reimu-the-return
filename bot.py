@@ -19365,9 +19365,10 @@ async def prefix_weapond(ctx, vu_khi: str = None):
 # ==============================================================================
 # [UPDATE SHARD TRADE] /shard trade your: their:  (TRAO ĐỔI MẢNH GIỮA 2 NGƯỜI CHƠI)
 # ==============================================================================
-SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "chariot", "yuta", "allain", "thanh_loi"]
+SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "chariot", "yuta", "allain", "hero_of_ice", "thanh_loi"]
 SHARD_EMOJIS = {
     "seiki": "🔮", "mahoraga": "🔱", "kizuna": "🩸", "fateria": "⏳",
+    "hero_of_ice": "❄️",
     "jotaro": "⏱️", "kanae": "🌸", "kisami": "☠️", "sukuna": "🫳",
     "chariot": "🗡️", "yuta": "💍", "allain": "⚔️", "thanh_loi": "👑"
 }
@@ -24947,14 +24948,15 @@ def _pick_armor(player: dict, raw=None) -> str:
     if equipped:
         return equipped
     items = player.get("items", {})
-    have = [a for a in ("giap_gaia", CHAIN_ID) if items.get(a, 0) >= 1]
+    have = [a for a in ("giap_gaia", CHAIN_ID, "cirno_fumo") if items.get(a, 0) >= 1]
     return have[0] if have else "giap_gaia"
 
-@bot.tree.command(name="defend", description="Mặc / tháo / đổi giáp (Giáp Gaia 🛡️ hoặc Chain Armor 🔗)")
+@bot.tree.command(name="defend", description="Mặc / tháo / đổi giáp (Giáp Gaia 🛡️, Chain Armor 🔗 hoặc Cirno Fumo ❄️)")
 @app_commands.describe(giap="Chọn giáp (để trống = tự chọn / tháo món đang mặc)")
 @app_commands.choices(giap=[
     app_commands.Choice(name="Giáp Gaia 🛡️", value="giap_gaia"),
     app_commands.Choice(name="Chain Armor 🔗", value="chain_armor"),
+    app_commands.Choice(name="Cirno Fumo ❄️", value="cirno_fumo"),
 ])
 async def slash_defend(interaction: discord.Interaction, giap: Optional[str] = None):
     player = get_player(interaction.user.id, interaction.user.display_name)
@@ -37947,81 +37949,111 @@ ITEMS_DATABASE["picture_book"] = {
     "tradeable": True,
     "desc": "Sách tranh kỳ diệu dùng để `/evol` thẻ **[#t12] Hero of Ice** lên **Ace 2 ⭐⭐**. Rơi từ Event Boss Nightmare Miko hoặc hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026."
 }
+EQUIPMENT_DB["cirno_fumo"] = {
+    "id": "cirno_fumo",
+    "name": f"Cirno Fumo {XMAS_CIRNO_EMOJI}",
+    "slot": "armor",
+    "slot_name": "Giáp phòng thủ",
+    "image": None,
+    "color": 0x38BDF8,
+    "desc": f"{XMAS_CIRNO_EMOJI} **+10% tốc chạy (SPD)** và **+5% sát thương đánh thường** cho toàn đội khi trang bị *(thuộc nhóm Giáp — sẽ thay thế Giáp Gaia / Chain Armor)*."
+}
+EQUIP_ALIASES.update({
+    "cirno_fumo": "cirno_fumo", "cirnofumo": "cirno_fumo",
+    "fumo": "cirno_fumo", "fumocirno": "cirno_fumo"
+})
 ITEMS_DATABASE["cirno_fumo"] = {
     "id": "cirno_fumo",
     "name": f"Cirno Fumo {XMAS_CIRNO_EMOJI}",
     "usable": True,
     "tradeable": True,
-    "desc": f"{XMAS_CIRNO_EMOJI} Dùng `/item use cirno_fumo`: **tăng 10% tốc chạy vĩnh viễn** và **+5% sát thương đánh thường** cho toàn bộ đội hình!"
+    "desc": EQUIPMENT_DB["cirno_fumo"]["desc"] + " (Dùng `/defend` hoặc `/item use cirno_fumo` để mặc; mỗi đội 1 giáp)"
 }
 
-_XM_PREV_ITEM_USE = handle_item_use
-async def handle_item_use(ctx_or_interaction, item_id: str):
-    clean = str(item_id or "").strip().lower()
-    if clean in ("cirno_fumo", "cirnofumo", "fumo", "fumocirno"):
-        is_inter = isinstance(ctx_or_interaction, discord.Interaction)
-        user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
-        player = get_player(user.id, user.display_name)
-        p_items = player.setdefault("items", {})
-        async def _reply(msg=None, embed=None, eph=False):
-            if is_inter:
-                await ctx_or_interaction.response.send_message(content=msg, embed=embed, ephemeral=eph)
-            else:
-                await ctx_or_interaction.send(content=msg, embed=embed)
-        if player.get("cirno_fumo_active"):
-            await _reply(f"✅ Bạn đã kích hoạt **Cirno Fumo {XMAS_CIRNO_EMOJI}** vĩnh viễn rồi! *(Buff: +10% SPD & +5% ST đánh thường đang hoạt động. Fumo dư có thể dùng `/item trade`)*", eph=True)
-            return
-        if p_items.get("cirno_fumo", 0) <= 0:
-            await _reply(f"❌ Bạn chưa có **Cirno Fumo {XMAS_CIRNO_EMOJI}** trong kho! Hãy đổi tại `/event shop` (75 ice shard).", eph=True)
-            return
-        p_items["cirno_fumo"] -= 1
-        player["cirno_fumo_active"] = True
-        save_player(player)
-        emb = discord.Embed(
-            title=f"❄️ KÍCH HOẠT CIRNO FUMO {XMAS_CIRNO_EMOJI} THÀNH CÔNG!",
-            description=(
-                f"{XMAS_CIRNO_EMOJI} **Cirno Fumo** đã đồng hành vĩnh viễn cùng đội hình của **{user.display_name}**!\n\n"
-                "• ⚡ **+10% Tốc chạy (SPD) vĩnh viễn** cho toàn bộ thẻ bài!\n"
-                "• ⚔️ **+5% Sát thương đánh thường** trong mọi trận đấu!\n\n"
-                f"🎒 *Số Cirno Fumo còn lại trong kho:* `{p_items['cirno_fumo']}` cái"
-            ),
-            color=0x38BDF8
+# /item check có nút mũi tên sang trang tránh tràn text
+ITEM_CHECK_PER_PAGE = 6
+
+class ItemCheckPagerView(discord.ui.View):
+    def __init__(self, user, page: int = 0):
+        super().__init__(timeout=180)
+        self.user = user
+        self.page = page
+        self.keys = list(ITEMS_DATABASE.keys())
+        self.total_pages = max(1, (len(self.keys) + ITEM_CHECK_PER_PAGE - 1) // ITEM_CHECK_PER_PAGE)
+        self._build_buttons()
+
+    def build_embed(self) -> discord.Embed:
+        player = get_player(self.user.id, self.user.display_name)
+        p_items = player.get("items", {})
+        act = get_active_equipment(player)
+        w_txt = EQUIPMENT_DB[act["weapon"]]["name"] if "weapon" in act else "*(trống)*"
+        a_txt = EQUIPMENT_DB[act["armor"]]["name"] if "armor" in act else "*(trống)*"
+
+        start = self.page * ITEM_CHECK_PER_PAGE
+        chunk = self.keys[start:start + ITEM_CHECK_PER_PAGE]
+        lines = []
+        for ik in chunk:
+            iv = ITEMS_DATABASE[ik]
+            cnt = p_items.get(ik, 0)
+            tag = " `[E - Có thể Dùng]`" if iv.get("usable") else ""
+            worn = " ✅ **(Đang trang bị)**" if ik in act.values() else ""
+            lines.append(f"• **{iv['name']}**{tag}{worn}: `{cnt:,}` cái\n  └ *{iv['desc']}*")
+
+        header = f"⚔️ **Vũ khí đang mặc:** {w_txt} | 🛡️ **Giáp đang mặc:** {a_txt}\n━━━━━━━━━━━━━━━━━━━━━━\n"
+        embed = discord.Embed(
+            title=f"🎒 KHO VẬT PHẨM (ITEMS) - {self.user.display_name.upper()}",
+            description=(header + "\n\n".join(lines))[:4000],
+            color=0x3B82F6
         )
-        await _reply(embed=emb)
-        return
-    return await _XM_PREV_ITEM_USE(ctx_or_interaction, item_id)
+        embed.set_footer(text=f"Trang {self.page + 1}/{self.total_pages} • Dùng /item use, /weapond hoặc /defend để trang bị")
+        return embed
+
+    def _build_buttons(self):
+        self.clear_items()
+        prev_btn = discord.ui.Button(label="◀️ Trang Trước", style=discord.ButtonStyle.secondary, disabled=(self.page <= 0), row=0)
+        prev_btn.callback = self.on_prev
+        self.add_item(prev_btn)
+
+        mid_btn = discord.ui.Button(label=f"Trang {self.page + 1}/{self.total_pages}", style=discord.ButtonStyle.secondary, disabled=True, row=0)
+        self.add_item(mid_btn)
+
+        next_btn = discord.ui.Button(label="Trang Sau ▶️", style=discord.ButtonStyle.secondary, disabled=(self.page >= self.total_pages - 1), row=0)
+        next_btn.callback = self.on_next
+        self.add_item(next_btn)
+
+    async def on_prev(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Hãy tự gõ `/item check` để xem kho đồ của bạn!", ephemeral=True)
+            return
+        self.page = max(0, self.page - 1)
+        self._build_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def on_next(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Hãy tự gõ `/item check` để xem kho đồ của bạn!", ephemeral=True)
+            return
+        self.page = min(self.total_pages - 1, self.page + 1)
+        self._build_buttons()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
 
 _XM_PREV_ITEM_CHECK = handle_item_check
 async def handle_item_check(ctx_or_interaction):
-    user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
-    player = get_player(user.id, user.display_name)
-    p_items = player.get("items", {})
-    act = get_active_equipment(player)
-    lines = []
-    for ik, iv in ITEMS_DATABASE.items():
-        cnt = p_items.get(ik, 0)
-        tag = " `[E - Có thể Dùng]`" if iv.get("usable") else ""
-        worn = " ✅ **(Đang trang bị)**" if ik in act.values() else ""
-        if ik == "cirno_fumo" and player.get("cirno_fumo_active"):
-            worn = " ✅ **(Đã kích hoạt vĩnh viễn: +10% SPD & +5% ST đánh thường)**"
-        lines.append(f"• **{iv['name']}**{tag}{worn}: `{cnt}` cái\n  └ *{iv['desc']}*")
-    embed = discord.Embed(
-        title=f"🎒 KHO VẬT PHẨM (ITEMS) - {user.display_name.upper()}",
-        description="\n\n".join(lines)[:4000],
-        color=0x3B82F6
-    )
-    embed.set_footer(text="Dùng /item use cirno_fumo, /item use giap_gaia hoặc /weapond để kích hoạt / trang bị")
-    if isinstance(ctx_or_interaction, discord.Interaction):
-        await ctx_or_interaction.response.send_message(embed=embed)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    view = ItemCheckPagerView(user, page=0)
+    embed = view.build_embed()
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed, view=view)
     else:
-        await ctx_or_interaction.send(embed=embed)
+        await ctx_or_interaction.send(embed=embed, view=view)
 
-# Hook Cirno Fumo vào đội hình & tốc độ
+# Hook Cirno Fumo (slot giáp) vào đội hình & tốc độ
 _XM_PREV_APPLY_EQ = apply_equipment_to_cards
 def apply_equipment_to_cards(player: dict, cards: list):
     _XM_PREV_APPLY_EQ(player, cards)
     try:
-        if player and player.get("cirno_fumo_active"):
+        if player and get_active_equipment(player).get("armor") == "cirno_fumo":
             for card in (cards or []):
                 card["cirno_fumo"] = True
                 card["fumo_spd_pct"] = 0.10
@@ -38435,7 +38467,7 @@ class XmasEventShopView(discord.ui.View):
                 p_items[k] = p_items.get(k, 0) + 1
                 have_now = p_items[k]
             save_player(p)
-            extra_tip = " *(Dùng `/item use cirno_fumo` để kích hoạt buff vĩnh viễn!)*" if k == "cirno_fumo" else ""
+            extra_tip = " *(Thuộc nhóm Giáp — dùng `/item use cirno_fumo` hoặc `/defend` để mặc, thay thế giáp khác!)*" if k == "cirno_fumo" else ""
             await interaction.response.edit_message(embed=self.build_embed(), view=self)
             await interaction.followup.send(
                 f"✅ Đã đổi thành công **+1 {item_cfg['name']}** (-`{price:,}` ice shard | Còn lại: **`{p_items['ice_shard']:,}`** ice shard | Kho: `{have_now}`)!{extra_tip}",
