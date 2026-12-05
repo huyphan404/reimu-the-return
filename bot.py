@@ -36542,18 +36542,26 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
     boss_buff_pct = float((B.get("boss_spd_buff_pct", 0.0) if B else 0.0) or 0.0)
     if boss_buff_pct > 0:
         mod_parts.append(f"+{int(round(boss_buff_pct * 100))}% SPD")
-    if ctx.get("pat_perm_slow"):
-        total_debuff += 0.15
-        mod_parts.append("Patchouli -15%")
-    if (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")):
-        total_debuff += 0.25
-        mod_parts.append("Cirno -25%")
-    if fateria_slow:
-        total_debuff += 0.25
-        mod_parts.append("Fateria -25%")
-    if kisami_slow:
-        total_debuff += 0.30
-        mod_parts.append("Kisami -30%")
+    cc_immune = bool(B and B.get("ta_kiem_cc_immune"))
+    if cc_immune:
+        had_slow = bool(ctx.get("pat_perm_slow") or (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")) or fateria_slow or kisami_slow)
+        total_debuff = 0.0
+        if had_slow:
+            mod_parts.append("Miễn Khống")
+            spd_notes.append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm mọi hiệu ứng làm chậm trong lượt này!")
+    else:
+        if ctx.get("pat_perm_slow"):
+            total_debuff += 0.15
+            mod_parts.append("Patchouli -15%")
+        if (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")):
+            total_debuff += 0.25
+            mod_parts.append("Cirno -25%")
+        if fateria_slow:
+            total_debuff += 0.25
+            mod_parts.append("Fateria -25%")
+        if kisami_slow:
+            total_debuff += 0.30
+            mod_parts.append("Kisami -30%")
 
     kj_swap = bool(boss_type == "kenjaku" and phase == 2)
     boss_spd = get_effective_boss_speed(boss_type, phase, total_debuff, kenjaku_swap=kj_swap, buff_pct=boss_buff_pct)
@@ -36599,7 +36607,10 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
 
     order_str = " → ".join(parts)
     pre_stun = bool(ctx.pop("next_turn_stun", False))
-    if pre_stun:
+    if pre_stun and cc_immune:
+        pre_stun = False
+        spd_notes.append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm choáng chuyển tiếp trong lượt này!")
+    elif pre_stun:
         spd_notes.append("❄️ **[Choáng Chuyển Tiếp]** Boss bị choáng từ đòn của thẻ đi sau ở hiệp trước!")
 
     ctx["boss_spd"] = boss_spd
@@ -37436,6 +37447,30 @@ async def execute_allain_raid(channel, raid_data):
         notes = []
         boss_fx = []
 
+        # Xác định trước kỹ năng Boss hiệp này để Tà Kiếm kích hoạt Miễn Khống (Stun & Làm chậm) cho cả lượt!
+        chosen_pre = None
+        if not B["locked_now"]:
+            _opts_pre = []
+            if dt_turns <= 0 and B["erased"] != "double_team":
+                _opts_pre.append(("dt", ALLAIN_BOSS_DT_CHANCE))
+            if B["erased"] != "ta_kiem":
+                _opts_pre.append(("tk", ALLAIN_BOSS_TK_CHANCE))
+            if B["erased"] != "kiem_tat_sat":
+                _opts_pre.append(("ts", ALLAIN_BOSS_TS_CHANCE))
+            _roll_pre = _al_boss_rand.random()
+            _acc_pre = 0.0
+            for _k_pre, _ch_pre in _opts_pre:
+                _acc_pre += _ch_pre
+                if _roll_pre < _acc_pre:
+                    chosen_pre = _k_pre
+                    break
+        ta_kiem_cc_immune = (chosen_pre == "tk")
+        B["ta_kiem_cc_immune"] = ta_kiem_cc_immune
+        if ta_kiem_cc_immune:
+            boss_fx.append(
+                "⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Allain chuẩn bị tung **Tà Kiếm** — **MIỄN NHIỄM Stun & Làm chậm (giảm SPD)** trong lượt này *(vẫn chịu sát thương & hiệu ứng đặc biệt như Fate Loop)*!"
+            )
+
         # ---------- Debuff đang đè lên Boss ----------
         if B["mind"] > 0:
             B["mind"] -= 1
@@ -37451,12 +37486,15 @@ async def execute_allain_raid(channel, raid_data):
         B["cirno_spd_active"] = False
         if B["freeze"] > 0:
             B["freeze"] -= 1
-            B["cirno_spd_active"] = True
-            boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
+            if ta_kiem_cc_immune:
+                boss_fx.append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Allain miễn nhiễm giảm 25% SPD từ **Perfect Freeze** trong lượt này!")
+            else:
+                B["cirno_spd_active"] = True
+                boss_fx.append(f"❄️ **[Perfect Freeze]** Boss bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
 
         # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED TỪNG LÁ ----------
         _ord = _raid_turn_order(active, "allain", "Allain", 1, rounds, B=B)
-        if _ord["pre_stun"]:
+        if _ord["pre_stun"] and not ta_kiem_cc_immune:
             B["stunned"] = True
         boss_fx.extend(_ord["notes"])
         round_dmg_total = 0
@@ -37472,6 +37510,14 @@ async def execute_allain_raid(channel, raid_data):
                 turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
                 return
             was_stun = B["stunned"]
+            _ctx = _ord["ctx"]
+            _prev_frz = B["freeze"]
+            _prev_ice = B["ice"]
+            _prev_t12_sl = _ctx.get("t12_slow_turns", 0)
+            _prev_t12_fz = _ctx.get("t12_freeze_extra", 0)
+            _prev_kis = _ctx.get("kisami_slow_rnd")
+            _prev_pat = bool(_ctx.get("pat_perm_slow", False))
+
             d = _jt_player_attack(c, ac, rounds, B, notes)
             if dt_turns > 0 and d > 0 and _al_boss_rand.random() < T11_DT_DODGE:
                 dodged_logs.append(f"👥 **[Double Team - Né 40%]** Boss Allain phân thân **né hoàn toàn** đòn của **{ac['name']}** ({c['username']})!")
@@ -37485,9 +37531,37 @@ async def execute_allain_raid(channel, raid_data):
             round_dmg_total += actual_d
             c["total_dmg"] += actual_d
             turn_atk_lines.append(f"• {'⚡' if not is_slow else '🐢'} **{ac['name']}** ({c['username']}, SPD `{ac.get('_raid_spd_val', 0):,}`) gây **{actual_d:,} DMG**!")
-            if is_slow and B["stunned"] and not was_stun:
+
+            if ta_kiem_cc_immune:
+                cc_blocked = False
+                if B["stunned"]:
+                    B["stunned"] = False
+                    cc_blocked = True
+                if B["freeze"] > _prev_frz:
+                    B["freeze"] = _prev_frz
+                    cc_blocked = True
+                if B["ice"] > _prev_ice:
+                    B["ice"] = _prev_ice
+                    cc_blocked = True
+                if _ctx.get("t12_slow_turns", 0) > _prev_t12_sl:
+                    _ctx["t12_slow_turns"] = _prev_t12_sl
+                    cc_blocked = True
+                if _ctx.get("t12_freeze_extra", 0) > _prev_t12_fz:
+                    _ctx["t12_freeze_extra"] = _prev_t12_fz
+                    cc_blocked = True
+                if _ctx.get("kisami_slow_rnd") != _prev_kis:
+                    _ctx["kisami_slow_rnd"] = _prev_kis
+                    cc_blocked = True
+                if _ctx.get("pat_perm_slow") and not _prev_pat:
+                    _ctx["pat_perm_slow"] = False
+                    if isinstance(ac.get("pat_state"), dict):
+                        ac["pat_state"].pop("pat_perm_slow", None)
+                    cc_blocked = True
+                if cc_blocked:
+                    notes.append(f"⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Allain miễn nhiễm Stun / Làm chậm từ **{ac['name']}** ({c['username']}), chỉ nhận **{actual_d:,} DMG**!")
+            elif is_slow and B["stunned"] and not was_stun:
                 B["stunned"] = False
-                _raid_slow_defer_stun(_ord["ctx"], notes)
+                _raid_slow_defer_stun(_ctx, notes)
 
         # 1) Nhóm raider NHANH HƠN/BẰNG Boss hành động (skill + tấn công) TRƯỚC Boss
         for c in _ord["fast"]:
@@ -37508,11 +37582,11 @@ async def execute_allain_raid(channel, raid_data):
             ice_block = False
             if B["ice"] > 0:
                 B["ice"] -= 1
-                if _al_boss_rand.random() < 0.40:
+                if (not ta_kiem_cc_immune) and _al_boss_rand.random() < 0.40:
                     ice_block = True
 
             # Bị choáng -> NGẮT ngay trạng thái Double Team (buff tốc chạy & né 40%)
-            if B["stunned"] or ice_block:
+            if (B["stunned"] or ice_block) and not ta_kiem_cc_immune:
                 if dt_turns > 0:
                     dt_turns = 0
                     B["boss_spd_buff_pct"] = 0.0
@@ -37528,25 +37602,16 @@ async def execute_allain_raid(channel, raid_data):
                 if sh_pct > 0:
                     boss_fx.append(f"⚡ **[Passive - Song Hành]** Boss Allain có **+{bonus_spd} SPD** từ skill → cộng thêm **+{int(round(sh_pct * 100))}% sát thương**!")
 
-                # Roll kỹ năng Boss (Double Team 25% | Tà Kiếm 25% | Kiếm Tất Sát! 10%)
+                # Dùng kết quả roll kỹ năng đầu lượt (nếu bị Fate Loop khóa hoặc Bóng Khái Niệm xóa thì hủy)
                 chosen = None
-                if not B["locked_now"]:
-                    opts = []
-                    if dt_turns <= 0 and B["erased"] != "double_team":
-                        opts.append(("dt", ALLAIN_BOSS_DT_CHANCE))
-                    if B["erased"] != "ta_kiem":
-                        opts.append(("tk", ALLAIN_BOSS_TK_CHANCE))
-                    if B["erased"] != "kiem_tat_sat":
-                        opts.append(("ts", ALLAIN_BOSS_TS_CHANCE))
-                    roll = _al_boss_rand.random()
-                    acc = 0.0
-                    for key, ch in opts:
-                        acc += ch
-                        if roll < acc:
-                            chosen = key
-                            break
-                else:
+                if B["locked_now"]:
                     action_log = "⛓️ **[Fate loop]** Kỹ năng của Allain bị khóa, chỉ có thể đánh thường!\n"
+                elif chosen_pre == "dt" and B["erased"] != "double_team":
+                    chosen = "dt"
+                elif chosen_pre == "tk" and B["erased"] != "ta_kiem":
+                    chosen = "tk"
+                elif chosen_pre == "ts" and B["erased"] != "kiem_tat_sat":
+                    chosen = "ts"
 
                 # Ghi nhận máu tiền tuyến trước khi Boss đánh (để tính Cuồng Huyết 5%)
                 hp_marks = [c["team_cards"][c["current_card_index"]]["current_hp"] for c in active]
@@ -37862,7 +37927,7 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
             "• ⚡ **Song Hành (Passive):** Cứ **5 SPD cộng thêm từ skill** (không tính SPD gốc) → **+5% sát thương** (quy tròn); reset khi mất buff SPD.\n"
             "• 🩸 **Cuồng Huyết (Passive):** Hồi máu bằng **5% lượng sát thương gây ra**.\n"
             "• 👥 **Double Team (25% - không giới hạn):** Phân thân **40% né tránh** & **+5% SPD** trong **2 turn** *(bị ngắt nếu dính choáng)*.\n"
-            "• 🗡️ **Tà Kiếm (25% - không giới hạn):** Chém liên hoàn **×1.5 DMG** (hoặc **×3.0 DMG** khi đang tăng tốc), chia đều tiền tuyến.\n"
+            "• 🗡️ **Tà Kiếm (25% - không giới hạn):** Chém liên hoàn **×1.5 DMG** (hoặc **×3.0 DMG** khi đang tăng tốc), chia đều tiền tuyến. **Miễn khống (Stun & Làm chậm)** trong lượt kích hoạt!\n"
             "• ⚔️💥 **Kiếm Tất Sát! (10%):** Gây **25% Máu Tối Đa của TẤT CẢ đối phương** & giảm **30% sát thương Boss nhận vào trong 2 turn tới**!"
         ),
         inline=False
@@ -37947,7 +38012,7 @@ ITEMS_DATABASE["picture_book"] = {
     "name": "Picture Book 📖",
     "usable": False,
     "tradeable": True,
-    "desc": "Sách tranh kỳ diệu dùng để `/evol` thẻ **[#t12] Hero of Ice** lên **Ace 2 ⭐⭐**. Rơi từ Event Boss Nightmare Miko hoặc hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026."
+    "desc": "Sách tranh kỳ diệu dùng để `/evol` thẻ **[#t12] Hero of Ice** lên **Ace 2 ⭐⭐**. Nhận khi hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026."
 }
 EQUIPMENT_DB["cirno_fumo"] = {
     "id": "cirno_fumo",
@@ -38275,7 +38340,7 @@ def _build_xmas_info_embed(user, player: dict) -> discord.Embed:
         name="🌙 EVENT BOSS (dùng `/event raid` để chọn Boss):",
         value=(
             "• 🌙 **Nightmare Miko - Vu Nữ Ác Mộng** *(2 Phase: 98K HP / 250K HP • Power Scaling như Boss thường)*\n"
-            "  └ Rơi **Mảnh Băng (Ice Shard)**, **Ice of Hero Shard**, **Picture Book**, **Vé Pull**, **XP**!\n"
+            "  └ Rơi **Mảnh Băng (Ice Shard)**, **Ice of Hero Shard**, **Vé Pull**, **XP**!\n"
             "• ⏳ **Hồi lệnh mở `/event raid`: 1 tiếng**"
         ),
         inline=False
@@ -38838,17 +38903,22 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
     res = _XM_PREV_TURN_ORDER(active, boss_type, boss_name, phase, rnd, L=L, B=B)
     try:
         ctx = res["ctx"]
+        cc_imm = bool(B and B.get("ta_kiem_cc_immune"))
         # Absolute Zero đóng băng turn 2 tiếp theo
         if ctx.get("t12_freeze_extra", 0) > 0:
             ctx["t12_freeze_extra"] -= 1
-            if not res["pre_stun"]:
+            if cc_imm:
+                res["notes"].append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm đóng băng từ **Absolute Zero**!")
+            elif not res["pre_stun"]:
                 res["pre_stun"] = True
                 res["notes"].append(f"🧊 **[Absolute Zero - #t12 Hero of Ice]** Boss vẫn bị đóng băng (mất lượt)! *(Còn {ctx['t12_freeze_extra']} lượt)*")
-        # Extreme Snowstorm (-20% SPD trong 2 turn) — không có tác dụng lên Nightmare Miko
+        # Extreme Snowstorm (-20% SPD trong 2 turn) — không có tác dụng lên Nightmare Miko hoặc Allain đang Tà Kiếm
         if ctx.get("t12_slow_turns", 0) > 0:
             ctx["t12_slow_turns"] -= 1
             if str(boss_type or "").lower() == "nightmare_miko":
                 res["notes"].append("🌙 **[Gensokyo's Nightmare]** Nightmare Miko miễn nhiễm hoàn toàn hiệu ứng giảm tốc độ!")
+            elif cc_imm:
+                res["notes"].append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm giảm 20% SPD từ **Extreme Snowstorm**!")
             else:
                 # Re-calculate boss speed with extra -20% debuff and rebuild fast/slow cleanly
                 old_spd = res["boss_spd"]
@@ -39177,7 +39247,7 @@ def execute_hero_of_ice_ace2(player):
     if cur_s < T12_SHARDS_ACE2:
         missing.append(f"• ❄️ Ice of Hero Shards: `{cur_s}/{T12_SHARDS_ACE2}`")
     if cur_pb < 1:
-        missing.append(f"• 📖 Picture Book: `{cur_pb}/1` *(rơi từ Nightmare Miko hoặc hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026)*")
+        missing.append(f"• 📖 Picture Book: `{cur_pb}/1` *(nhận khi hoàn thành 4/4 nhiệm vụ Giáng Sinh 2026)*")
     if missing:
         return False, "❌ **Chưa đủ nguyên liệu tiến hóa [#t12] Hero of Ice Ace 2!**\n" + "\n".join(missing), None
     shards["hero_of_ice"] = cur_s - T12_SHARDS_ACE2
@@ -39414,9 +39484,6 @@ def _nm_phase1_drops(p: dict) -> list:
     if _xm_rand.random() < 0.07:
         shards["hero_of_ice"] = shards.get("hero_of_ice", 0) + 1
         got.append("❄️ **+1 Ice of Hero Shard** (7%)")
-    if _xm_rand.random() < 0.01:
-        items["picture_book"] = items.get("picture_book", 0) + 1
-        got.append("📖 **+1 Picture Book** (1% SIÊU HIẾM!)")
     return got
 
 def _nm_phase2_drops(p: dict) -> list:
@@ -39438,9 +39505,6 @@ def _nm_phase2_drops(p: dict) -> list:
     if _xm_rand.random() < 0.10:
         shards["hero_of_ice"] = shards.get("hero_of_ice", 0) + 1
         got.append("❄️ **+1 Ice of Hero Shard** (10%)")
-    if _xm_rand.random() < 0.03:
-        items["picture_book"] = items.get("picture_book", 0) + 1
-        got.append("📖 **+1 Picture Book** (3% SIÊU HIẾM!)")
     return got
 
 def _nm_apply_boss_hit(active, dmg_each: int, B: dict, rounds: int, is_normal: bool, boss_label: str) -> str:
@@ -40083,13 +40147,13 @@ async def _execute_nightmare_miko_core(channel, raid_data):
     )
     final.set_thumbnail(url=NM_BOSS_GIF)
     final.add_field(
-        name="📦 Phần Thưởng Phase 1 (Nightmare Miko — 1-20 Mảnh Băng, 30/20 Pull, ×2 XP, 7% Shard, 1% Book):",
+        name="📦 Phần Thưởng Phase 1 (Nightmare Miko — 1-20 Mảnh Băng, 30/20 Pull, ×2 XP, 7% Shard):",
         value=_jt_cut("\n".join(p1_summary), 1000),
         inline=False
     )
     if p2_defeated:
         final.add_field(
-            name="💎 Phần Thưởng Siêu Cấp Phase 2 (Nightmare Nun — 10-20 Mảnh Băng, 50/30 Pull, ×2.5 XP, 10% Shard, 3% Book):",
+            name="💎 Phần Thưởng Siêu Cấp Phase 2 (Nightmare Nun — 10-20 Mảnh Băng, 50/30 Pull, ×2.5 XP, 10% Shard):",
             value=_jt_cut("\n".join(p2_summary), 1000),
             inline=False
         )
@@ -40253,8 +40317,8 @@ async def spawn_event_boss_raid(channel, author, boss_key="nightmare_miko", is_a
     embed.add_field(
         name="🎁 Phần Thưởng Theo Phase (Thắng Phase nào nhận quà Phase đó):",
         value=(
-            "• **Phase 1:** 1–20 Mảnh Băng (100%) | 30 Pull (90%) | 20 Pull (60%) | ×2 XP (60%) | 1 Ice of Hero Shard (7%) | Picture Book (1%)\n"
-            "• **Phase 2:** 10–20 Mảnh Băng (100%) | 50 Pull (80%) | 30 Pull (60%) | ×2.5 XP (60%) | 1 Ice of Hero Shard (10%) | Picture Book (3%)"
+            "• **Phase 1:** 1–20 Mảnh Băng (100%) | 30 Pull (90%) | 20 Pull (60%) | ×2 XP (60%) | 1 Ice of Hero Shard (7%)\n"
+            "• **Phase 2:** 10–20 Mảnh Băng (100%) | 50 Pull (80%) | 30 Pull (60%) | ×2.5 XP (60%) | 1 Ice of Hero Shard (10%)"
         ),
         inline=False
     )
