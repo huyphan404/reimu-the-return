@@ -28277,7 +28277,7 @@ for _n in ("EVENT_BOSS_CONFIG", "EVENT_BOSS_PHASE2_CONFIG", "SUKUNA_BOSS_CONFIG"
         globals()[_n] = _ScaledBossCfg(_v)
 
 # --- 4.2 TRAIN KHÔNG DROP: khôi phục mọi thay đổi phần thưởng khi save trong ngữ cảnh train ---
-_TR_KEEP = ("pull_tickets", "xp", "level", "shards", "items", "tokens", "xu", "daily_quests", "event_progress")
+_TR_KEEP = ("pull_tickets", "xp", "level", "shards", "items", "tokens", "xu", "daily_quests", "event_progress", "xmas2026_progress")
 
 _TR_PREV_GET_PLAYER = get_player
 def get_player(user_id, username="Visitor"):
@@ -37812,6 +37812,8 @@ async def execute_allain_raid(channel, raid_data):
         p = get_player(uid)
         old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
         got = _allain_boss_reward(p)
+        for n_ in update_daily_quest_progress(p, "raid", 1) + update_event_quest_progress(p, "raid", 1):
+            got.append(n_)
         save_player(p)
         new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
         lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else ""
@@ -38219,9 +38221,19 @@ def _xmas_countdown_text() -> str:
         return f"`04/12/2026` ➔ `30/12/2026` *(⏳ Còn **{d} ngày {h} giờ {m} phút**)*"
     return "`04/12/2026` ➔ `30/12/2026` *(🏁 Đã kết thúc)*"
 
-# Cập nhật tiến trình nhiệm vụ sự kiện Giáng Sinh 2026
+# Cập nhật tiến trình nhiệm vụ sự kiện Giáng Sinh 2026 (+ chống cộng trùng trong cùng 1 trận Raid)
+_ACTIVE_RAID_QSET = contextvars.ContextVar("active_raid_qset", default=None)
+
 _XM_PREV_UPDATE_QUEST = update_event_quest_progress
 def update_event_quest_progress(player: dict, quest_type: str, amount: int = 1) -> list:
+    if _TRAIN_NO_DROP.get() is not None:
+        return []
+    qset = _ACTIVE_RAID_QSET.get()
+    if qset is not None and quest_type in ("raid", "event_raid"):
+        uid_key = (quest_type, str(player.get("user_id", "")))
+        if uid_key in qset:
+            return []
+        qset.add(uid_key)
     if not EVENT_CONFIG.get("active", True):
         return []
     if EVENT_CONFIG.get("id") != "christmas_2026":
@@ -40455,6 +40467,48 @@ async def handle_event_raid_open(ctx_or_interaction):
             pass
     else:
         view.msg = await ctx_or_interaction.send(embed=embed, view=view)
+
+# ==============================================================================
+# 6. ĐẢM BẢO 100% MỌI BOSS /RAID & /EVENT RAID ĐỀU TÍNH QUEST (KHÔNG BỎ SÓT, KHÔNG TRÙNG)
+# ==============================================================================
+def _wrap_raid_quest_guarantee(fn, quest_type: str):
+    async def _q_wrapped(channel, raid_data):
+        qset = set()
+        tok_q = _ACTIVE_RAID_QSET.set(qset)
+        try:
+            return await fn(channel, raid_data)
+        finally:
+            try:
+                if _TRAIN_NO_DROP.get() is None and EVENT_CONFIG.get("active", True):
+                    parts = (raid_data or {}).get("participants") or []
+                    extra_notifs = []
+                    for uid in parts:
+                        uk = (quest_type, str(uid))
+                        if uk in qset:
+                            continue
+                        p = get_player(uid)
+                        notifs = []
+                        if quest_type == "raid":
+                            notifs.extend(update_daily_quest_progress(p, "raid", 1))
+                        notifs.extend(update_event_quest_progress(p, quest_type, 1))
+                        save_player(p)
+                        if notifs:
+                            extra_notifs.extend(f"**{p['username']}:** {n}" for n in notifs)
+                    if extra_notifs:
+                        try:
+                            await channel.send("🎄 **Tiến Trình Nhiệm Vụ Sự Kiện:**\n" + "\n".join(extra_notifs)[:1900])
+                        except Exception:
+                            pass
+            except Exception as _qe:
+                print(f"[QUEST] lỗi cập nhật quest {quest_type}: {_qe}", flush=True)
+            _ACTIVE_RAID_QSET.reset(tok_q)
+    return _q_wrapped
+
+execute_raid = _wrap_raid_quest_guarantee(execute_raid, "raid")
+execute_prime_raid = _wrap_raid_quest_guarantee(execute_prime_raid, "raid")
+execute_nightmare_miko_raid = _wrap_raid_quest_guarantee(execute_nightmare_miko_raid, "event_raid")
+execute_event_raid = _wrap_raid_quest_guarantee(execute_event_raid, "event_raid")
+execute_sukuna_raid = _wrap_raid_quest_guarantee(execute_sukuna_raid, "event_raid")
 
 # ===================== HẾT KHỐI GIÁNG SINH 2026 • #t12 HERO OF ICE • NIGHTMARE MIKO =====================
 
