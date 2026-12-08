@@ -40521,6 +40521,26 @@ execute_sukuna_raid = _wrap_raid_quest_guarantee(execute_sukuna_raid, "event_rai
 #   - Hiển thị tiến trình /story thực tế + 4 nút: Story, Shop, Rank, Team
 # ==============================================================================
 _VIEW_FONT_CACHE = {}
+VIEW_BG_URL = "https://media.discordapp.net/attachments/1527157582115111077/1579868949246517259/images.png?ex=6b19671e&is=6b18159e&hm=62971f55112c294c5099157de0c74bb3835710fe6bd8a0d476f0b520e7134fe1&format=webp&quality=lossless"
+_VIEW_BG_BYTES_CACHE = None
+
+async def _view_fetch_bg_bytes() -> Optional[bytes]:
+    global _VIEW_BG_BYTES_CACHE
+    if _VIEW_BG_BYTES_CACHE:
+        return _VIEW_BG_BYTES_CACHE
+    try:
+        timeout = aiohttp.ClientTimeout(total=8)
+        headers = {"User-Agent": "Mozilla/5.0"}
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(VIEW_BG_URL) as resp:
+                if resp.status == 200:
+                    data = await resp.read()
+                    if data:
+                        _VIEW_BG_BYTES_CACHE = data
+                        return data
+    except Exception as e:
+        print(f"[VIEW] lỗi tải ảnh nền: {e}", flush=True)
+    return None
 
 def _view_font(size: int, bold: bool = True):
     if not PIL_OK:
@@ -41127,40 +41147,142 @@ def _view_draw_wallet_icon(draw, cx, cy):
     draw.rectangle((cx + 1, cy - 2, cx + 7, cy + 2), fill=(254, 240, 138, 255))
 
 
-def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> bytes:
-    """Render ảnh hồ sơ /view phong cách RPG dark HUD (không ảnh phải, 3 thanh HP/SPD/XP, Wallet + Ranks)."""
+def _view_draw_flame(draw, cx, cy):
+    """Vẽ biểu tượng ngọn lửa (Daily Streak) sắc nét."""
+    outer = [
+        (cx, cy - 12), (cx + 5, cy - 5), (cx + 9, cy + 1),
+        (cx + 8, cy + 7), (cx + 4, cy + 11), (cx, cy + 12),
+        (cx - 4, cy + 11), (cx - 8, cy + 7), (cx - 9, cy + 1),
+        (cx - 5, cy - 4), (cx - 3, cy - 1), (cx - 2, cy - 7),
+    ]
+    draw.polygon(outer, fill=(249, 115, 22, 255))
+    mid = [
+        (cx, cy - 6), (cx + 5, cy + 2), (cx + 4, cy + 8),
+        (cx, cy + 10), (cx - 4, cy + 8), (cx - 5, cy + 2),
+    ]
+    draw.polygon(mid, fill=(250, 204, 21, 255))
+    draw.ellipse((cx - 3, cy + 3, cx + 3, cy + 9), fill=(254, 249, 195, 255))
+
+
+def _view_draw_crown(draw, cx, cy):
+    """Vẽ biểu tượng vương miện vàng (Winrate)."""
+    pts = [
+        (cx - 11, cy + 7), (cx - 12, cy - 5), (cx - 5, cy + 1),
+        (cx, cy - 8), (cx + 5, cy + 1), (cx + 12, cy - 5), (cx + 11, cy + 7),
+    ]
+    draw.polygon(pts, fill=(250, 204, 21, 255), outline=(146, 64, 14, 255))
+    draw.rectangle((cx - 11, cy + 5, cx + 11, cy + 9), fill=(234, 179, 8, 255), outline=(146, 64, 14, 255), width=1)
+    # Viên ngọc nhỏ trên 3 đỉnh vương miện
+    draw.ellipse((cx - 2, cy - 10, cx + 2, cy - 6), fill=(254, 240, 138, 255))
+    draw.ellipse((cx - 13, cy - 7, cx - 10, cy - 4), fill=(254, 240, 138, 255))
+    draw.ellipse((cx + 10, cy - 7, cx + 13, cy - 4), fill=(254, 240, 138, 255))
+    draw.ellipse((cx - 2, cy + 1, cx + 2, cy + 5), fill=(239, 68, 68, 255))
+
+
+def _view_build_gamble_embed(target_name: str, player: dict, avatar_url: str = None) -> discord.Embed:
+    """Bảng thống kê chi tiết toàn bộ trò cờ bạc (Coinflip, Slot, Race...) của người chơi."""
+    gb = player.get("gamble") or {}
+    known = [
+        ("coinflip", "🪙 Coinflip (`/coinflip`)"),
+        ("slot",     "🎰 Slot Machine (`/slot`)"),
+        ("race",     "🏇 Đua Ngựa / Race (`/race`)"),
+    ]
+    known_keys = {k for k, _ in known}
+    for extra_k in gb.keys():
+        if extra_k not in known_keys:
+            known.append((extra_k, f"🎲 {str(extra_k).title()}"))
+
+    t_games, t_wins, t_profit = 0, 0, 0
+    lines = []
+    for gkey, glabel in known:
+        gs = gb.get(gkey) or {}
+        g_ = int(gs.get("games", 0) or 0)
+        w_ = int(gs.get("wins", 0) or 0)
+        l_ = max(0, g_ - w_)
+        pr_ = int(gs.get("profit", 0) or 0)
+        t_games += g_
+        t_wins += w_
+        t_profit += pr_
+        rate = (w_ / g_ * 100.0) if g_ > 0 else 0.0
+        pr_ico = "📈" if pr_ > 0 else ("📉" if pr_ < 0 else "➖")
+        lines.append(
+            f"**{glabel}**\n"
+            f"   └ Trận: **{g_:,}** *(Thắng **{w_:,}** • Thua **{l_:,}** • Tỉ lệ **{rate:.1f}%**)*\n"
+            f"   └ {pr_ico} Lãi/Lỗ: **{pr_:+,}** {XU_EMOJI}"
+        )
+
+    t_losses = max(0, t_games - t_wins)
+    t_rate = (t_wins / t_games * 100.0) if t_games > 0 else 0.0
+    color = 0x10B981 if t_profit > 0 else (0xEF4444 if t_profit < 0 else 0xF59E0B)
+
+    emb = discord.Embed(
+        title=f"🎲 THỐNG KÊ CỜ BẠC (GAMBLE): {target_name}",
+        description="\n\n".join(lines),
+        color=color
+    )
+    emb.add_field(
+        name="📊 TỔNG KẾT TẤT CẢ TRÒ CHƠI:",
+        value=(
+            f"• 🎮 **Tổng số ván:** **{t_games:,}** *(Thắng **{t_wins:,}** • Thua **{t_losses:,}**)*\n"
+            f"• 🏆 **Tỉ lệ thắng chung:** **{t_rate:.1f}%**\n"
+            f"• 💰 **Tổng lãi / lỗ ròng:** **{t_profit:+,}** {XU_EMOJI}\n"
+            f"• 🪙 **Số dư hiện tại:** **{int(player.get('xu', 0) or 0):,}** {XU_EMOJI}"
+        ),
+        inline=False
+    )
+    if avatar_url:
+        try:
+            emb.set_thumbnail(url=avatar_url)
+        except Exception:
+            pass
+    emb.set_footer(text="Thống kê tự động từ /coinflip • /slot • /race")
+    return emb
+
+
+def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes], bg_bytes: Optional[bytes] = None) -> bytes:
+    """Render ảnh hồ sơ /view: nền ảnh tùy chỉnh, Avatar trái, Buff cạnh tên, HP/XP/Daily Streak, Wallet & Ranks+Winrate."""
     W, H = 820, 490
     img = Image.new("RGBA", (W, H), (16, 24, 36, 255))
     draw = ImageDraw.Draw(img, "RGBA")
 
-    # 1. Nền gradient Gensokyo huyền ảo (tông xanh ngọc đậm -> tím đêm)
-    for y in range(H):
-        t = y / max(1, H - 1)
-        r = int(24 + 14 * (1 - t) + 10 * t)
-        g = int(42 + 26 * (1 - t) - 10 * t)
-        b = int(58 + 20 * (1 - t) + 18 * t)
-        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+    # 1. Nền ảnh tùy chỉnh từ VIEW_BG_URL (dự phòng gradient nếu tải thất bại)
+    bg_loaded = False
+    if bg_bytes:
+        try:
+            raw_bg = Image.open(io.BytesIO(bg_bytes))
+            try:
+                raw_bg.seek(0)
+            except Exception:
+                pass
+            raw_bg = raw_bg.convert("RGBA")
+            resample = getattr(Image, "Resampling", Image).LANCZOS
+            fitted_bg = ImageOps.fit(raw_bg, (W, H), resample)
+            img.paste(fitted_bg, (0, 0))
+            # Phủ lớp tối nhẹ để ảnh nền vẫn sắc nét nhưng khung HUD chữ nổi bật rõ ràng
+            draw.rectangle((0, 0, W, H), fill=(10, 14, 22, 62))
+            bg_loaded = True
+        except Exception:
+            bg_loaded = False
 
-    # Ánh sáng mềm + mảng cảnh quan mờ phía sau (giống nền map mờ trong ảnh mẫu)
-    draw.ellipse((-120, -90, 360, 260), fill=(56, 189, 248, 28))
-    draw.ellipse((480, -80, 940, 280), fill=(139, 92, 246, 30))
-    draw.ellipse((140, 240, 740, 580), fill=(16, 185, 129, 24))
-    draw.polygon([(0, 360), (220, 260), (460, 355), (690, 235), (W, 330), (W, H), (0, H)], fill=(15, 23, 34, 90))
-    draw.polygon([(0, 420), (280, 340), (540, 400), (W, 310), (W, H), (0, H)], fill=(10, 16, 26, 120))
-    # Đường lưới mảnh tạo chất chiến thuật RPG
-    for gx in range(0, W, 64):
-        draw.line([(gx, 0), (gx, H)], fill=(255, 255, 255, 9), width=1)
-    for gy in range(0, H, 64):
-        draw.line([(0, gy), (W, gy)], fill=(255, 255, 255, 9), width=1)
+    if not bg_loaded:
+        for y in range(H):
+            t = y / max(1, H - 1)
+            r = int(24 + 14 * (1 - t) + 10 * t)
+            g = int(42 + 26 * (1 - t) - 10 * t)
+            b = int(58 + 20 * (1 - t) + 18 * t)
+            draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+        draw.ellipse((-120, -90, 360, 260), fill=(56, 189, 248, 28))
+        draw.ellipse((480, -80, 940, 280), fill=(139, 92, 246, 30))
+        draw.ellipse((140, 240, 740, 580), fill=(16, 185, 129, 24))
 
-    PANEL_BG = (17, 20, 28, 234)
+    PANEL_BG = (17, 20, 28, 228)
     PANEL_BORDER = (6, 8, 12, 255)
-    PANEL_INNER = (52, 62, 82, 160)
+    PANEL_INNER = (52, 62, 82, 165)
     BADGE_BG = (248, 250, 252, 255)
     BADGE_TXT = (15, 23, 42, 255)
 
     def draw_panel(x1, y1, x2, y2):
-        draw.rectangle((x1 + 4, y1 + 4, x2 + 4, y2 + 4), fill=(0, 0, 0, 110))
+        draw.rectangle((x1 + 4, y1 + 4, x2 + 4, y2 + 4), fill=(0, 0, 0, 115))
         draw.rectangle((x1, y1, x2, y2), fill=PANEL_BG, outline=PANEL_BORDER, width=3)
         draw.rectangle((x1 + 3, y1 + 3, x2 - 3, y2 - 3), outline=PANEL_INNER, width=1)
 
@@ -41177,7 +41299,7 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> by
             _view_draw_wallet_icon(draw, x + 19, y + bh // 2)
         draw.text((x + 34, y + 6), text, font=f_b, fill=BADGE_TXT)
 
-    # 2. GÓC TRÁI TRÊN: AVATAR NGƯỜI CHƠI (138x138, viền trắng + đen giống ảnh mẫu)
+    # 2. GÓC TRÁI TRÊN: AVATAR NGƯỜI CHƠI (138x138)
     av_x, av_y, av_s = 24, 28, 138
     draw.rectangle((av_x + 4, av_y + 4, av_x + av_s + 4, av_y + av_s + 4), fill=(0, 0, 0, 130))
     draw.rectangle((av_x, av_y, av_x + av_s, av_y + av_s), fill=(248, 250, 252, 255), outline=PANEL_BORDER, width=3)
@@ -41204,12 +41326,28 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> by
         tw = draw.textlength(ch, font=f_ini)
         draw.text((av_x + (av_s - tw) / 2, av_y + 34), ch, font=f_ini, fill=(248, 250, 252, 255))
 
-    # 3. KHUNG THÔNG TIN ĐẦU TRANG (KHÔNG CÓ ẢNH TO BÊN PHẢI -> MỞ RỘNG TOÀN CHIỀU NGANG)
+    # 3. KHUNG THÔNG TIN ĐẦU TRANG (Tên + Buff cạnh tên, Prestige + since, Tiến trình /story)
     draw_panel(180, 34, 796, 166)
     draw_header_badge(194, 14, f"LEVEL {payload['lvl']:,}", icon_kind="trophy")
 
-    f_name = _view_font(27, bold=True)
-    uname = _view_fit_text(draw, payload["username"], f_name, 576)
+    # Trạng thái Buff:... đặt ngay bên phải dòng Username
+    f_buff = _view_font(15, bold=True)
+    buff_txt = _view_fit_text(draw, payload["buff_text"], f_buff, 250)
+    buff_tw = int(draw.textlength(buff_txt, font=f_buff))
+    buff_pw = buff_tw + 22
+    buff_x2 = 778
+    buff_x1 = buff_x2 - buff_pw
+    buff_y1, buff_y2 = 57, 85
+    if payload.get("buff_active"):
+        draw.rounded_rectangle((buff_x1, buff_y1, buff_x2, buff_y2), radius=7, fill=(16, 185, 129, 65), outline=(52, 211, 153, 230), width=2)
+        draw.text((buff_x1 + 11, buff_y1 + 5), buff_txt, font=f_buff, fill=(167, 243, 208, 255))
+    else:
+        draw.rounded_rectangle((buff_x1, buff_y1, buff_x2, buff_y2), radius=7, fill=(30, 41, 59, 195), outline=(71, 85, 105, 210), width=1)
+        draw.text((buff_x1 + 11, buff_y1 + 5), buff_txt, font=f_buff, fill=(148, 163, 184, 255))
+
+    f_name = _view_font(26, bold=True)
+    max_name_w = max(140, buff_x1 - 200 - 14)
+    uname = _view_fit_text(draw, payload["username"], f_name, max_name_w)
     draw.text((200, 56), uname, font=f_name, fill=(255, 255, 255, 255))
 
     f_pres = _view_font(18, bold=True)
@@ -41217,49 +41355,47 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> by
     draw.text((200, 94), f"Prestige {payload['prestige']}", font=f_pres, fill=(234, 179, 8, 255))
     since_txt = f"since {payload['since']}"
     stw = draw.textlength(since_txt, font=f_since)
-    draw.text((776 - stw, 97), since_txt, font=f_since, fill=(148, 163, 184, 255))
+    draw.text((778 - stw, 97), since_txt, font=f_since, fill=(148, 163, 184, 255))
 
-    # Dòng tiến trình /story (thay thế Chapter V · Part VI)
+    # Dòng tiến trình /story
     _view_draw_book(draw, 200, 127)
     f_story = _view_font(16, bold=False)
     story_txt = _view_fit_text(draw, payload["story_short"], f_story, 550)
     draw.text((224, 126), story_txt, font=f_story, fill=(226, 232, 240, 255))
 
-    # 4. KHUNG GIỮA: 3 THANH TRẠNG THÁI (HP, SPEED, XP CÒN THIẾU LÊN CẤP)
+    # 4. KHUNG GIỮA: HP, XP CÒN THIẾU LÊN CẤP, VÀ DAILY STREAK (ĐÃ XÓA SPEED)
     draw_panel(24, 182, 796, 304)
     bar_x1, bar_x2 = 74, 444
     bar_w = bar_x2 - bar_x1
     bar_h = 20
 
     hp_ratio = payload["team_cnt"] / 3.0 if payload["team_cnt"] > 0 else 0.0
-    spd_ratio = 0.0 if payload["team_spd_avg"] <= 0 else min(1.0, max(0.10, payload["team_spd_avg"] / 2500.0))
     xp_ratio = 1.0 if payload["xp_needed"] <= 0 else max(0.0, min(1.0, payload["xp_in"] / max(1, payload["xp_needed"])))
+    streak_v = int(payload.get("streak", 0) or 0)
+    streak_ratio = 0.0 if streak_v <= 0 else min(1.0, max(0.14, streak_v / 7.0))
 
     hp_lbl = f"HP  {payload['team_hp']:,}  ({payload['team_cnt']}/3 thẻ)"
-    spd_lbl = (
-        f"SPD  {payload['team_spd_avg']:,}  (Tổng {payload['team_spd_total']:,})"
-        if payload["team_cnt"] > 0 else "SPD  0  (Chưa xếp đội)"
-    )
     if payload["xp_needed"] > 0:
         xp_lbl = f"{payload['xp_in']:,} / {payload['xp_needed']:,}  (thiếu {payload['xp_missing']:,} XP)"
     else:
         xp_lbl = f"MAX LEVEL  ({payload['xp_total']:,} XP)"
+    streak_lbl = f"Daily Streak: {streak_v:,} ngày"
 
     bars = [
-        ("hp",  200, hp_ratio,  (220, 53, 69, 255),  (248, 113, 113, 255), hp_lbl),
-        ("spd", 236, spd_ratio, (16, 185, 129, 255), (52, 211, 153, 255),  spd_lbl),
-        ("xp",  272, xp_ratio,  (139, 92, 246, 255), (192, 132, 252, 255), xp_lbl),
+        ("hp",     200, hp_ratio,     (220, 53, 69, 255),  (248, 113, 113, 255), hp_lbl,     (241, 245, 249, 255)),
+        ("xp",     236, xp_ratio,     (139, 92, 246, 255), (192, 132, 252, 255), xp_lbl,     (241, 245, 249, 255)),
+        ("streak", 272, streak_ratio, (249, 115, 22, 255), (253, 186, 116, 255), streak_lbl, (254, 215, 170, 255)),
     ]
     f_bar_lg = _view_font(17, bold=True)
     f_bar_sm = _view_font(14, bold=True)
-    for kind, ry, ratio, col, hi, lbl in bars:
+    for kind, ry, ratio, col, hi, lbl, txt_col in bars:
         cy = ry + bar_h // 2
         if kind == "hp":
             _view_draw_heart(draw, 48, cy, r=9)
-        elif kind == "spd":
-            _view_draw_bolt(draw, 48, cy)
-        else:
+        elif kind == "xp":
             _view_draw_xp_badge(draw, 48, cy)
+        else:
+            _view_draw_flame(draw, 48, cy)
 
         draw.rectangle((bar_x1, ry, bar_x2, ry + bar_h), fill=(37, 44, 59, 255), outline=(8, 10, 15, 255), width=2)
         fw = int(round((bar_w - 4) * max(0.0, min(1.0, ratio))))
@@ -41271,56 +41407,56 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> by
         use_f = f_bar_lg if draw.textlength(lbl, font=f_bar_lg) <= max_lbl_w else f_bar_sm
         lbl_fit = _view_fit_text(draw, lbl, use_f, max_lbl_w)
         ty = ry + (1 if use_f is f_bar_lg else 3)
-        draw.text((bar_x2 + 16, ty), lbl_fit, font=use_f, fill=(241, 245, 249, 255))
+        draw.text((bar_x2 + 16, ty), lbl_fit, font=use_f, fill=txt_col)
 
     # 5. KHUNG DƯỚI TRÁI: WALLET (Xu, Tokens, Số card, Số item hiện có)
-    draw_panel(24, 332, 444, 470)
+    draw_panel(24, 332, 418, 470)
     draw_header_badge(40, 314, "WALLET", icon_kind="wallet")
 
     f_w_val = _view_font(16, bold=True)
-    f_w_sub = _view_font(15, bold=False)
 
-    # Row 1: Xu
     _view_draw_coin(draw, 50, 366, r=9)
-    draw.text((70, 356), _view_fit_text(draw, f"{payload['xu']:,} xu", f_w_val, 358), font=f_w_val, fill=(253, 224, 71, 255))
+    draw.text((70, 356), _view_fit_text(draw, f"{payload['xu']:,} xu", f_w_val, 332), font=f_w_val, fill=(253, 224, 71, 255))
 
-    # Row 2: Tokens + Vé pull
     _view_draw_gem(draw, 50, 394, r=9)
-    tok_s = f"{payload['tokens']:,} tokens  •  {payload['pull_tickets']:.1f} vé pull"
-    draw.text((70, 384), _view_fit_text(draw, tok_s, f_w_val, 358), font=f_w_val, fill=(240, 171, 252, 255))
+    tok_s = f"{payload['tokens']:,} tokens  •  {payload['pull_tickets']:.1f} vé"
+    draw.text((70, 384), _view_fit_text(draw, tok_s, f_w_val, 332), font=f_w_val, fill=(240, 171, 252, 255))
 
-    # Row 3: Số card (thay Stand Discs)
     _view_draw_card_icon(draw, 50, 422)
     card_s = f"Số card: {payload['owned_cards']}/{payload['total_cards']} ({payload['total_copies']:,} lá)"
-    draw.text((70, 412), _view_fit_text(draw, card_s, f_w_val, 358), font=f_w_val, fill=(226, 232, 240, 255))
+    draw.text((70, 412), _view_fit_text(draw, card_s, f_w_val, 332), font=f_w_val, fill=(226, 232, 240, 255))
 
-    # Row 4: Số item hiện có
     _view_draw_item_icon(draw, 50, 450)
     item_s = f"Số item hiện có: {payload['total_items']:,} ({payload['unique_items']} loại)"
-    draw.text((70, 440), _view_fit_text(draw, item_s, f_w_val, 358), font=f_w_val, fill=(167, 243, 208, 255))
+    draw.text((70, 440), _view_fit_text(draw, item_s, f_w_val, 332), font=f_w_val, fill=(167, 243, 208, 255))
 
-    # 6. KHUNG DƯỚI PHẢI: RANKS (Xếp hạng Level & Xu — ĐÃ XÓA MỤC POWER)
-    draw_panel(462, 332, 796, 470)
-    draw_header_badge(478, 314, "RANKS", icon_kind="trophy")
+    # 6. KHUNG DƯỚI PHẢI: RANKS (2 dòng xếp hạng + Vương miện Winrate to bằng 2 dòng rank trên)
+    draw_panel(434, 332, 796, 470)
+    draw_header_badge(450, 314, "RANKS", icon_kind="trophy")
 
     f_rk_big = _view_font(20, bold=True)
+    f_rk_mid = _view_font(18, bold=True)
     f_rk_of = _view_font(15, bold=False)
 
     # Row 1: Rank Level
     rk1 = f"#{payload['lvl_rank']:,} in level"
-    draw.text((482, 360), rk1, font=f_rk_big, fill=(255, 255, 255, 255))
+    draw.text((454, 358), rk1, font=f_rk_big, fill=(255, 255, 255, 255))
     rk1_w = draw.textlength(rk1, font=f_rk_big)
-    draw.text((482 + rk1_w + 10, 365), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
+    draw.text((454 + rk1_w + 10, 363), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
 
     # Row 2: Rank Coins
     rk2 = f"#{payload['coin_rank']:,} in coins"
-    draw.text((482, 398), rk2, font=f_rk_big, fill=(255, 255, 255, 255))
+    draw.text((454, 394), rk2, font=f_rk_big, fill=(255, 255, 255, 255))
     rk2_w = draw.textlength(rk2, font=f_rk_big)
-    draw.text((482 + rk2_w + 10, 403), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
+    draw.text((454 + rk2_w + 10, 399), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
 
-    # Row 3: Thành tích thắng & Streak (không có Power)
-    stat_s = f"Thắng: {payload['won']:,}/{payload['total_battles']:,} ({payload['winrate']:.1f}%)  •  Streak: {payload['streak']}d"
-    draw.text((482, 439), _view_fit_text(draw, stat_s, f_w_sub, 300), font=f_w_sub, fill=(148, 163, 184, 255))
+    # Row 3: Vương miện + Winrate % thắng - số trận (kích thước TO BẰNG 2 dòng rank trên!)
+    _view_draw_crown(draw, 466, 442)
+    wr_txt = f"Winrate {payload['winrate']:.1f}% - {payload['won']:,}/{payload['total_battles']:,}"
+    max_wr_w = 782 - 486
+    f_wr = f_rk_big if draw.textlength(wr_txt, font=f_rk_big) <= max_wr_w else f_rk_mid
+    wr_fit = _view_fit_text(draw, wr_txt, f_wr, max_wr_w)
+    draw.text((486, 431 if f_wr is f_rk_big else 433), wr_fit, font=f_wr, fill=(253, 224, 71, 255))
 
     # Bo tròn 4 góc ngoài cùng của tấm thẻ
     mask = Image.new("L", (W, H), 0)
@@ -41335,27 +41471,28 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> by
 
 
 def _view_build_fallback_embed(payload: dict, avatar_url: str = None) -> discord.Embed:
-    """Dự phòng khi môi trường chưa cài Pillow: vẫn hiển thị đủ 3 thanh, Wallet (Card+Item), Ranks (không Power)."""
+    """Dự phòng khi môi trường chưa cài Pillow."""
     def _bar(r: float, filled="█", empty="░", n=12):
         k = max(0, min(n, int(round(r * n))))
         return filled * k + empty * (n - k)
 
     hp_r = payload["team_cnt"] / 3.0 if payload["team_cnt"] > 0 else 0.0
-    spd_r = 0.0 if payload["team_spd_avg"] <= 0 else min(1.0, max(0.10, payload["team_spd_avg"] / 2500.0))
     xp_r = 1.0 if payload["xp_needed"] <= 0 else max(0.0, min(1.0, payload["xp_in"] / max(1, payload["xp_needed"])))
+    st_v = int(payload.get("streak", 0) or 0)
+    st_r = 0.0 if st_v <= 0 else min(1.0, max(0.14, st_v / 7.0))
     xp_txt = (
         f"**{payload['xp_in']:,} / {payload['xp_needed']:,}** *(thiếu {payload['xp_missing']:,} XP)*"
         if payload["xp_needed"] > 0 else f"**MAX LEVEL** ({payload['xp_total']:,} XP)"
     )
 
     emb = discord.Embed(
-        title=f"🏆 LEVEL {payload['lvl']:,} • {payload['username']}",
+        title=f"🏆 LEVEL {payload['lvl']:,} • {payload['username']}  |  🧪 {payload['buff_text']}",
         description=(
             f"👑 **Prestige {payload['prestige']}** • *since {payload['since']}*\n"
             f"📖 **{payload['story_short']}**\n\n"
             f"❤️ **HP:** `{_bar(hp_r)}` **{payload['team_hp']:,}** ({payload['team_cnt']}/3 thẻ)\n"
-            f"⚡ **Speed:** `{_bar(spd_r)}` **{payload['team_spd_avg']:,}** *(Tổng {payload['team_spd_total']:,})*\n"
-            f"✨ **XP:** `{_bar(xp_r)}` {xp_txt}"
+            f"✨ **XP:** `{_bar(xp_r)}` {xp_txt}\n"
+            f"🔥 **Daily Streak:** `{_bar(st_r)}` **{st_v:,} ngày**"
         ),
         color=0x38BDF8
     )
@@ -41379,12 +41516,11 @@ def _view_build_fallback_embed(payload: dict, avatar_url: str = None) -> discord
         value=(
             f"⭐ **#{payload['lvl_rank']:,} in level** *of {payload['total_players']:,}*\n"
             f"{XU_EMOJI} **#{payload['coin_rank']:,} in coins** *of {payload['total_players']:,}*\n"
-            f"⚔️ Thắng: **{payload['won']:,}/{payload['total_battles']:,}** ({payload['winrate']:.1f}%)\n"
-            f"🔥 Streak: **{payload['streak']}** ngày"
+            f"👑 **Winrate {payload['winrate']:.1f}% - {payload['won']:,}/{payload['total_battles']:,}**"
         ),
         inline=True
     )
-    emb.set_footer(text="Bấm các nút Story • Shop • Rank • Team bên dưới để mở nhanh!")
+    emb.set_footer(text="Bấm các nút Story • Shop • Rank • Team • Gamble bên dưới để mở nhanh!")
     return emb
 
 
@@ -41429,6 +41565,16 @@ class ProfileCardView(discord.ui.View):
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"⚠️ Lỗi mở Team: `{e}`", ephemeral=True)
 
+    @discord.ui.button(label="Gamble", emoji="🎲", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_gamble(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            p = get_player(self.target_id, self.target_name)
+            emb = _view_build_gamble_embed(self.target_name, p, self.target_avatar_url)
+            await interaction.response.send_message(embed=emb)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"⚠️ Lỗi mở thông số Gamble: `{e}`", ephemeral=True)
+
 
 async def handle_view(ctx_or_interaction, target=None):
     is_inter = isinstance(ctx_or_interaction, discord.Interaction)
@@ -41451,12 +41597,20 @@ async def handle_view(ctx_or_interaction, target=None):
     total_battles = int(p.get("battles_total", 0) or 0)
     winrate = (won / total_battles * 100.0) if total_battles > 0 else 0.0
 
+    buff_left = int(p.get("potion_until", 0.0) - time.time())
+    if buff_left > 0:
+        buff_text = f"Buff: Potion {buff_left // 60}p{buff_left % 60:02d}s"
+        buff_active = True
+    else:
+        buff_text = "Buff: Không có"
+        buff_active = False
+
     team_hp, team_spd_total, team_spd_avg, team_cnt = _view_calc_team_stats(p, lvl)
     owned_cards, total_cards, total_copies, total_items, unique_items = _view_count_cards_and_items(p)
     story_info = _view_get_story_info(p)
     since_str = _view_get_since_str(p, target)
 
-    # Tính rank + tải avatar song song
+    # Tính rank + tải avatar + tải nền song song
     avatar_url = None
     try:
         avatar_url = target.display_avatar.url
@@ -41464,13 +41618,14 @@ async def handle_view(ctx_or_interaction, target=None):
         avatar_url = None
 
     if PIL_OK:
-        (lvl_rank, coin_rank, total_players), avatar_bytes = await asyncio.gather(
+        (lvl_rank, coin_rank, total_players), avatar_bytes, bg_bytes = await asyncio.gather(
             asyncio.to_thread(_view_compute_ranks_sync, target.id),
             _view_fetch_avatar_bytes(target),
+            _view_fetch_bg_bytes(),
         )
     else:
         lvl_rank, coin_rank, total_players = await asyncio.to_thread(_view_compute_ranks_sync, target.id)
-        avatar_bytes = None
+        avatar_bytes, bg_bytes = None, None
 
     payload = {
         "username": target.display_name,
@@ -41478,9 +41633,9 @@ async def handle_view(ctx_or_interaction, target=None):
         "prestige": prestige,
         "since": since_str,
         "story_short": story_info["short"],
+        "buff_text": buff_text,
+        "buff_active": buff_active,
         "team_hp": team_hp,
-        "team_spd_total": team_spd_total,
-        "team_spd_avg": team_spd_avg,
         "team_cnt": team_cnt,
         "xp_in": xp_in,
         "xp_needed": needed,
@@ -41508,7 +41663,7 @@ async def handle_view(ctx_or_interaction, target=None):
     png_bytes = None
     if PIL_OK:
         try:
-            png_bytes = await asyncio.to_thread(_render_profile_card_png, payload, avatar_bytes)
+            png_bytes = await asyncio.to_thread(_render_profile_card_png, payload, avatar_bytes, bg_bytes)
         except Exception as e:
             print(f"[VIEW] lỗi render ảnh PIL, chuyển sang Embed dự phòng: {e}", flush=True)
             png_bytes = None
