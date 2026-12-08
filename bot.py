@@ -40512,6 +40512,1022 @@ execute_sukuna_raid = _wrap_raid_quest_guarantee(execute_sukuna_raid, "event_rai
 
 # ===================== HẾT KHỐI GIÁNG SINH 2026 • #t12 HERO OF ICE • NIGHTMARE MIKO =====================
 
+# ==============================================================================
+# [UPDATE] GIAO DIỆN /VIEW HỒ SƠ CHI TIẾT (CARD ẢNH PIL + 4 NÚT STORY / SHOP / RANK / TEAM)
+#   - Giữ nguyên hoàn toàn lệnh /team (không ảnh hưởng /tutorial)
+#   - Không có ảnh thẻ lớn bên phải; góc trái trên là avatar của từng người chơi
+#   - 3 thanh trạng thái: HP, Speed, XP còn thiếu lên cấp
+#   - Bỏ Power & Stand Discs -> thay bằng Số card & Số item hiện có
+#   - Hiển thị tiến trình /story thực tế + 4 nút: Story, Shop, Rank, Team
+# ==============================================================================
+_VIEW_FONT_CACHE = {}
+
+def _view_font(size: int, bold: bool = True):
+    if not PIL_OK:
+        return None
+    key = (size, bool(bold))
+    if key in _VIEW_FONT_CACHE:
+        return _VIEW_FONT_CACHE[key]
+    paths = (
+        (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans-Bold.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Bold.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
+            "C:/Windows/Fonts/segoeuib.ttf",
+            "C:/Windows/Fonts/arialbd.ttf",
+            "DejaVuSans-Bold.ttf",
+            "arialbd.ttf",
+        )
+        if bold else
+        (
+            "/usr/share/fonts/truetype/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/dejavu/DejaVuSans.ttf",
+            "/usr/share/fonts/truetype/noto/NotoSans-Regular.ttf",
+            "/usr/share/fonts/truetype/liberation/LiberationSans-Regular.ttf",
+            "C:/Windows/Fonts/segoeui.ttf",
+            "C:/Windows/Fonts/arial.ttf",
+            "DejaVuSans.ttf",
+            "arial.ttf",
+        )
+    )
+    font = None
+    for path in paths:
+        try:
+            font = ImageFont.truetype(path, size)
+            break
+        except Exception:
+            continue
+    if font is None:
+        try:
+            font = ImageFont.load_default(size)
+        except Exception:
+            font = ImageFont.load_default()
+    _VIEW_FONT_CACHE[key] = font
+    return font
+
+
+def _view_get_story_info(player: dict) -> dict:
+    """Đọc tiến trình /story hiện tại của người chơi (CHỈ ĐỌC, không sửa state)."""
+    st = player.get("story") or {}
+    stage = int(st.get("current_stage", 0) or 0)
+    u_lvl = calculate_level_from_xp(player.get("xp", 0), player.get("prestige", 0))
+
+    # Touhou 7 - Stage 1 (sau khi hoàn thành Extra Stage)
+    if st.get("EX_completed") and st.get("EX_choice") != "hesitate":
+        thumb = CARDS_DATA.get(32, {}).get("image")
+        if st.get("T7_s1_letty_completed"):
+            return {
+                "short": "Touhou 7 • Hoàn tất Stage 1",
+                "chapter_title": "🌨️ Touhou 7 - Stage 1: Đông Dài (Đã hoàn thành)",
+                "detail": "✅ Đã hạ gục **Cirno** & **Letty Whiterock**, hoàn tất toàn bộ nội dung cốt truyện hiện có!\n📌 Chờ cập nhật **Touhou 7 - Stage 2** trong bản tới.",
+                "stage_idx": 9,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("T7_story2_seen") and not st.get("T7_letty_boss_done"):
+            return {
+                "short": "Touhou 7 • Stage 1 (Boss Letty)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 1: Đối Đầu Letty Whiterock",
+                "detail": "⚔️ Đã tỉnh giấc và bắt kịp **Letty Whiterock** — sẵn sàng vào trận Boss cuối Stage 1!",
+                "stage_idx": 8,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("T7_cirno_done") and not st.get("T7_story2_seen"):
+            return {
+                "short": "Touhou 7 • Stage 1 (Tỉnh giấc)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 1: Màn Tỉnh Giấc",
+                "detail": "❄️ Đã hạ gục **Cirno** — tiếp tục cốt truyện để gặp lại Letty Whiterock!",
+                "stage_idx": 8,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("T7_quest_claimed"):
+            return {
+                "short": "Touhou 7 • Stage 1 (Boss Cirno)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 1: Chạm Trán Cirno",
+                "detail": "❄️ Đã dọn xong đám tiên mùa đông — sẵn sàng giao đấu với **Cirno**!",
+                "stage_idx": 8,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("T7_intro_seen"):
+            b_done = int(st.get("T7_battles_done", 0) or 0)
+            req_b = int(globals().get("T7_REQ_BATTLES", 10))
+            return {
+                "short": f"Touhou 7 • Stage 1 ({b_done}/{req_b} battle)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 1: Đường Về Đền Hakurei",
+                "detail": f"🎯 Nhiệm vụ: Đánh `/battle` **{b_done}/{req_b}** trận để giải quyết đám tiên mùa đông.",
+                "stage_idx": 8,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 7 • Stage 1: Đông Dài",
+            "chapter_title": "🌨️ Touhou 7 - Stage 1: Đông Dài (Mở đầu)",
+            "detail": "🌨️ Đã mở khóa **Touhou 7**! Dùng `/story` để mở màn hành trình mới.",
+            "stage_idx": 8,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Extra Stage (sau Stage 6)
+    if st.get("S6_completed"):
+        if st.get("EX_choice") == "hesitate":
+            return {
+                "short": "Touhou 6 • Đã kết thúc (Hòa bình)",
+                "chapter_title": "🌸 Touhou 6: Hồng Ma Dị Biến (Hoàn tất)",
+                "detail": "✅ Bạn đã hoàn thành Stage 6 và chọn quay lại tiệc trà cùng mọi người (Extra Stage đã đóng).",
+                "stage_idx": 8,
+                "extra_hesitated": True,
+                "thumb": CARDS_DATA.get(12, {}).get("image"),
+            }
+        thumb = CARDS_DATA.get(9, {}).get("image")
+        if st.get("EX_game_passed"):
+            return {
+                "short": "Touhou 6 • Extra Stage (Boss Flandre)",
+                "chapter_title": "🩸 Touhou 6 - Extra Stage: Đối Đầu Flandre",
+                "detail": "⚔️ Đã qua trò trốn tìm — sẵn sàng quyết đấu **Flandre Scarlet**!",
+                "stage_idx": 7,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("EX_choice"):
+            return {
+                "short": "Touhou 6 • Extra Stage (Trốn tìm)",
+                "chapter_title": "🚪 Touhou 6 - Extra Stage: Trốn Tìm Dưới Tầng Hầm",
+                "detail": "🎲 Đã phá khóa tầng hầm — hoàn thành trò chơi cùng **Flandre** để mở Boss!",
+                "stage_idx": 7,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("EX_intro_seen"):
+            l_done = int(st.get("EX_loot_done", 0) or 0)
+            req_l = int(globals().get("EX_REQ_LOOT", 5))
+            if l_done < req_l:
+                return {
+                    "short": f"Touhou 6 • Extra Stage ({l_done}/{req_l} loot)",
+                    "chapter_title": "🍵 Touhou 6 - Extra Stage: Đi Dạo Hồng Ma Quán",
+                    "detail": f"🎯 Nhiệm vụ: Nhặt đồ `/loot` **{l_done}/{req_l}** lần quanh dinh thự.",
+                    "stage_idx": 7,
+                    "extra_hesitated": False,
+                    "thumb": CARDS_DATA.get(12, {}).get("image"),
+                }
+            return {
+                "short": "Touhou 6 • Extra Stage (Cánh cửa)",
+                "chapter_title": "🚪 Touhou 6 - Extra Stage: Cánh Cửa Có Ổ Khóa",
+                "detail": "🔑 Đã đủ lượt `/loot`! Dùng `/story` để quyết định trước cánh cửa bí ẩn.",
+                "stage_idx": 7,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 6 • Extra Stage: Tiệc Trà",
+            "chapter_title": "🍵 Touhou 6 - Extra Stage (Tùy chọn): Tiệc Trà",
+            "detail": "✨ Đã vượt Stage 6! Dùng `/story` để ghé thăm Hồng Ma Quán.",
+            "stage_idx": 7,
+            "extra_hesitated": False,
+            "thumb": CARDS_DATA.get(12, {}).get("image"),
+        }
+
+    # Stage 6 (sau Stage 5)
+    if st.get("S5_completed"):
+        thumb = CARDS_DATA.get(12, {}).get("image")
+        if st.get("S6_dialog2_seen") or st.get("S6_minigame_passed"):
+            sub = "⚔️ Sẵn sàng đối đầu **Remilia Scarlet** tại Căn Phòng Cuối!" if st.get("S6_dialog2_seen") else "🎯 Đã vượt minigame né đạn — dùng `/story` để gặp Remilia!"
+            return {
+                "short": "Touhou 6 • Stage 6 (Boss Remilia)",
+                "chapter_title": "🦇 Touhou 6 - Stage 6: Căn Phòng Cuối Cùng",
+                "detail": sub,
+                "stage_idx": 6,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("S6_intro_seen"):
+            return {
+                "short": "Touhou 6 • Stage 6 (Né đạn)",
+                "chapter_title": "🏰 Touhou 6 - Stage 6: Loạt Đạn Phép Của Remilia",
+                "detail": "⚡ Dùng `/story` để vượt qua thử thách né đạn của Remilia!",
+                "stage_idx": 6,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 6 • Stage 6: Căn Phòng Cuối",
+            "chapter_title": "🏰 Touhou 6 - Stage 6: Căn Phòng Cuối Cùng",
+            "detail": "🔥 Đã hạ gục Sakuya! Dùng `/story` để tiến vào phòng của chủ nhân Hồng Ma Quán.",
+            "stage_idx": 6,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Stage 5 (sau Stage 4)
+    if st.get("S4_completed"):
+        thumb = CARDS_DATA.get(18, {}).get("image")
+        if st.get("S5_minigame_passed"):
+            return {
+                "short": "Touhou 6 • Stage 5 (Boss Sakuya)",
+                "chapter_title": "⏱️ Touhou 6 - Stage 5: Hầu Gái Trưởng Sakuya",
+                "detail": "⚔️ Đã vượt thử thách dao bạc — sẵn sàng quyết đấu **Sakuya Izayoi**!",
+                "stage_idx": 5,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("S5_quest_claimed"):
+            return {
+                "short": "Touhou 6 • Stage 5 (Thử thách)",
+                "chapter_title": "⏱️ Touhou 6 - Stage 5: Đại Sảnh Hồng Ma Quán",
+                "detail": "🎯 Đã hoàn thành nhiệm vụ Stage 5 — dùng `/story` để vượt thử thách của Sakuya!",
+                "stage_idx": 5,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        b_done = int(st.get("S5_battles_done", 0) or 0)
+        req_b = int(globals().get("S5_REQ_BATTLES", 16))
+        req_l = int(globals().get("S5_REQ_LEVEL", 61))
+        return {
+            "short": f"Touhou 6 • Stage 5: Sakuya ({b_done}/{req_b})",
+            "chapter_title": "⏱️ Touhou 6 - Stage 5: Hầu Gái Trưởng Sakuya",
+            "detail": f"🎯 Nhiệm vụ: Đánh `/battle` **{b_done}/{req_b}** • Cấp độ **Lv.{u_lvl}/{req_l}**.",
+            "stage_idx": 5,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Stage 4 (sau Stage 3)
+    if st.get("stage3_completed") or stage >= 4:
+        thumb = CARDS_DATA.get(22, {}).get("image")
+        if st.get("S4_quiz_passed"):
+            return {
+                "short": "Touhou 6 • Stage 4 (Boss Patchouli)",
+                "chapter_title": "📚 Touhou 6 - Stage 4: Thư Viện Voile",
+                "detail": "⚔️ Đã vào sâu Thư Viện Voile — sẵn sàng quyết đấu **Patchouli Knowledge**!",
+                "stage_idx": 4,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("S4_quest_claimed"):
+            return {
+                "short": "Touhou 6 • Stage 4 (Câu đố)",
+                "chapter_title": "📚 Touhou 6 - Stage 4: Cánh Cửa Thư Viện Voile",
+                "detail": "❓ Dùng `/story` để trả lời câu hỏi của Marisa trước thư viện!",
+                "stage_idx": 4,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("S4_intro_seen"):
+            b_done = int(st.get("S4_battles_done", 0) or 0)
+            l_done = int(st.get("S4_loot_done", 0) or 0)
+            req_b = int(globals().get("S4_REQ_BATTLES", 20))
+            req_l = int(globals().get("S4_REQ_LOOT", 5))
+            req_lv = int(globals().get("S4_REQ_LEVEL", 50))
+            return {
+                "short": f"Touhou 6 • Stage 4: Voile ({b_done}/{req_b})",
+                "chapter_title": "📚 Touhou 6 - Stage 4: Thư Viện Voile",
+                "detail": f"🎯 Nhiệm vụ: `/battle` **{b_done}/{req_b}** • `/loot` **{l_done}/{req_l}** • **Lv.{u_lvl}/{req_lv}**.",
+                "stage_idx": 4,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 6 • Stage 4: Thư Viện Voile",
+            "chapter_title": "🧹 Touhou 6 - Stage 4: Marisa Gia Nhập",
+            "detail": "✨ Đã mở khóa Stage 4! Dùng `/story` để gặp Marisa và tiến vào Thư Viện Voile.",
+            "stage_idx": 4,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Stage 3
+    if stage >= 3:
+        thumb = CARDS_DATA.get(24, {}).get("image")
+        if st.get("stage3_quest_claimed"):
+            return {
+                "short": "Touhou 6 • Stage 3 (Boss Meiling)",
+                "chapter_title": "🥋 Touhou 6 - Stage 3: Cổng Hồng Ma Quán",
+                "detail": "⚔️ Đã hoàn thành tập luyện — sẵn sàng quyết đấu **Hong Meiling**!",
+                "stage_idx": 3,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("stage3_quiz_passed"):
+            b_done = int(st.get("stage3_battles_done", 0) or 0)
+            req_b = int(globals().get("S3_REQ_BATTLES", 15))
+            req_lv = int(globals().get("S3_REQ_LEVEL", 40))
+            return {
+                "short": f"Touhou 6 • Stage 3: Cổng HMQ ({b_done}/{req_b})",
+                "chapter_title": "🏰 Touhou 6 - Stage 3: Cổng Hồng Ma Quán",
+                "detail": f"🎯 Nhiệm vụ: Đánh `/battle` **{b_done}/{req_b}** • Cấp độ **Lv.{u_lvl}/{req_lv}**.",
+                "stage_idx": 3,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 6 • Stage 3: Cổng Hồng Ma Quán",
+            "chapter_title": "🏰 Touhou 6 - Stage 3: Cổng Hồng Ma Quán",
+            "detail": "❓ Đã đến trước Cổng Hồng Ma Quán — dùng `/story` để trò chuyện cùng Reimu!",
+            "stage_idx": 3,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Stage 2
+    if stage == 2:
+        thumb = CARDS_DATA.get(23, {}).get("image")
+        if st.get("stage2_quest_claimed"):
+            return {
+                "short": "Touhou 6 • Stage 2 (Boss Cirno)",
+                "chapter_title": "❄️ Touhou 6 - Stage 2: Bề Mặt Hồ Sương Mù",
+                "detail": "⚔️ Đã hoàn thành tập luyện — sẵn sàng quyết đấu **Cirno Ace 2**!",
+                "stage_idx": 2,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        if st.get("stage2_quiz_passed"):
+            b_done = int(st.get("stage2_battles_done", 0) or 0)
+            return {
+                "short": f"Touhou 6 • Stage 2: Mặt Hồ ({b_done}/6)",
+                "chapter_title": "❄️ Touhou 6 - Stage 2: Bề Mặt Hồ Sương Mù",
+                "detail": f"🎯 Nhiệm vụ: Đánh `/battle` **{b_done}/6** • Cấp độ **Lv.{u_lvl}/20**.",
+                "stage_idx": 2,
+                "extra_hesitated": False,
+                "thumb": thumb,
+            }
+        return {
+            "short": "Touhou 6 • Stage 2: Mặt Hồ Sương Mù",
+            "chapter_title": "❄️ Touhou 6 - Stage 2: Bề Mặt Hồ Sương Mù",
+            "detail": "❓ Không khí trở nên lạnh giá — dùng `/story` để trả lời câu hỏi của Reimu!",
+            "stage_idx": 2,
+            "extra_hesitated": False,
+            "thumb": thumb,
+        }
+
+    # Stage 1
+    if stage == 1:
+        return {
+            "short": "Touhou 6 • Stage 1: Hồ Sương Mù",
+            "chapter_title": "🌑 Touhou 6 - Stage 1: Hồ Sương Mù (Misty Lake)",
+            "detail": "⚔️ Đã mở khóa Stage 1 — dùng `/story` để quyết đấu với **Rumia**!",
+            "stage_idx": 1,
+            "extra_hesitated": False,
+            "thumb": CARDS_DATA.get(25, {}).get("image"),
+        }
+
+    # Stage 0 (Mở đầu)
+    b_done = int(st.get("battles_done", 0) or 0)
+    return {
+        "short": f"Touhou 6 • Mở đầu ({b_done}/10)",
+        "chapter_title": "📜 Touhou 6 - Mở Đầu: Hồng Ma Dị Biến",
+        "detail": f"🎯 Nhiệm vụ mở đầu: Đánh `/battle` **{b_done}/10** • Cấp độ **Lv.{u_lvl}/10**.",
+        "stage_idx": 0,
+        "extra_hesitated": False,
+        "thumb": CARDS_DATA.get(15, {}).get("image"),
+    }
+
+
+def _view_build_story_embed(target_name: str, player: dict, avatar_url: str = None) -> discord.Embed:
+    info = _view_get_story_info(player)
+    idx = info["stage_idx"]
+    stages = [
+        (0, "Mở đầu — Hồng Ma Dị Biến"),
+        (1, "Stage 1 — Hồ Sương Mù (Rumia)"),
+        (2, "Stage 2 — Bề Mặt Hồ Sương Mù (Cirno)"),
+        (3, "Stage 3 — Cổng Hồng Ma Quán (Meiling)"),
+        (4, "Stage 4 — Thư Viện Voile (Patchouli)"),
+        (5, "Stage 5 — Hầu Gái Trưởng (Sakuya)"),
+        (6, "Stage 6 — Căn Phòng Cuối (Remilia)"),
+        (7, "Extra Stage — Hồng Ma Quán (Flandre)"),
+        (8, "Touhou 7 • Stage 1 — Đông Dài (Cirno & Letty)"),
+    ]
+    roadmap = []
+    for s_i, label in stages:
+        if s_i < idx:
+            mark = "✅" if not (s_i == 7 and info["extra_hesitated"]) else "⏭️"
+        elif s_i == idx:
+            mark = "▶️"
+        else:
+            mark = "🔒"
+        style = f"**{label}**" if s_i == idx else label
+        roadmap.append(f"{mark} {style}")
+
+    emb = discord.Embed(
+        title=f"📖 TIẾN TRÌNH CỐT TRUYỆN: {target_name}",
+        description=(
+            f"### {info['chapter_title']}\n"
+            f"{info['detail']}\n\n"
+            "━━━━━━━━━━━━━━━━━━━━━━\n"
+            "👉 **Hướng dẫn:** Gõ lệnh **`/story`** ngay trong kênh chat để tiếp tục diễn biến cốt truyện!"
+        ),
+        color=0x38BDF8
+    )
+    emb.add_field(name="🗺️ Lộ Trình Cốt Truyện (/story):", value="\n".join(roadmap), inline=False)
+    thumb = info.get("thumb") or avatar_url
+    if thumb:
+        try:
+            emb.set_thumbnail(url=thumb)
+        except Exception:
+            pass
+    emb.set_footer(text="Dùng lệnh /story để tiếp tục cốt truyện • /view để xem hồ sơ")
+    return emb
+
+
+def _view_calc_team_stats(player: dict, lvl: int) -> tuple:
+    """Trả về (team_hp, total_spd, avg_spd, team_cnt) khớp hoàn toàn với /team và trang bị."""
+    team_cids = [c for c in (player.get("team") or []) if c in CARDS_DATA and not is_card_prestige_locked(player, c)][:3]
+    if not team_cids:
+        return 0, 0, 0, 0
+    lvl_hp = get_level_hp_buff(lvl)
+    act_eq = get_active_equipment(player) or {}
+    armor = act_eq.get("armor")
+    armor_hp = GAIA_HP if armor == "giap_gaia" else (CHAIN_HP if armor == CHAIN_ID else 0)
+    fumo_on = (armor == "cirno_fumo")
+
+    tot_hp, tot_spd = 0, 0
+    for cid in team_cids:
+        c = CARDS_DATA[cid]
+        is_a2 = is_card_ace2(player, cid)
+        is_a3 = (str(cid) == "18" and is_card_ace3(player, 18))
+        hp = int(c.get("hp", 0)) + lvl_hp + (ACE_HP_BUFF if is_a2 else 0) + (SAKUYA3_BONUS_HP if is_a3 else 0) + armor_hp
+        evo = 3 if is_a3 else (2 if is_a2 else 0)
+        spd = int(get_card_speed(cid, lvl, evo))
+        if fumo_on:
+            spd += _spd_round_half_up(spd * 0.10)
+        tot_hp += hp
+        tot_spd += spd
+    cnt = len(team_cids)
+    return tot_hp, tot_spd, int(round(tot_spd / cnt)), cnt
+
+
+def _view_compute_ranks_sync(target_uid) -> tuple:
+    """Tính thứ hạng Level (Prestige -> XP) và thứ hạng Xu công đức trên toàn DB."""
+    uid_s = str(target_uid)
+    docs = get_all_players_raw() or []
+    if not docs:
+        return 1, 1, 1
+    lvl_rows = []
+    coin_rows = []
+    for d in docs:
+        u = str(d.get("user_id"))
+        pres = int(d.get("prestige", 0) or 0)
+        xp = int(d.get("xp", 0) or 0)
+        xu = int(d.get("xu", 0) or 0)
+        lvl_rows.append((pres, xp, u))
+        coin_rows.append((xu, u))
+    lvl_rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    coin_rows.sort(key=lambda r: r[0], reverse=True)
+    total = len(docs)
+    lvl_rank = next((i + 1 for i, r in enumerate(lvl_rows) if r[2] == uid_s), total)
+    coin_rank = next((i + 1 for i, r in enumerate(coin_rows) if r[1] == uid_s), total)
+    return lvl_rank, coin_rank, total
+
+
+def _view_count_cards_and_items(player: dict) -> tuple:
+    """Trả về (owned_unique_cards, total_cards_in_game, total_card_copies, total_item_qty, unique_item_types)."""
+    inv = player.get("inventory") or {}
+    total_cards_in_game = len(CARDS_DATA)
+    owned_unique = 0
+    for cid in CARDS_DATA:
+        if is_card_locked(player, cid):
+            continue
+        if int(inv.get(str(cid), 0) or 0) > 0 or is_card_unlocked(player, cid):
+            owned_unique += 1
+    total_copies = sum(int(v) for v in inv.values() if isinstance(v, (int, float)) and v > 0)
+
+    items = player.get("items") or {}
+    total_item_qty = sum(int(v) for v in items.values() if isinstance(v, (int, float)) and v > 0)
+    unique_item_types = sum(1 for v in items.values() if isinstance(v, (int, float)) and v > 0)
+    return owned_unique, total_cards_in_game, total_copies, total_item_qty, unique_item_types
+
+
+def _view_get_since_str(player: dict, target) -> str:
+    since = player.get("created_at")
+    if isinstance(since, str) and since.strip():
+        return since.strip()
+    dt = getattr(target, "joined_at", None) or getattr(target, "created_at", None)
+    if dt is not None:
+        try:
+            since = dt.strftime("%m/%d/%Y")
+        except Exception:
+            since = None
+    if not since:
+        since = datetime.now(VN_TZ).strftime("%m/%d/%Y")
+    player["created_at"] = since
+    try:
+        save_player(player)
+    except Exception:
+        pass
+    return since
+
+
+async def _view_fetch_avatar_bytes(target) -> Optional[bytes]:
+    try:
+        av = getattr(target, "display_avatar", None)
+        if av is None:
+            return None
+        try:
+            av = av.with_size(256)
+        except Exception:
+            pass
+        if hasattr(av, "read"):
+            try:
+                data = await av.read()
+                if data:
+                    return data
+            except Exception:
+                pass
+        url = getattr(av, "url", None)
+        if not url:
+            return None
+        timeout = aiohttp.ClientTimeout(total=6)
+        headers = {"User-Agent": "Mozilla/5.0"}
+        async with aiohttp.ClientSession(timeout=timeout, headers=headers) as session:
+            async with session.get(str(url)) as resp:
+                if resp.status == 200:
+                    return await resp.read()
+    except Exception as e:
+        print(f"[VIEW] lỗi tải avatar: {e}", flush=True)
+    return None
+
+
+def _view_fit_text(draw, text: str, font, max_w: int) -> str:
+    s = str(text or "")
+    try:
+        if draw.textlength(s, font=font) <= max_w:
+            return s
+        while len(s) > 1 and draw.textlength(s + "…", font=font) > max_w:
+            s = s[:-1]
+        return s + "…"
+    except Exception:
+        return s[:40]
+
+
+def _view_draw_heart(draw, cx, cy, r=10, fill=(239, 68, 68, 255)):
+    draw.ellipse((cx - r, cy - r + 1, cx, cy + 1), fill=fill)
+    draw.ellipse((cx, cy - r + 1, cx + r, cy + 1), fill=fill)
+    draw.polygon([(cx - r, cy - r // 2 + 2), (cx + r, cy - r // 2 + 2), (cx, cy + r + 1)], fill=fill)
+    draw.ellipse((cx - r + 3, cy - r + 3, cx - r + 6, cy - r + 6), fill=(254, 202, 202, 220))
+
+
+def _view_draw_bolt(draw, cx, cy, fill=(34, 197, 94, 255)):
+    pts = [
+        (cx + 2, cy - 11), (cx - 7, cy + 1), (cx - 1, cy + 1),
+        (cx - 3, cy + 11), (cx + 8, cy - 2), (cx + 1, cy - 2),
+    ]
+    draw.polygon(pts, fill=fill)
+
+
+def _view_draw_xp_badge(draw, cx, cy):
+    draw.rounded_rectangle((cx - 12, cy - 9, cx + 12, cy + 9), radius=4, fill=(147, 51, 234, 255), outline=(233, 213, 255, 255), width=1)
+    f = _view_font(11, bold=True)
+    try:
+        tw = draw.textlength("XP", font=f)
+    except Exception:
+        tw = 16
+    draw.text((cx - tw / 2, cy - 6), "XP", font=f, fill=(255, 255, 255, 255))
+
+
+def _view_draw_book(draw, x, y):
+    draw.rectangle((x, y + 2, x + 8, y + 14), fill=(226, 232, 240, 255), outline=(15, 23, 42, 255), width=1)
+    draw.rectangle((x + 8, y + 2, x + 16, y + 14), fill=(186, 230, 253, 255), outline=(15, 23, 42, 255), width=1)
+    draw.line((x + 8, y + 2, x + 8, y + 14), fill=(51, 65, 85, 255), width=1)
+
+
+def _view_draw_coin(draw, cx, cy, r=9):
+    draw.ellipse((cx - r, cy - r, cx + r, cy + r), fill=(245, 158, 11, 255), outline=(254, 240, 138, 255), width=2)
+    draw.ellipse((cx - r + 4, cy - r + 4, cx + r - 4, cy + r - 4), outline=(180, 83, 9, 255), width=1)
+
+
+def _view_draw_gem(draw, cx, cy, r=9):
+    pts = [(cx, cy - r), (cx + r, cy), (cx, cy + r), (cx - r, cy)]
+    draw.polygon(pts, fill=(217, 70, 239, 255), outline=(245, 208, 254, 255))
+    draw.polygon([(cx, cy - r + 3), (cx + r - 4, cy), (cx, cy + r - 3), (cx - r + 4, cy)], fill=(232, 121, 249, 255))
+
+
+def _view_draw_card_icon(draw, cx, cy):
+    draw.rounded_rectangle((cx - 8, cy - 9, cx + 4, cy + 7), radius=2, fill=(96, 165, 250, 255), outline=(224, 242, 254, 255), width=1)
+    draw.rounded_rectangle((cx - 3, cy - 6, cx + 9, cy + 10), radius=2, fill=(59, 130, 246, 255), outline=(255, 255, 255, 255), width=1)
+    draw.ellipse((cx + 1, cy, cx + 5, cy + 4), fill=(253, 224, 71, 255))
+
+
+def _view_draw_item_icon(draw, cx, cy):
+    draw.rounded_rectangle((cx - 8, cy - 4, cx + 8, cy + 9), radius=3, fill=(16, 185, 129, 255), outline=(167, 243, 208, 255), width=1)
+    draw.arc((cx - 5, cy - 10, cx + 5, cy - 1), start=180, end=360, fill=(253, 224, 71, 255), width=2)
+    draw.rectangle((cx - 2, cy, cx + 2, cy + 4), fill=(253, 224, 71, 255))
+
+
+def _view_draw_trophy(draw, cx, cy):
+    draw.polygon([(cx - 6, cy - 7), (cx + 6, cy - 7), (cx + 4, cy + 1), (cx - 4, cy + 1)], fill=(234, 179, 8, 255), outline=(120, 53, 15, 255))
+    draw.rectangle((cx - 2, cy + 1, cx + 2, cy + 5), fill=(202, 138, 4, 255))
+    draw.rectangle((cx - 5, cy + 5, cx + 5, cy + 8), fill=(161, 98, 7, 255))
+
+
+def _view_draw_wallet_icon(draw, cx, cy):
+    draw.rounded_rectangle((cx - 7, cy - 6, cx + 7, cy + 6), radius=2, fill=(245, 158, 11, 255), outline=(120, 53, 15, 255), width=1)
+    draw.rectangle((cx + 1, cy - 2, cx + 7, cy + 2), fill=(254, 240, 138, 255))
+
+
+def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes]) -> bytes:
+    """Render ảnh hồ sơ /view phong cách RPG dark HUD (không ảnh phải, 3 thanh HP/SPD/XP, Wallet + Ranks)."""
+    W, H = 820, 490
+    img = Image.new("RGBA", (W, H), (16, 24, 36, 255))
+    draw = ImageDraw.Draw(img, "RGBA")
+
+    # 1. Nền gradient Gensokyo huyền ảo (tông xanh ngọc đậm -> tím đêm)
+    for y in range(H):
+        t = y / max(1, H - 1)
+        r = int(24 + 14 * (1 - t) + 10 * t)
+        g = int(42 + 26 * (1 - t) - 10 * t)
+        b = int(58 + 20 * (1 - t) + 18 * t)
+        draw.line([(0, y), (W, y)], fill=(r, g, b, 255))
+
+    # Ánh sáng mềm + mảng cảnh quan mờ phía sau (giống nền map mờ trong ảnh mẫu)
+    draw.ellipse((-120, -90, 360, 260), fill=(56, 189, 248, 28))
+    draw.ellipse((480, -80, 940, 280), fill=(139, 92, 246, 30))
+    draw.ellipse((140, 240, 740, 580), fill=(16, 185, 129, 24))
+    draw.polygon([(0, 360), (220, 260), (460, 355), (690, 235), (W, 330), (W, H), (0, H)], fill=(15, 23, 34, 90))
+    draw.polygon([(0, 420), (280, 340), (540, 400), (W, 310), (W, H), (0, H)], fill=(10, 16, 26, 120))
+    # Đường lưới mảnh tạo chất chiến thuật RPG
+    for gx in range(0, W, 64):
+        draw.line([(gx, 0), (gx, H)], fill=(255, 255, 255, 9), width=1)
+    for gy in range(0, H, 64):
+        draw.line([(0, gy), (W, gy)], fill=(255, 255, 255, 9), width=1)
+
+    PANEL_BG = (17, 20, 28, 234)
+    PANEL_BORDER = (6, 8, 12, 255)
+    PANEL_INNER = (52, 62, 82, 160)
+    BADGE_BG = (248, 250, 252, 255)
+    BADGE_TXT = (15, 23, 42, 255)
+
+    def draw_panel(x1, y1, x2, y2):
+        draw.rectangle((x1 + 4, y1 + 4, x2 + 4, y2 + 4), fill=(0, 0, 0, 110))
+        draw.rectangle((x1, y1, x2, y2), fill=PANEL_BG, outline=PANEL_BORDER, width=3)
+        draw.rectangle((x1 + 3, y1 + 3, x2 - 3, y2 - 3), outline=PANEL_INNER, width=1)
+
+    def draw_header_badge(x, y, text, icon_kind="trophy"):
+        f_b = _view_font(17, bold=True)
+        tw = int(draw.textlength(text, font=f_b))
+        bw = tw + 46
+        bh = 32
+        draw.rectangle((x + 3, y + 3, x + bw + 3, y + bh + 3), fill=(0, 0, 0, 120))
+        draw.rectangle((x, y, x + bw, y + bh), fill=BADGE_BG, outline=PANEL_BORDER, width=3)
+        if icon_kind == "trophy":
+            _view_draw_trophy(draw, x + 19, y + bh // 2)
+        else:
+            _view_draw_wallet_icon(draw, x + 19, y + bh // 2)
+        draw.text((x + 34, y + 6), text, font=f_b, fill=BADGE_TXT)
+
+    # 2. GÓC TRÁI TRÊN: AVATAR NGƯỜI CHƠI (138x138, viền trắng + đen giống ảnh mẫu)
+    av_x, av_y, av_s = 24, 28, 138
+    draw.rectangle((av_x + 4, av_y + 4, av_x + av_s + 4, av_y + av_s + 4), fill=(0, 0, 0, 130))
+    draw.rectangle((av_x, av_y, av_x + av_s, av_y + av_s), fill=(248, 250, 252, 255), outline=PANEL_BORDER, width=3)
+    inner_s = av_s - 8
+    av_im = None
+    if avatar_bytes:
+        try:
+            raw = Image.open(io.BytesIO(avatar_bytes))
+            try:
+                raw.seek(0)
+            except Exception:
+                pass
+            raw = raw.convert("RGBA")
+            resample = getattr(Image, "Resampling", Image).LANCZOS
+            av_im = ImageOps.fit(raw, (inner_s, inner_s), resample)
+        except Exception:
+            av_im = None
+    if av_im is not None:
+        img.paste(av_im, (av_x + 4, av_y + 4), av_im)
+    else:
+        draw.rectangle((av_x + 4, av_y + 4, av_x + av_s - 4, av_y + av_s - 4), fill=(51, 65, 85, 255))
+        ch = (payload["username"][:1] or "?").upper()
+        f_ini = _view_font(54, bold=True)
+        tw = draw.textlength(ch, font=f_ini)
+        draw.text((av_x + (av_s - tw) / 2, av_y + 34), ch, font=f_ini, fill=(248, 250, 252, 255))
+
+    # 3. KHUNG THÔNG TIN ĐẦU TRANG (KHÔNG CÓ ẢNH TO BÊN PHẢI -> MỞ RỘNG TOÀN CHIỀU NGANG)
+    draw_panel(180, 34, 796, 166)
+    draw_header_badge(194, 14, f"LEVEL {payload['lvl']:,}", icon_kind="trophy")
+
+    f_name = _view_font(27, bold=True)
+    uname = _view_fit_text(draw, payload["username"], f_name, 576)
+    draw.text((200, 56), uname, font=f_name, fill=(255, 255, 255, 255))
+
+    f_pres = _view_font(18, bold=True)
+    f_since = _view_font(15, bold=False)
+    draw.text((200, 94), f"Prestige {payload['prestige']}", font=f_pres, fill=(234, 179, 8, 255))
+    since_txt = f"since {payload['since']}"
+    stw = draw.textlength(since_txt, font=f_since)
+    draw.text((776 - stw, 97), since_txt, font=f_since, fill=(148, 163, 184, 255))
+
+    # Dòng tiến trình /story (thay thế Chapter V · Part VI)
+    _view_draw_book(draw, 200, 127)
+    f_story = _view_font(16, bold=False)
+    story_txt = _view_fit_text(draw, payload["story_short"], f_story, 550)
+    draw.text((224, 126), story_txt, font=f_story, fill=(226, 232, 240, 255))
+
+    # 4. KHUNG GIỮA: 3 THANH TRẠNG THÁI (HP, SPEED, XP CÒN THIẾU LÊN CẤP)
+    draw_panel(24, 182, 796, 304)
+    bar_x1, bar_x2 = 74, 444
+    bar_w = bar_x2 - bar_x1
+    bar_h = 20
+
+    hp_ratio = payload["team_cnt"] / 3.0 if payload["team_cnt"] > 0 else 0.0
+    spd_ratio = 0.0 if payload["team_spd_avg"] <= 0 else min(1.0, max(0.10, payload["team_spd_avg"] / 2500.0))
+    xp_ratio = 1.0 if payload["xp_needed"] <= 0 else max(0.0, min(1.0, payload["xp_in"] / max(1, payload["xp_needed"])))
+
+    hp_lbl = f"HP  {payload['team_hp']:,}  ({payload['team_cnt']}/3 thẻ)"
+    spd_lbl = (
+        f"SPD  {payload['team_spd_avg']:,}  (Tổng {payload['team_spd_total']:,})"
+        if payload["team_cnt"] > 0 else "SPD  0  (Chưa xếp đội)"
+    )
+    if payload["xp_needed"] > 0:
+        xp_lbl = f"{payload['xp_in']:,} / {payload['xp_needed']:,}  (thiếu {payload['xp_missing']:,} XP)"
+    else:
+        xp_lbl = f"MAX LEVEL  ({payload['xp_total']:,} XP)"
+
+    bars = [
+        ("hp",  200, hp_ratio,  (220, 53, 69, 255),  (248, 113, 113, 255), hp_lbl),
+        ("spd", 236, spd_ratio, (16, 185, 129, 255), (52, 211, 153, 255),  spd_lbl),
+        ("xp",  272, xp_ratio,  (139, 92, 246, 255), (192, 132, 252, 255), xp_lbl),
+    ]
+    f_bar_lg = _view_font(17, bold=True)
+    f_bar_sm = _view_font(14, bold=True)
+    for kind, ry, ratio, col, hi, lbl in bars:
+        cy = ry + bar_h // 2
+        if kind == "hp":
+            _view_draw_heart(draw, 48, cy, r=9)
+        elif kind == "spd":
+            _view_draw_bolt(draw, 48, cy)
+        else:
+            _view_draw_xp_badge(draw, 48, cy)
+
+        draw.rectangle((bar_x1, ry, bar_x2, ry + bar_h), fill=(37, 44, 59, 255), outline=(8, 10, 15, 255), width=2)
+        fw = int(round((bar_w - 4) * max(0.0, min(1.0, ratio))))
+        if fw > 0:
+            draw.rectangle((bar_x1 + 2, ry + 2, bar_x1 + 2 + fw, ry + bar_h - 2), fill=col)
+            draw.rectangle((bar_x1 + 2, ry + 2, bar_x1 + 2 + fw, ry + 6), fill=hi)
+
+        max_lbl_w = 780 - (bar_x2 + 16)
+        use_f = f_bar_lg if draw.textlength(lbl, font=f_bar_lg) <= max_lbl_w else f_bar_sm
+        lbl_fit = _view_fit_text(draw, lbl, use_f, max_lbl_w)
+        ty = ry + (1 if use_f is f_bar_lg else 3)
+        draw.text((bar_x2 + 16, ty), lbl_fit, font=use_f, fill=(241, 245, 249, 255))
+
+    # 5. KHUNG DƯỚI TRÁI: WALLET (Xu, Tokens, Số card, Số item hiện có)
+    draw_panel(24, 332, 444, 470)
+    draw_header_badge(40, 314, "WALLET", icon_kind="wallet")
+
+    f_w_val = _view_font(16, bold=True)
+    f_w_sub = _view_font(15, bold=False)
+
+    # Row 1: Xu
+    _view_draw_coin(draw, 50, 366, r=9)
+    draw.text((70, 356), _view_fit_text(draw, f"{payload['xu']:,} xu", f_w_val, 358), font=f_w_val, fill=(253, 224, 71, 255))
+
+    # Row 2: Tokens + Vé pull
+    _view_draw_gem(draw, 50, 394, r=9)
+    tok_s = f"{payload['tokens']:,} tokens  •  {payload['pull_tickets']:.1f} vé pull"
+    draw.text((70, 384), _view_fit_text(draw, tok_s, f_w_val, 358), font=f_w_val, fill=(240, 171, 252, 255))
+
+    # Row 3: Số card (thay Stand Discs)
+    _view_draw_card_icon(draw, 50, 422)
+    card_s = f"Số card: {payload['owned_cards']}/{payload['total_cards']} ({payload['total_copies']:,} lá)"
+    draw.text((70, 412), _view_fit_text(draw, card_s, f_w_val, 358), font=f_w_val, fill=(226, 232, 240, 255))
+
+    # Row 4: Số item hiện có
+    _view_draw_item_icon(draw, 50, 450)
+    item_s = f"Số item hiện có: {payload['total_items']:,} ({payload['unique_items']} loại)"
+    draw.text((70, 440), _view_fit_text(draw, item_s, f_w_val, 358), font=f_w_val, fill=(167, 243, 208, 255))
+
+    # 6. KHUNG DƯỚI PHẢI: RANKS (Xếp hạng Level & Xu — ĐÃ XÓA MỤC POWER)
+    draw_panel(462, 332, 796, 470)
+    draw_header_badge(478, 314, "RANKS", icon_kind="trophy")
+
+    f_rk_big = _view_font(20, bold=True)
+    f_rk_of = _view_font(15, bold=False)
+
+    # Row 1: Rank Level
+    rk1 = f"#{payload['lvl_rank']:,} in level"
+    draw.text((482, 360), rk1, font=f_rk_big, fill=(255, 255, 255, 255))
+    rk1_w = draw.textlength(rk1, font=f_rk_big)
+    draw.text((482 + rk1_w + 10, 365), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
+
+    # Row 2: Rank Coins
+    rk2 = f"#{payload['coin_rank']:,} in coins"
+    draw.text((482, 398), rk2, font=f_rk_big, fill=(255, 255, 255, 255))
+    rk2_w = draw.textlength(rk2, font=f_rk_big)
+    draw.text((482 + rk2_w + 10, 403), f"of {payload['total_players']:,}", font=f_rk_of, fill=(148, 163, 184, 255))
+
+    # Row 3: Thành tích thắng & Streak (không có Power)
+    stat_s = f"Thắng: {payload['won']:,}/{payload['total_battles']:,} ({payload['winrate']:.1f}%)  •  Streak: {payload['streak']}d"
+    draw.text((482, 439), _view_fit_text(draw, stat_s, f_w_sub, 300), font=f_w_sub, fill=(148, 163, 184, 255))
+
+    # Bo tròn 4 góc ngoài cùng của tấm thẻ
+    mask = Image.new("L", (W, H), 0)
+    mdraw = ImageDraw.Draw(mask)
+    mdraw.rounded_rectangle((0, 0, W, H), radius=18, fill=255)
+    out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    out.paste(img, (0, 0), mask)
+
+    buf = io.BytesIO()
+    out.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def _view_build_fallback_embed(payload: dict, avatar_url: str = None) -> discord.Embed:
+    """Dự phòng khi môi trường chưa cài Pillow: vẫn hiển thị đủ 3 thanh, Wallet (Card+Item), Ranks (không Power)."""
+    def _bar(r: float, filled="█", empty="░", n=12):
+        k = max(0, min(n, int(round(r * n))))
+        return filled * k + empty * (n - k)
+
+    hp_r = payload["team_cnt"] / 3.0 if payload["team_cnt"] > 0 else 0.0
+    spd_r = 0.0 if payload["team_spd_avg"] <= 0 else min(1.0, max(0.10, payload["team_spd_avg"] / 2500.0))
+    xp_r = 1.0 if payload["xp_needed"] <= 0 else max(0.0, min(1.0, payload["xp_in"] / max(1, payload["xp_needed"])))
+    xp_txt = (
+        f"**{payload['xp_in']:,} / {payload['xp_needed']:,}** *(thiếu {payload['xp_missing']:,} XP)*"
+        if payload["xp_needed"] > 0 else f"**MAX LEVEL** ({payload['xp_total']:,} XP)"
+    )
+
+    emb = discord.Embed(
+        title=f"🏆 LEVEL {payload['lvl']:,} • {payload['username']}",
+        description=(
+            f"👑 **Prestige {payload['prestige']}** • *since {payload['since']}*\n"
+            f"📖 **{payload['story_short']}**\n\n"
+            f"❤️ **HP:** `{_bar(hp_r)}` **{payload['team_hp']:,}** ({payload['team_cnt']}/3 thẻ)\n"
+            f"⚡ **Speed:** `{_bar(spd_r)}` **{payload['team_spd_avg']:,}** *(Tổng {payload['team_spd_total']:,})*\n"
+            f"✨ **XP:** `{_bar(xp_r)}` {xp_txt}"
+        ),
+        color=0x38BDF8
+    )
+    if avatar_url:
+        try:
+            emb.set_thumbnail(url=avatar_url)
+        except Exception:
+            pass
+    emb.add_field(
+        name="💰 WALLET",
+        value=(
+            f"{XU_EMOJI} **{payload['xu']:,}** xu\n"
+            f"💎 **{payload['tokens']:,}** tokens • 🎟️ **{payload['pull_tickets']:.1f}** vé\n"
+            f"🃏 **Số card:** `{payload['owned_cards']}/{payload['total_cards']}` ({payload['total_copies']:,} lá)\n"
+            f"🎒 **Số item hiện có:** `{payload['total_items']:,}` ({payload['unique_items']} loại)"
+        ),
+        inline=True
+    )
+    emb.add_field(
+        name="🏆 RANKS",
+        value=(
+            f"⭐ **#{payload['lvl_rank']:,} in level** *of {payload['total_players']:,}*\n"
+            f"{XU_EMOJI} **#{payload['coin_rank']:,} in coins** *of {payload['total_players']:,}*\n"
+            f"⚔️ Thắng: **{payload['won']:,}/{payload['total_battles']:,}** ({payload['winrate']:.1f}%)\n"
+            f"🔥 Streak: **{payload['streak']}** ngày"
+        ),
+        inline=True
+    )
+    emb.set_footer(text="Bấm các nút Story • Shop • Rank • Team bên dưới để mở nhanh!")
+    return emb
+
+
+class ProfileCardView(discord.ui.View):
+    def __init__(self, target_id, target_name: str, target_avatar_url: str = None):
+        super().__init__(timeout=300)
+        self.target_id = target_id
+        self.target_name = target_name
+        self.target_avatar_url = target_avatar_url
+
+    @discord.ui.button(label="Story", emoji="📖", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_story(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            p = get_player(self.target_id, self.target_name)
+            emb = _view_build_story_embed(self.target_name, p, self.target_avatar_url)
+            await interaction.response.send_message(embed=emb)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"⚠️ Lỗi mở tiến trình Story: `{e}`", ephemeral=True)
+
+    @discord.ui.button(label="Shop", emoji="🛒", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_shop(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            await handle_shop(interaction)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"⚠️ Lỗi mở Shop: `{e}`", ephemeral=True)
+
+    @discord.ui.button(label="Rank", emoji="🏆", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_rank(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            await handle_rank(interaction)
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"⚠️ Lỗi mở bảng Rank: `{e}`", ephemeral=True)
+
+    @discord.ui.button(label="Team", emoji="👥", style=discord.ButtonStyle.secondary, row=0)
+    async def btn_team(self, interaction: discord.Interaction, button: discord.ui.Button):
+        try:
+            await handle_team(interaction, "view")
+        except Exception as e:
+            if not interaction.response.is_done():
+                await interaction.response.send_message(f"⚠️ Lỗi mở Team: `{e}`", ephemeral=True)
+
+
+async def handle_view(ctx_or_interaction, target=None):
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    author = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    target = target or author
+    if getattr(target, "bot", False):
+        await _eq_send(ctx_or_interaction, content="🤖 Bot không có hồ sơ người chơi!", ephemeral=True)
+        return
+
+    if is_inter and not ctx_or_interaction.response.is_done():
+        await ctx_or_interaction.response.defer()
+
+    p = get_player(target.id, target.display_name)
+    prestige = int(p.get("prestige", 0) or 0)
+    xp_total = int(p.get("xp", 0) or 0)
+    lvl, xp_in, needed, _ = get_level_progress(xp_total, prestige)
+    xp_missing = max(0, needed - xp_in) if needed > 0 else 0
+
+    won = int(p.get("battles_won", 0) or 0)
+    total_battles = int(p.get("battles_total", 0) or 0)
+    winrate = (won / total_battles * 100.0) if total_battles > 0 else 0.0
+
+    team_hp, team_spd_total, team_spd_avg, team_cnt = _view_calc_team_stats(p, lvl)
+    owned_cards, total_cards, total_copies, total_items, unique_items = _view_count_cards_and_items(p)
+    story_info = _view_get_story_info(p)
+    since_str = _view_get_since_str(p, target)
+
+    # Tính rank + tải avatar song song
+    avatar_url = None
+    try:
+        avatar_url = target.display_avatar.url
+    except Exception:
+        avatar_url = None
+
+    if PIL_OK:
+        (lvl_rank, coin_rank, total_players), avatar_bytes = await asyncio.gather(
+            asyncio.to_thread(_view_compute_ranks_sync, target.id),
+            _view_fetch_avatar_bytes(target),
+        )
+    else:
+        lvl_rank, coin_rank, total_players = await asyncio.to_thread(_view_compute_ranks_sync, target.id)
+        avatar_bytes = None
+
+    payload = {
+        "username": target.display_name,
+        "lvl": lvl,
+        "prestige": prestige,
+        "since": since_str,
+        "story_short": story_info["short"],
+        "team_hp": team_hp,
+        "team_spd_total": team_spd_total,
+        "team_spd_avg": team_spd_avg,
+        "team_cnt": team_cnt,
+        "xp_in": xp_in,
+        "xp_needed": needed,
+        "xp_missing": xp_missing,
+        "xp_total": xp_total,
+        "xu": int(p.get("xu", 0) or 0),
+        "tokens": int(p.get("tokens", 0) or 0),
+        "pull_tickets": float(p.get("pull_tickets", 0.0) or 0.0),
+        "owned_cards": owned_cards,
+        "total_cards": total_cards,
+        "total_copies": total_copies,
+        "total_items": total_items,
+        "unique_items": unique_items,
+        "lvl_rank": lvl_rank,
+        "coin_rank": coin_rank,
+        "total_players": total_players,
+        "won": won,
+        "total_battles": total_battles,
+        "winrate": winrate,
+        "streak": int(p.get("daily_streak", 0) or 0),
+    }
+
+    view = ProfileCardView(target.id, target.display_name, avatar_url)
+
+    png_bytes = None
+    if PIL_OK:
+        try:
+            png_bytes = await asyncio.to_thread(_render_profile_card_png, payload, avatar_bytes)
+        except Exception as e:
+            print(f"[VIEW] lỗi render ảnh PIL, chuyển sang Embed dự phòng: {e}", flush=True)
+            png_bytes = None
+
+    if png_bytes:
+        file_obj = discord.File(io.BytesIO(png_bytes), filename=f"profile_{target.id}.png")
+        if is_inter:
+            await ctx_or_interaction.followup.send(file=file_obj, view=view)
+        else:
+            await ctx_or_interaction.send(file=file_obj, view=view)
+    else:
+        emb = _view_build_fallback_embed(payload, avatar_url)
+        if is_inter:
+            await ctx_or_interaction.followup.send(embed=emb, view=view)
+        else:
+            await ctx_or_interaction.send(embed=emb, view=view)
+
+# ===================== HẾT KHỐI /VIEW HỒ SƠ CHI TIẾT =====================
+
 import sys
 
 def start_bot_safely():
