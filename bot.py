@@ -41458,12 +41458,14 @@ def _render_profile_card_png(payload: dict, avatar_bytes: Optional[bytes], bg_by
     wr_fit = _view_fit_text(draw, wr_txt, f_wr, max_wr_w)
     draw.text((486, 431 if f_wr is f_rk_big else 433), wr_fit, font=f_wr, fill=(253, 224, 71, 255))
 
-    # Bo tròn 4 góc ngoài cùng của tấm thẻ
+    # Bo tròn 4 góc ngoài cùng + viền nhỏ màu đỏ đóng khung tấm thẻ
     mask = Image.new("L", (W, H), 0)
     mdraw = ImageDraw.Draw(mask)
-    mdraw.rounded_rectangle((0, 0, W, H), radius=18, fill=255)
+    mdraw.rounded_rectangle((0, 0, W - 1, H - 1), radius=18, fill=255)
     out = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     out.paste(img, (0, 0), mask)
+    odraw = ImageDraw.Draw(out, "RGBA")
+    odraw.rounded_rectangle((1, 1, W - 2, H - 2), radius=18, outline=(220, 38, 38, 255), width=4)
 
     buf = io.BytesIO()
     out.save(buf, format="PNG")
@@ -41494,7 +41496,7 @@ def _view_build_fallback_embed(payload: dict, avatar_url: str = None) -> discord
             f"✨ **XP:** `{_bar(xp_r)}` {xp_txt}\n"
             f"🔥 **Daily Streak:** `{_bar(st_r)}` **{st_v:,} ngày**"
         ),
-        color=0x38BDF8
+        color=0xDC2626
     )
     if avatar_url:
         try:
