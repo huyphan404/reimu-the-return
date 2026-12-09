@@ -40906,7 +40906,7 @@ def _view_get_story_info(player: dict) -> dict:
     }
 
 
-def _view_build_story_embed(target_name: str, player: dict, avatar_url: str = None) -> discord.Embed:
+def _view_build_story_embed(target_name: str, player: dict, avatar_url: str = None, is_self: bool = True) -> discord.Embed:
     info = _view_get_story_info(player)
     idx = info["stage_idx"]
     stages = [
@@ -40931,13 +40931,19 @@ def _view_build_story_embed(target_name: str, player: dict, avatar_url: str = No
         style = f"**{label}**" if s_i == idx else label
         roadmap.append(f"{mark} {style}")
 
+    guide_line = (
+        "👉 **Hướng dẫn:** Gõ lệnh **`/story`** ngay trong kênh chat để tiếp tục diễn biến cốt truyện!"
+        if is_self else
+        f"👀 Đang xem tiến trình cốt truyện của **{target_name}** • Gõ **`/story`** để chơi cốt truyện của riêng bạn!"
+    )
+
     emb = discord.Embed(
         title=f"📖 TIẾN TRÌNH CỐT TRUYỆN: {target_name}",
         description=(
             f"### {info['chapter_title']}\n"
             f"{info['detail']}\n\n"
             "━━━━━━━━━━━━━━━━━━━━━━\n"
-            "👉 **Hướng dẫn:** Gõ lệnh **`/story`** ngay trong kênh chat để tiếp tục diễn biến cốt truyện!"
+            f"{guide_line}"
         ),
         color=0x38BDF8
     )
@@ -41526,6 +41532,131 @@ def _view_build_fallback_embed(payload: dict, avatar_url: str = None) -> discord
     return emb
 
 
+def _view_build_other_team_embed(target_name: str, player: dict, avatar_url: str = None) -> discord.Embed:
+    """Xem đội hình (/team) của người chơi khác ở chế độ chỉ đọc (không sửa /team hay /tutorial)."""
+    prestige = int(player.get("prestige", 0) or 0)
+    cur_lvl, xp_in_lvl, needed_xp, ratio = get_level_progress(player.get("xp", 0), prestige)
+    lvl_buff_pwr = get_level_atk_buff(cur_lvl)
+    lvl_buff_hp = get_level_hp_buff(cur_lvl)
+    filled = int(max(0.0, min(1.0, ratio)) * 10)
+    bar_str = "█" * filled + "░" * (10 - filled)
+    prestige_str = f" | 🌟 Prestige {prestige} (×{get_prestige_xp_multiplier(prestige):g} XP)" if prestige > 0 else ""
+    p_tokens = int(player.get("tokens", 0) or 0)
+    team_cids = [c for c in (player.get("team") or []) if c in CARDS_DATA and not is_card_prestige_locked(player, c)][:3]
+
+    emb = discord.Embed(title=f"⚔️ ĐỘI HÌNH CHIẾN ĐẤU CỦA {target_name}", color=0x3B82F6)
+    xp_line = (
+        f"• **Tiến trình:** `{bar_str}` **{xp_in_lvl:,}/{needed_xp:,} XP** (Cần {max(0, needed_xp - xp_in_lvl):,} XP để lên Lv.{cur_lvl + 1})\n"
+        if needed_xp > 0 else f"• **Tiến trình:** `{bar_str}` **MAX LEVEL**\n"
+    )
+    emb.add_field(
+        name=f"⭐ CẤP ĐỘ: Lv.{cur_lvl}{prestige_str}",
+        value=(
+            xp_line +
+            f"• **Buff Lv.{cur_lvl}:** +{lvl_buff_pwr:,} Power & +{lvl_buff_hp:,} HP\n"
+            f"• 💎 **Số dư Tokens:** **{p_tokens:,}** tokens"
+        ),
+        inline=False
+    )
+    if not team_cids:
+        emb.add_field(name="📋 Trạng Thái Đội Hình (0/3):", value=f"**{target_name}** chưa xếp thẻ bài nào vào đội hình.", inline=False)
+        if avatar_url:
+            try:
+                emb.set_thumbnail(url=avatar_url)
+            except Exception:
+                pass
+    else:
+        tot_pwr, tot_hp = 0, 0
+        fumo_on = (get_active_equipment(player) or {}).get("armor") == "cirno_fumo"
+        for idx in range(1, 4):
+            if idx <= len(team_cids):
+                cid = team_cids[idx - 1]
+                c = CARDS_DATA[cid]
+                is_ace = is_card_ace2(player, cid)
+                is_a3 = (str(cid) == "18" and is_card_ace3(player, 18))
+                ace_pwr = (ACE_POWER_BUFF if is_ace else 0) + (SAKUYA3_BONUS_ATK if is_a3 else 0)
+                ace_hp = (ACE_HP_BUFF if is_ace else 0) + (SAKUYA3_BONUS_HP if is_a3 else 0)
+                pwr = c["power"] + lvl_buff_pwr + ace_pwr
+                hp = c["hp"] + lvl_buff_hp + ace_hp
+                tot_pwr += pwr
+                tot_hp += hp
+                if is_a3:
+                    ace_tag = f" 🌠 [Ace 3: +{ace_pwr} ATK, +{ace_hp} HP]"
+                elif is_ace:
+                    ace_tag = f" ⭐ [Ace 2: +{ACE_POWER_BUFF} ATK, +{ACE_HP_BUFF} HP]"
+                else:
+                    ace_tag = ""
+                spd = get_card_speed(cid, cur_lvl, 3 if is_a3 else (2 if is_ace else 0))
+                if fumo_on:
+                    spd += _spd_round_half_up(spd * 0.10)
+                emb.add_field(
+                    name=f"Vị trí #{idx}: [{format_card_id(c['id'])}] [{c['rank']}] {c['name']}{ace_tag}",
+                    value=f"⚔️ Power: **{pwr:,}** | ❤️ HP: **{hp:,}** | ⚡ SPD: **{spd}**",
+                    inline=False
+                )
+            else:
+                emb.add_field(name=f"Vị trí #{idx}: 🔲 [Trống]", value="Chưa xếp thẻ.", inline=False)
+        emb.add_field(name="📊 TỔNG LỰC CHIẾN:", value=f"⚔️ Tổng Power: **{tot_pwr:,}** | ❤️ Tổng HP: **{tot_hp:,}**", inline=False)
+        try:
+            emb.set_thumbnail(url=CARDS_DATA[team_cids[0]]["image"])
+        except Exception:
+            pass
+    eq_add_team_field(emb, player)
+    emb.set_footer(text=f"Hakurei Shrine • Thắng {player.get('battles_won', 0)} trận • Đang xem đội hình của {target_name}")
+    return emb
+
+
+async def _view_handle_rank_for_target(interaction: discord.Interaction, target_id, target_name: str):
+    """Mở bảng /rank đánh dấu đúng người đang xem (/view @người_khác), người bấm vẫn chuyển trang bình thường."""
+    if str(interaction.user.id) == str(target_id):
+        await handle_rank(interaction)
+        return
+    if not interaction.response.is_done():
+        await interaction.response.defer()
+    docs = await asyncio.to_thread(get_all_players_raw)
+    rows = []
+    for d in docs:
+        pres = int(d.get("prestige", 0) or 0)
+        xp = int(d.get("xp", 0) or 0)
+        lvl = calculate_level_from_xp(xp, pres)
+        rows.append((pres, xp, lvl, str(d.get("user_id")), str(d.get("username") or "???")))
+    if not rows:
+        await _eq_send(interaction, content="⚠️ Chưa có người chơi nào trong bảng xếp hạng!")
+        return
+    rows.sort(key=lambda r: (r[0], r[1]), reverse=True)
+    entries = [(r[3], f"**{discord.utils.escape_markdown(r[4])}** — ⭐ Lv.{r[2]} • 👑 P{r[0]}") for r in rows[:RANK_MAX_PLAYERS]]
+
+    medals = ["🥇", "🥈", "🥉"]
+    total_pages = max(1, (len(entries) + RANK_PER_PAGE - 1) // RANK_PER_PAGE)
+    t_uid_s = str(target_id)
+    v_uid_s = str(interaction.user.id)
+    t_pos = next((i + 1 for i, (u, _t) in enumerate(entries) if u == t_uid_s), None)
+    v_pos = next((i + 1 for i, (u, _t) in enumerate(entries) if u == v_uid_s), None)
+    pages = []
+    for pg in range(total_pages):
+        lines = []
+        for i in range(pg * RANK_PER_PAGE, min(len(entries), (pg + 1) * RANK_PER_PAGE)):
+            medal = medals[i] if i < 3 else f"`#{i + 1}`"
+            uid_i = entries[i][0]
+            if uid_i == t_uid_s:
+                mark = f" 👈 **{discord.utils.escape_markdown(target_name)}**"
+            elif uid_i == v_uid_s:
+                mark = " 👈 *(Bạn)*"
+            else:
+                mark = ""
+            lines.append(f"{medal} {entries[i][1]}{mark}")
+        e = discord.Embed(
+            title=f"🏆 BẢNG XẾP HẠNG CẤP ĐỘ • Đang xem: {target_name}",
+            description="\n".join(lines) or "Chưa có dữ liệu!",
+            color=0xF59E0B
+        )
+        t_txt = f"Hạng của {target_name}: #{t_pos}" if t_pos else f"{target_name} chưa có trong BXH"
+        v_txt = f" • Hạng của bạn: #{v_pos}" if v_pos else ""
+        e.set_footer(text=f"Xếp theo Prestige rồi đến Level • {t_txt}{v_txt} • Tổng {len(entries)} người chơi")
+        pages.append(e)
+    await _send_pager(interaction, pages, interaction.user.id)
+
+
 class ProfileCardView(discord.ui.View):
     def __init__(self, target_id, target_name: str, target_avatar_url: str = None):
         super().__init__(timeout=300)
@@ -41537,7 +41668,8 @@ class ProfileCardView(discord.ui.View):
     async def btn_story(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
             p = get_player(self.target_id, self.target_name)
-            emb = _view_build_story_embed(self.target_name, p, self.target_avatar_url)
+            is_self = (str(interaction.user.id) == str(self.target_id))
+            emb = _view_build_story_embed(self.target_name, p, self.target_avatar_url, is_self=is_self)
             await interaction.response.send_message(embed=emb)
         except Exception as e:
             if not interaction.response.is_done():
@@ -41546,6 +41678,7 @@ class ProfileCardView(discord.ui.View):
     @discord.ui.button(label="Shop", emoji="🛒", style=discord.ButtonStyle.secondary, row=0)
     async def btn_shop(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
+            # Luôn mở giao diện /shop của chính người bấm
             await handle_shop(interaction)
         except Exception as e:
             if not interaction.response.is_done():
@@ -41554,7 +41687,7 @@ class ProfileCardView(discord.ui.View):
     @discord.ui.button(label="Rank", emoji="🏆", style=discord.ButtonStyle.secondary, row=0)
     async def btn_rank(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
-            await handle_rank(interaction)
+            await _view_handle_rank_for_target(interaction, self.target_id, self.target_name)
         except Exception as e:
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"⚠️ Lỗi mở bảng Rank: `{e}`", ephemeral=True)
@@ -41562,7 +41695,12 @@ class ProfileCardView(discord.ui.View):
     @discord.ui.button(label="Team", emoji="👥", style=discord.ButtonStyle.secondary, row=0)
     async def btn_team(self, interaction: discord.Interaction, button: discord.ui.Button):
         try:
-            await handle_team(interaction, "view")
+            if str(interaction.user.id) == str(self.target_id):
+                await handle_team(interaction, "view")
+            else:
+                p = get_player(self.target_id, self.target_name)
+                emb = _view_build_other_team_embed(self.target_name, p, self.target_avatar_url)
+                await interaction.response.send_message(embed=emb)
         except Exception as e:
             if not interaction.response.is_done():
                 await interaction.response.send_message(f"⚠️ Lỗi mở Team: `{e}`", ephemeral=True)
