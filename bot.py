@@ -10443,7 +10443,7 @@ async def send_tutorial_intro(ctx_or_interaction, player):
         ),
         color=0xF59E0B
     )
-    embed.set_footer(text="Phần thưởng sau khi hoàn thành: 10 Lượt Pull • Dùng /pull để bắt đầu")
+    embed.set_footer(text="Phần thưởng sau khi hoàn thành: 10 Lượt Pull + 10,000 Xu • Dùng /pull để bắt đầu")
     if isinstance(ctx_or_interaction, discord.Interaction):
         if ctx_or_interaction.response.is_done():
             await ctx_or_interaction.followup.send(embed=embed)
@@ -10460,7 +10460,7 @@ async def handle_tutorial(ctx_or_interaction):
     if tut.get("completed"):
         embed = discord.Embed(
             title="⛩️ NHIỆM VỤ TÂN THỦ ĐÃ HOÀN THÀNH",
-            description=f"🎉 **{user.display_name}** đã hoàn thành toàn bộ khóa huấn luyện tân thủ và nhận thưởng 10 vé pull rồi!\nHãy dùng `/quest` để làm 3/3 Nhiệm Vụ Hàng Ngày nhé!",
+            description=f"🎉 **{user.display_name}** đã hoàn thành toàn bộ khóa huấn luyện tân thủ và nhận thưởng 10 vé pull + 10,000 Xu rồi!\nHãy dùng `/quest` để làm Nhiệm Vụ Hàng Ngày nhé!",
             color=0x10B981
         )
         if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(embed=embed, ephemeral=True)
@@ -10473,11 +10473,10 @@ async def handle_tutorial(ctx_or_interaction):
             tut["step"] = "battle" if len(player.get("team", [])) >= 3 else "collection"
             save_player(player)
         curr_step = tut.get("step", "collection")
-        curr_step = tut.get("step", "collection")
         step_hints = {
             "collection": "Bạn đã nhận 3 lá tân thủ rồi! Hãy dùng `/collection` để xem bài.",
             "team": f"Bạn đã mở khóa bộ sưu tập! Hãy dùng `/team hanh_dong:add id_the:<ID>` để xếp đủ 3 thẻ (Hiện có {len(player.get('team', []))}/3 thẻ).",
-            "battle": "Đội hình đã sẵn sàng! Hãy dùng `/battle` tham gia trận chiến đầu tiên để hoàn tất nhiệm vụ và nhận 10 Vé Pull!"
+            "battle": "Đội hình đã sẵn sàng! Hãy dùng `/battle` tham gia trận chiến đầu tiên để hoàn tất nhiệm vụ và nhận 10 Vé Pull + 10,000 Xu!"
         }
         hint = step_hints.get(curr_step, "Hãy tiếp tục hoàn tất nhiệm vụ tân thủ!")
         embed = discord.Embed(
@@ -10491,7 +10490,7 @@ async def handle_tutorial(ctx_or_interaction):
 
     await send_tutorial_intro(ctx_or_interaction, player)
 
-@bot.tree.command(name="tutorial", description="Mở khóa huấn luyện tân thủ đền Hakurei (Phần thưởng: 10 Lượt Pull)")
+@bot.tree.command(name="tutorial", description="Mở khóa huấn luyện tân thủ đền Hakurei (Phần thưởng: 10 Lượt Pull + 10,000 Xu)")
 async def slash_tutorial(interaction: discord.Interaction):
     await handle_tutorial(interaction)
 
@@ -11932,8 +11931,10 @@ async def handle_battle(ctx_or_interaction):
     win = (o_idx >= len(opp_cards))
     if win:
         gained_xp = random.randint(100, 200)
+        gained_xu = random.randint(800, 1000)
     else:
         gained_xp = random.randint(30, 50)
+        gained_xu = random.randint(300, 500)
     # Prestige 6+: mỗi cấp +2 XP vào XP cơ bản của /battle
     if player.get("prestige", 0) >= 6:
         gained_xp += 2 * player.get("level", 1)
@@ -11949,6 +11950,7 @@ async def handle_battle(ctx_or_interaction):
     old_lvl = player["level"]
     player["last_battle_time"] = now
     player["xp"] += gained_xp
+    player["xu"] = player.get("xu", 0) + gained_xu
     player["battles_total"] = player.get("battles_total", 0) + 1
     if win: player["battles_won"] = player.get("battles_won", 0) + 1
 
@@ -11972,6 +11974,7 @@ async def handle_battle(ctx_or_interaction):
         tut["step"] = "completed"
         tut["completed"] = True
         player["pull_tickets"] += 10.0
+        player["xu"] = player.get("xu", 0) + 10000
         tut_completed = True
 
     save_player(player)
@@ -11996,7 +11999,12 @@ async def handle_battle(ctx_or_interaction):
     cur_lvl, xp_in_lvl, needed_xp, _ = get_level_progress(player["xp"], player.get("prestige", 0))
     embed.add_field(
         name="Kết Quả:",
-        value=f"{'🏆 **CHIẾN THẮNG!**' if win else '💀 **THẤT BẠI!**'}\nNhận: **+{gained_xp} XP** ({'Thắng +100-200 XP' if win else 'Thua +30-50 XP'} | Tổng: {player['xp']:,} XP | Cấp: Lv.{cur_lvl}: {xp_in_lvl}/{needed_xp} XP){lvl_up_str}",
+        value=(
+            f"{'🏆 **CHIẾN THẮNG!**' if win else '💀 **THẤT BẠI!**'}\n"
+            f"Nhận: **+{gained_xp} XP** ({'Thắng +100-200 XP' if win else 'Thua +30-50 XP'}) • "
+            f"**+{gained_xu:,}** {XU_EMOJI} *(Thắng 800-1,000 | Thua 300-500 • Số dư: **{player['xu']:,}** xu)*\n"
+            f"Tổng XP: {player['xp']:,} XP | Cấp: Lv.{cur_lvl}: {xp_in_lvl}/{needed_xp} XP{lvl_up_str}"
+        ),
         inline=False
     )
     if potion_note:
@@ -12004,7 +12012,7 @@ async def handle_battle(ctx_or_interaction):
     if tut_completed:
         embed.add_field(
             name="🎉 HOÀN THÀNH NHIỆM VỤ TÂN THỦ!",
-            value=f"🔔 {user.mention} ⛩️ **Reimu:** *\"Hoàn thành nhiệm vụ tân thủ, nhận thưởng 10 lượt pull\"* 🎟️ (+10 Vé Pull đã được cộng vào tài khoản!)",
+            value=f"🔔 {user.mention} ⛩️ **Reimu:** *\"Hoàn thành nhiệm vụ tân thủ, nhận thưởng 10 lượt pull và 10,000 Xu công đức!\"* 🎟️ (+10 Vé Pull & +10,000 {XU_EMOJI} Xu đã được cộng vào tài khoản!)",
             inline=False
         )
         embed.add_field(
@@ -12035,7 +12043,7 @@ async def handle_battle(ctx_or_interaction):
     if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(embed=embed, view=details_view)
     else: await ctx_or_interaction.send(embed=embed, view=details_view)
 
-@bot.tree.command(name="battle", description="Giao đấu theo lượt: Thắng nhận 100-200 XP, Thua nhận 30-50 XP")
+@bot.tree.command(name="battle", description="Giao đấu theo lượt: Thắng 100-200 XP & 800-1k Xu | Thua 30-50 XP & 300-500 Xu")
 async def slash_battle(interaction: discord.Interaction):
     await handle_battle(interaction)
 
@@ -23099,7 +23107,7 @@ def reset_sakuya3_phase(c: dict):
 # ==============================================================================
 import random as _gb_rand   # dùng random chuẩn, tránh proxy _LiemRandom
 
-COINFLIP_MAX_BET = 2500
+COINFLIP_MAX_BET = 5000
 SLOT_MAX_BET = 5000
 GAMBLE_COOLDOWN = 30.0
 
@@ -25741,16 +25749,21 @@ def build_quest_embed(player: dict) -> discord.Embed:
                f"• **+{DAILY_ALL_BONUS_XU:,} Xu** {XU_EMOJI}\n• Trạng thái: **{bonus_status}**"),
         inline=False
     )
-    embed.set_footer(text=f"Vé: {player.get('pull_tickets', 0):.2f} • Xu: {player.get('xu', 0):,} • Redo ({DAILY_QUEST_REDO_COST:,} Xu) chỉ đổi nhiệm vụ CHƯA xong")
+    embed.set_footer(text=f"Vé: {player.get('pull_tickets', 0):.2f} • Xu: {player.get('xu', 0):,} • Redo ({DAILY_QUEST_REDO_COST:,} Xu): đổi NV chưa xong hoặc nhận bộ mới sau khi hoàn thành")
     return embed
 
 
 class QuestRedoView(discord.ui.View):
-    def __init__(self, user_id):
+    def __init__(self, user_id, all_done: bool = False):
         super().__init__(timeout=180)
         self.user_id = user_id
-        btn = discord.ui.Button(label=f"🔄 Redo nhiệm vụ chưa xong ({DAILY_QUEST_REDO_COST:,} Xu)",
-                                style=discord.ButtonStyle.danger, row=0)
+        lbl = (
+            f"🔄 Redo làm tiếp bộ nhiệm vụ mới ({DAILY_QUEST_REDO_COST:,} Xu)"
+            if all_done else
+            f"🔄 Redo nhiệm vụ chưa xong ({DAILY_QUEST_REDO_COST:,} Xu)"
+        )
+        style = discord.ButtonStyle.success if all_done else discord.ButtonStyle.danger
+        btn = discord.ui.Button(label=lbl, style=style, row=0)
         btn.callback = self.on_redo
         self.add_item(btn)
 
@@ -25760,17 +25773,26 @@ class QuestRedoView(discord.ui.View):
             return
         player = get_player(interaction.user.id, interaction.user.display_name)
         dq = ensure_daily_quests(player)
-        if not [q for q in dq["quests"] if not q.get("completed")]:
-            await interaction.response.send_message("✅ Bạn đã hoàn thành hết nhiệm vụ, không còn gì để Redo!", ephemeral=True)
-            return
         if player.get("xu", 0) < DAILY_QUEST_REDO_COST:
             await interaction.response.send_message(
                 f"❌ Không đủ Xu! (Cần {DAILY_QUEST_REDO_COST:,}, bạn có {player.get('xu', 0):,} {XU_EMOJI})", ephemeral=True)
             return
+        unfinished = [q for q in dq["quests"] if not q.get("completed")]
         player["xu"] -= DAILY_QUEST_REDO_COST
+        if not unfinished:
+            # Đã hoàn thành toàn bộ quest -> trả phí Redo ban đầu để nhận bộ nhiệm vụ mới làm tiếp!
+            ensure_daily_quests(player, force_reset=True)
+            save_player(player)
+            new_view = QuestRedoView(self.user_id, all_done=False)
+            await interaction.response.edit_message(embed=build_quest_embed(player), view=new_view)
+            await interaction.followup.send(
+                f"🔄 Đã Redo sau khi hoàn thành (-{DAILY_QUEST_REDO_COST:,} {XU_EMOJI}) và nhận **{DAILY_QUEST_COUNT} nhiệm vụ mới** để làm tiếp! Xu còn: **{player['xu']:,}**",
+                ephemeral=True)
+            return
         n = redo_daily_quests(player)
         save_player(player)
-        await interaction.response.edit_message(embed=build_quest_embed(player), view=self)
+        new_view = QuestRedoView(self.user_id, all_done=False)
+        await interaction.response.edit_message(embed=build_quest_embed(player), view=new_view)
         await interaction.followup.send(
             f"🔄 Đã Redo **{n}** nhiệm vụ chưa hoàn thành (-{DAILY_QUEST_REDO_COST:,} {XU_EMOJI}). Xu còn: **{player['xu']:,}**",
             ephemeral=True)
@@ -25779,10 +25801,12 @@ class QuestRedoView(discord.ui.View):
 async def handle_quest(ctx_or_interaction):
     user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
     player = get_player(user.id, user.display_name)
-    ensure_daily_quests(player)
+    dq = ensure_daily_quests(player)
     save_player(player)
+    quests = dq.get("quests", [])
+    all_done = bool(quests) and all(q.get("completed", False) for q in quests)
     embed = build_quest_embed(player)
-    view = QuestRedoView(user.id)
+    view = QuestRedoView(user.id, all_done=all_done)
     if isinstance(ctx_or_interaction, discord.Interaction):
         await ctx_or_interaction.response.send_message(embed=embed, view=view)
     else:
@@ -41822,6 +41846,451 @@ async def handle_view(ctx_or_interaction, target=None):
             await ctx_or_interaction.send(embed=emb, view=view)
 
 # ===================== HẾT KHỐI /VIEW HỒ SƠ CHI TIẾT =====================
+
+# ==============================================================================
+# [UPDATE] /COINFLIP: KHUNG ĐỒNG XU XOAY + LẬT MẶT SẤP/NGỬA + NÚT "CƯỢC TIẾP?" (MAX 5,000)
+# ==============================================================================
+import math as _cf_math
+
+_CF_SPIN_GIF_CACHE = None
+
+def _cf_draw_coin_face(radius: int, label: str, highlight_gold: bool = True):
+    """Vẽ một mặt đồng xu tròn 2D (NGỬA / SẤP) để dùng cho animation xoay 3D & ảnh kết quả."""
+    size = radius * 2 + 4
+    c_img = Image.new("RGBA", (size, size), (0, 0, 0, 0))
+    d = ImageDraw.Draw(c_img, "RGBA")
+    cx = cy = size // 2
+
+    # Vành ngoài đồng xu vàng kim loại
+    outer_col = (245, 158, 11, 255) if highlight_gold else (217, 119, 6, 255)
+    rim_col = (254, 240, 138, 255)
+    inner_col = (250, 204, 21, 255) if highlight_gold else (234, 179, 8, 255)
+    ring_col = (180, 83, 9, 255)
+
+    d.ellipse((cx - radius, cy - radius, cx + radius, cy + radius), fill=outer_col, outline=rim_col, width=3)
+    r2 = radius - 8
+    d.ellipse((cx - r2, cy - r2, cx + r2, cy + r2), fill=inner_col, outline=ring_col, width=2)
+    r3 = radius - 14
+    d.ellipse((cx - r3, cy - r3, cx + r3, cy + r3), outline=(254, 249, 195, 180), width=1)
+
+    # Vệt ánh sáng lấp lánh nhẹ ở nửa trên
+    d.pieslice((cx - r2 + 2, cy - r2 + 2, cx + r2 - 2, cy + r2 - 2), start=205, end=335, fill=(255, 255, 255, 45))
+
+    # Chữ SẤP / NGỬA khắc đậm giữa mặt đồng xu
+    f_sz = max(16, int(radius * 0.44))
+    font = _view_font(f_sz, bold=True)
+    try:
+        tw = d.textlength(label, font=font)
+    except Exception:
+        tw = len(label) * f_sz * 0.6
+    tx = cx - tw / 2
+    ty = cy - f_sz * 0.58
+    # Bóng chữ khắc chìm
+    d.text((tx + 2, ty + 2), label, font=font, fill=(120, 53, 15, 220))
+    d.text((tx, ty), label, font=font, fill=(69, 26, 3, 255))
+    return c_img
+
+
+def _cf_build_spin_gif_bytes() -> bytes:
+    """Tạo GIF động đồng xu xoay 3D trong khung vừa (cache vĩnh viễn trong RAM)."""
+    global _CF_SPIN_GIF_CACHE
+    if _CF_SPIN_GIF_CACHE:
+        return _CF_SPIN_GIF_CACHE
+
+    W, H = 440, 210
+    radius = 62
+    face_ngua = _cf_draw_coin_face(radius, "NGỬA", highlight_gold=True)
+    face_sap = _cf_draw_coin_face(radius, "SẤP", highlight_gold=False)
+    resample = getattr(Image, "Resampling", Image).LANCZOS
+    f_hdr = _view_font(16, bold=True)
+    f_sub = _view_font(13, bold=False)
+
+    frames = []
+    n_frames = 18
+    for idx in range(n_frames):
+        ang = (idx / n_frames) * 2.0 * _cf_math.pi
+        cos_a = _cf_math.cos(ang)
+        sin_a = _cf_math.sin(ang)
+
+        fr = Image.new("RGBA", (W, H), (14, 18, 28, 255))
+        d = ImageDraw.Draw(fr, "RGBA")
+
+        # Khung nền tối + viền vàng mảnh sang trọng
+        d.rounded_rectangle((6, 6, W - 7, H - 7), radius=16, fill=(19, 24, 36, 255), outline=(245, 158, 11, 235), width=3)
+        d.rounded_rectangle((11, 11, W - 12, H - 12), radius=13, outline=(71, 85, 105, 140), width=1)
+
+        # Hào quang nền giữa khung
+        cx, cy = W // 2, H // 2 + 8
+        d.ellipse((cx - 88, cy - 72, cx + 88, cy + 72), fill=(245, 158, 11, 24))
+        d.ellipse((cx - 58, cy - 52, cx + 58, cy + 52), fill=(250, 204, 21, 32))
+
+        # Tiêu đề khung
+        dots = "." * ((idx // 3) % 4)
+        hdr = f"ĐANG TUNG ĐỒNG XU{dots}"
+        try:
+            hw = d.textlength(hdr, font=f_hdr)
+        except Exception:
+            hw = 170
+        d.text(((W - hw) / 2, 16), hdr, font=f_hdr, fill=(253, 224, 71, 255))
+
+        # Tia lấp lánh xoay quanh đồng xu
+        for sp_i in range(4):
+            sa = ang + sp_i * (_cf_math.pi / 2.0)
+            sx = int(cx + _cf_math.cos(sa) * 92)
+            sy = int(cy + _cf_math.sin(sa) * 46)
+            sr = 4 if (idx + sp_i) % 2 == 0 else 2
+            d.ellipse((sx - sr, sy - sr, sx + sr, sy + sr), fill=(254, 240, 138, 210))
+
+        # Bóng đổ dưới sàn
+        sh_w = max(24, int(52 * abs(cos_a)) + 14)
+        d.ellipse((cx - sh_w, cy + radius + 4, cx + sh_w, cy + radius + 14), fill=(0, 0, 0, 120))
+
+        # Cạnh dày 3D của đồng xu khi nghiêng
+        coin_w = max(8, int(round((radius * 2 + 4) * abs(cos_a))))
+        coin_h = radius * 2 + 4
+        edge_dx = int(round(10 * sin_a))
+        if abs(edge_dx) > 1:
+            ex1 = cx - coin_w // 2 + (edge_dx if edge_dx < 0 else 0)
+            ex2 = cx + coin_w // 2 + (edge_dx if edge_dx > 0 else 0)
+            d.ellipse((ex1, cy - radius, ex2, cy + radius), fill=(180, 83, 9, 255), outline=(253, 224, 71, 220), width=1)
+
+        # Mặt đồng xu co theo chiều ngang cos(angle)
+        face_src = face_ngua if cos_a >= 0 else face_sap
+        scaled = face_src.resize((coin_w, coin_h), resample)
+        fr.paste(scaled, (cx - coin_w // 2, cy - coin_h // 2), scaled)
+
+        # Chú thích nhỏ bên dưới
+        sub = "SẤP  •  NGỬA"
+        try:
+            sw = d.textlength(sub, font=f_sub)
+        except Exception:
+            sw = 80
+        d.text(((W - sw) / 2, H - 24), sub, font=f_sub, fill=(148, 163, 184, 210))
+
+        frames.append(fr.convert("RGB").convert("P", palette=getattr(Image, "Palette", Image).ADAPTIVE, colors=128))
+
+    buf = io.BytesIO()
+    frames[0].save(
+        buf,
+        format="GIF",
+        save_all=True,
+        append_images=frames[1:],
+        duration=55,
+        loop=0,
+        optimize=False,
+    )
+    _CF_SPIN_GIF_CACHE = buf.getvalue()
+    return _CF_SPIN_GIF_CACHE
+
+
+def _cf_render_result_png(result: str, win: bool, bet: int) -> bytes:
+    """Render khung kết quả đồng xu dừng hẳn, úp mặt chữ SẤP hoặc NGỬA rõ nét."""
+    W, H = 440, 210
+    img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
+    d = ImageDraw.Draw(img, "RGBA")
+
+    border_col = (16, 185, 129, 255) if win else (239, 68, 68, 255)
+    glow_col = (16, 185, 129, 36) if win else (239, 68, 68, 36)
+    accent_txt = (52, 211, 153, 255) if win else (248, 113, 113, 255)
+
+    # Khung nền tối bo góc + viền theo kết quả Thắng/Thua
+    d.rounded_rectangle((4, 4, W - 5, H - 5), radius=18, fill=(17, 21, 32, 255), outline=border_col, width=4)
+    d.rounded_rectangle((10, 10, W - 11, H - 11), radius=14, outline=(51, 65, 85, 150), width=1)
+
+    # Vầng sáng sau đồng xu bên trái
+    cx, cy, radius = 114, 105, 66
+    d.ellipse((cx - 82, cy - 82, cx + 82, cy + 82), fill=glow_col)
+    d.ellipse((cx - 56, cy + radius - 4, cx + 56, cy + radius + 10), fill=(0, 0, 0, 130))
+
+    label_vi = "NGỬA" if result == "heads" else "SẤP"
+    face = _cf_draw_coin_face(radius, label_vi, highlight_gold=(result == "heads"))
+    img.paste(face, (cx - face.size[0] // 2, cy - face.size[1] // 2), face)
+
+    # Khối kết quả bên phải
+    rx = 204
+    f_tag = _view_font(14, bold=True)
+    f_big = _view_font(28, bold=True)
+    f_xu = _view_font(22, bold=True)
+    f_sub = _view_font(14, bold=False)
+
+    tag_txt = f"MẶT ĐỒNG XU: {label_vi}"
+    try:
+        ttw = int(d.textlength(tag_txt, font=f_tag))
+    except Exception:
+        ttw = 140
+    d.rounded_rectangle((rx, 36, rx + ttw + 22, 64), radius=8, fill=(30, 41, 59, 240), outline=(250, 204, 21, 220), width=2)
+    d.text((rx + 11, 42), tag_txt, font=f_tag, fill=(253, 224, 71, 255))
+
+    title_txt = "BẠN THẮNG!" if win else "BẠN THUA!"
+    d.text((rx, 78), title_txt, font=f_big, fill=accent_txt)
+
+    xu_txt = f"+{bet:,} XU" if win else f"-{bet:,} XU"
+    d.text((rx, 118), xu_txt, font=f_xu, fill=(253, 224, 71, 255) if win else (252, 165, 165, 255))
+
+    sub_txt = "Bấm 'Cược tiếp?' bên dưới để chơi tiếp!"
+    d.text((rx, 158), _view_fit_text(d, sub_txt, f_sub, W - rx - 18), font=f_sub, fill=(148, 163, 184, 230))
+
+    buf = io.BytesIO()
+    img.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+class CoinflipCustomBetModal(discord.ui.Modal, title="🪙 Nhập Số Xu Cược Coinflip"):
+    amount = discord.ui.TextInput(
+        label=f"Số xu muốn cược (1 - {COINFLIP_MAX_BET:,}):",
+        placeholder=f"Nhập số từ 1 đến {COINFLIP_MAX_BET:,} (VD: 1500)",
+        required=True,
+        max_length=10,
+    )
+
+    def __init__(self, setup_view):
+        super().__init__()
+        self.setup_view = setup_view
+        self.amount.default = str(setup_view.bet)
+
+    async def on_submit(self, interaction: discord.Interaction):
+        raw = str(self.amount.value or "").strip().replace(",", "").replace(".", "")
+        try:
+            val = int(raw)
+        except ValueError:
+            await interaction.response.send_message("❌ Vui lòng nhập số nguyên hợp lệ!", ephemeral=True)
+            return
+        if val <= 0 or val > COINFLIP_MAX_BET:
+            await interaction.response.send_message(
+                f"❌ Số xu cược phải từ **1** đến **{COINFLIP_MAX_BET:,}** {XU_EMOJI}!", ephemeral=True
+            )
+            return
+        self.setup_view.bet = val
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        await interaction.response.edit_message(
+            embed=self.setup_view.build_embed(p),
+            view=self.setup_view,
+        )
+
+
+class CoinflipSetupView(discord.ui.View):
+    """Giao diện chọn nhanh mức cược (max 5,000) và chọn mặt Sấp/Ngửa rồi tung ngay."""
+    def __init__(self, user_id: int, default_bet: int = 500, default_side: str = "heads"):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.bet = max(1, min(COINFLIP_MAX_BET, int(default_bet or 500)))
+        self.side = default_side if default_side in ("heads", "tails") else "heads"
+        self._sync_styles()
+
+    def _sync_styles(self):
+        for child in self.children:
+            cid = getattr(child, "custom_id", None)
+            if cid == "cf_side_heads":
+                child.style = discord.ButtonStyle.primary if self.side == "heads" else discord.ButtonStyle.secondary
+            elif cid == "cf_side_tails":
+                child.style = discord.ButtonStyle.primary if self.side == "tails" else discord.ButtonStyle.secondary
+
+    def build_embed(self, player: dict) -> discord.Embed:
+        side_txt = "🪙 **NGỬA (Heads)**" if self.side == "heads" else "🪙 **SẤP (Tails)**"
+        xu_now = int(player.get("xu", 0) or 0)
+        warn = "" if xu_now >= self.bet else f"\n⚠️ *Số dư hiện không đủ để cược {self.bet:,} xu!*"
+        emb = discord.Embed(
+            title="🪙 CƯỢC TIẾP COINFLIP — CHỌN MỨC CƯỢC & MẶT",
+            description=(
+                f"💰 **Số dư hiện tại:** **{xu_now:,}** {XU_EMOJI}\n"
+                f"💵 **Tiền cược đang chọn:** **`{self.bet:,}`** {XU_EMOJI} *(Tối đa {COINFLIP_MAX_BET:,})*\n"
+                f"🎯 **Mặt đang chọn:** {side_txt}{warn}\n\n"
+                "👉 Chọn mức cược ở menu bên dưới (hoặc bấm **Nhập xu**), chọn mặt **Ngửa / Sấp**, rồi bấm **🚀 Tung đồng xu!**"
+            ),
+            color=0xF59E0B,
+        )
+        emb.set_footer(text=f"Cược tối đa: {COINFLIP_MAX_BET:,} xu • Không cần nhập lại lệnh /coinflip!")
+        return emb
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bàn cược của bạn!", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.select(
+        placeholder="💰 Chọn nhanh lượng tiền cược (Max 5,000 xu)...",
+        options=[
+            discord.SelectOption(label="500 Xu", value="500", emoji="🪙"),
+            discord.SelectOption(label="1,000 Xu", value="1000", emoji="🪙"),
+            discord.SelectOption(label="2,000 Xu", value="2000", emoji="💰"),
+            discord.SelectOption(label="3,000 Xu", value="3000", emoji="💰"),
+            discord.SelectOption(label="5,000 Xu (Tối đa)", value="5000", emoji="🔥"),
+            discord.SelectOption(label="Nhập số xu tùy chỉnh (1 - 5,000)...", value="custom", emoji="✏️"),
+        ],
+        row=0,
+    )
+    async def sel_bet(self, interaction: discord.Interaction, select: discord.ui.Select):
+        val = select.values[0]
+        if val == "custom":
+            await interaction.response.send_modal(CoinflipCustomBetModal(self))
+            return
+        self.bet = max(1, min(COINFLIP_MAX_BET, int(val)))
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        await interaction.response.edit_message(embed=self.build_embed(p), view=self)
+
+    @discord.ui.button(label="Ngửa (Heads)", emoji="🪙", style=discord.ButtonStyle.primary, custom_id="cf_side_heads", row=1)
+    async def btn_heads(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.side = "heads"
+        self._sync_styles()
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        await interaction.response.edit_message(embed=self.build_embed(p), view=self)
+
+    @discord.ui.button(label="Sấp (Tails)", emoji="🪙", style=discord.ButtonStyle.secondary, custom_id="cf_side_tails", row=1)
+    async def btn_tails(self, interaction: discord.Interaction, button: discord.ui.Button):
+        self.side = "tails"
+        self._sync_styles()
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        await interaction.response.edit_message(embed=self.build_embed(p), view=self)
+
+    @discord.ui.button(label="Nhập xu", emoji="✏️", style=discord.ButtonStyle.secondary, row=1)
+    async def btn_custom_bet(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await interaction.response.send_modal(CoinflipCustomBetModal(self))
+
+    @discord.ui.button(label="Tung đồng xu!", emoji="🚀", style=discord.ButtonStyle.success, row=1)
+    async def btn_flip_now(self, interaction: discord.Interaction, button: discord.ui.Button):
+        await handle_coinflip(interaction, self.bet, self.side)
+
+
+class CoinflipAgainView(discord.ui.View):
+    """Nút 'Cược tiếp?' ngay bên dưới bảng kết quả /coinflip."""
+    def __init__(self, user_id: int, last_bet: int, last_side: str):
+        super().__init__(timeout=300)
+        self.user_id = user_id
+        self.last_bet = last_bet
+        self.last_side = last_side
+
+    @discord.ui.button(label="Cược tiếp?", emoji="🪙", style=discord.ButtonStyle.primary, row=0)
+    async def btn_again(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bàn cược của bạn! Hãy tự gõ `/coinflip`.", ephemeral=True)
+            return
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        setup = CoinflipSetupView(self.user_id, default_bet=self.last_bet, default_side=self.last_side)
+        await interaction.response.send_message(embed=setup.build_embed(p), view=setup, ephemeral=True)
+
+
+async def handle_coinflip(ctx_or_interaction, bet, side):
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    pick = _parse_coin_side(side)
+    if pick is None:
+        await _eq_send(ctx_or_interaction, content="❌ Hãy chọn **ngửa (heads)** hoặc **sấp (tails)**! VD: `!coinflip 500 heads`", ephemeral=True)
+        return
+    lock = await _gamble_guard(ctx_or_interaction, user)
+    if lock is None:
+        return
+    async with lock:
+        player = get_player(user.id, user.display_name)
+        err = _gamble_validate(player, bet, COINFLIP_MAX_BET)
+        if err:
+            await _eq_send(ctx_or_interaction, content=err, ephemeral=True)
+            return
+
+        result = _gb_rand.choice(["heads", "tails"])
+        win = (result == pick)
+        net = bet if win else -bet
+        player["xu"] = player.get("xu", 0) + net
+        _gq = _gamble_record(player, "coinflip", net)
+        save_player(player)
+        _gamble_last[user.id] = time.time()
+
+        names = {"heads": "🪙 NGỬA (Heads)", "tails": "🪙 SẤP (Tails)"}
+        short_names = {"heads": "NGỬA", "tails": "SẤP"}
+        s = _gamble_stat(player, "coinflip")
+        again_view = CoinflipAgainView(user.id, last_bet=bet, last_side=pick)
+
+        # ----- BƯỚC 1: Gửi khung đồng xu đang xoay -----
+        spin_gif = None
+        if PIL_OK:
+            try:
+                spin_gif = await asyncio.to_thread(_cf_build_spin_gif_bytes)
+            except Exception as e:
+                print(f"[COINFLIP] lỗi tạo GIF xoay: {e}", flush=True)
+                spin_gif = None
+
+        if spin_gif:
+            spin_emb = discord.Embed(
+                title="🪙 COINFLIP — ĐỒNG XU ĐANG XOAY...",
+                description=f"👤 **{user.display_name}** cược **{bet:,}** {XU_EMOJI} vào **{names[pick]}**",
+                color=0xF59E0B,
+            )
+            spin_emb.set_image(url="attachment://coin_spin.gif")
+            spin_file = discord.File(io.BytesIO(spin_gif), filename="coin_spin.gif")
+            if is_inter:
+                if ctx_or_interaction.response.is_done():
+                    msg = await ctx_or_interaction.followup.send(embed=spin_emb, file=spin_file, wait=True)
+                else:
+                    await ctx_or_interaction.response.send_message(embed=spin_emb, file=spin_file)
+                    msg = await ctx_or_interaction.original_response()
+            else:
+                msg = await ctx_or_interaction.send(embed=spin_emb, file=spin_file)
+        else:
+            spin_emb = discord.Embed(
+                title="🪙 COINFLIP — ĐỒNG XU ĐANG XOAY...",
+                description=(
+                    f"👤 **{user.display_name}** cược **{bet:,}** {XU_EMOJI} vào **{names[pick]}**\n\n"
+                    "```\n┌──────────────────────────┐\n"
+                    "│     🪙  ⟳  XOAY...       │\n"
+                    "└──────────────────────────┘\n```"
+                ),
+                color=0xF59E0B,
+            )
+            if is_inter:
+                if ctx_or_interaction.response.is_done():
+                    msg = await ctx_or_interaction.followup.send(embed=spin_emb, wait=True)
+                else:
+                    await ctx_or_interaction.response.send_message(embed=spin_emb)
+                    msg = await ctx_or_interaction.original_response()
+            else:
+                msg = await ctx_or_interaction.send(embed=spin_emb)
+
+        # Chờ đồng xu xoay một lúc rồi mới úp mặt ra kết quả
+        await asyncio.sleep(2.2)
+
+        # ----- BƯỚC 2: Úp mặt đồng xu có chữ SẤP / NGỬA + nút "Cược tiếp?" -----
+        res_png = None
+        if PIL_OK:
+            try:
+                res_png = await asyncio.to_thread(_cf_render_result_png, result, win, bet)
+            except Exception as e:
+                print(f"[COINFLIP] lỗi tạo ảnh kết quả: {e}", flush=True)
+                res_png = None
+
+        res_emb = discord.Embed(
+            title=f"🪙 COINFLIP — KẾT QUẢ: {short_names[result]} • {'BẠN THẮNG!' if win else 'BẠN THUA!'}",
+            description=(
+                f"👤 **{user.display_name}** cược **{bet:,}** {XU_EMOJI} vào **{names[pick]}**\n"
+                f"🎯 Đồng xu úp mặt: **{names[result]}**\n"
+                f"{'🎉 **+' + format(bet, ',') + '**' if win else '💸 **-' + format(bet, ',') + '**'} {XU_EMOJI} • "
+                f"Số dư: **{player['xu']:,}** xu"
+            ),
+            color=0x10B981 if win else 0xEF4444,
+        )
+        if not res_png:
+            face_box = f"     🪙  [ {short_names[result]:^6} ]     "
+            res_emb.description += (
+                "\n```\n┌──────────────────────────┐\n"
+                f"│{face_box:^26}│\n"
+                "└──────────────────────────┘\n```"
+            )
+        if _gq:
+            res_emb.add_field(name="📜 Nhiệm Vụ Ngày:", value="\n".join(_gq), inline=False)
+        res_emb.set_footer(
+            text=f"Coinflip: {s['wins']}/{s['games']} thắng • Lãi/lỗ tổng {s['profit']:+,} xu • Cược tối đa {COINFLIP_MAX_BET:,}"
+        )
+
+        if res_png:
+            res_emb.set_image(url="attachment://coin_result.png")
+            res_file = discord.File(io.BytesIO(res_png), filename="coin_result.png")
+            try:
+                await msg.edit(embed=res_emb, attachments=[res_file], view=again_view)
+            except Exception:
+                await msg.edit(embed=res_emb, view=again_view)
+        else:
+            await msg.edit(embed=res_emb, view=again_view)
+
+# ===================== HẾT KHỐI /COINFLIP =====================
 
 import sys
 
