@@ -3355,6 +3355,7 @@ RAID_ENTRY_FEES = {
     "han_seiki": 10000,
     "giorno": 10000,
     "kenjaku": 10000,
+    "unit01": 5000,
 }
 RAID_DEFAULT_FEE = 8000
 
@@ -7920,6 +7921,8 @@ async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: st
         s_key = "allain"
     elif s_key in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot"]:
         s_key = "hero_of_ice"
+    elif s_key in ["unit01", "unit_01", "eva", "eva01", "evangelion", "unit01_shard"]:
+        s_key = "unit01"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
@@ -7972,6 +7975,8 @@ async def prefix_admin_add_shard(ctx, loai_shard: str = "seiki", quantity: int =
         s_key = "allain"
     elif s_key in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot"]:
         s_key = "hero_of_ice"
+    elif s_key in ["unit01", "unit_01", "eva", "eva01", "evangelion", "unit01_shard"]:
+        s_key = "unit01"
     elif s_key in ["thanh_loi", "thanhloi", "core", "loi"]:
         s_key = "thanh_loi"
     shards = target_player.setdefault("shards", {})
@@ -8026,6 +8031,8 @@ def normalize_shard_key(raw: str):
         return "allain"
     if s in ["hero_of_ice", "ice_of_hero", "iceofhero", "heroofice", "t12", "hero_ice", "ice_hero", "cirno_t", "cirnot", "hero_of_ice_shard", "ice_of_hero_shard"]:
         return "hero_of_ice"
+    if s in ["unit01", "unit_01", "eva", "eva01", "evangelion", "unit01_shard", "eva01_shard"]:
+        return "unit01"
     return None
 
 def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
@@ -8059,6 +8066,7 @@ def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
     app_commands.Choice(name="Yuta Shards (yuta)", value="yuta"),
     app_commands.Choice(name="Allain Shards (allain)", value="allain"),
     app_commands.Choice(name="Ice of Hero Shards (hero_of_ice)", value="hero_of_ice"),
+    app_commands.Choice(name="Unit 01 Shards (unit01)", value="unit01"),
     app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi")
 ])
 async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
@@ -10366,12 +10374,15 @@ async def handle_view_shards(ctx_or_interaction):
     allain_shards = shards_dict.get("allain", 0)
     hoi_shards = shards_dict.get("hero_of_ice", 0)
     pbook_cnt = player.get("items", {}).get("picture_book", 0)
+    u01_shards = shards_dict.get("unit01", 0)
+    longinus_cnt = player.get("items", {}).get("thuong_longinus", 0)
     embed.add_field(
-        name="⚔️ Allain Shards & ❄️ Ice of Hero Shards:",
+        name="⚔️ Allain • ❄️ Ice of Hero • 🤖 Unit 01:",
         value=(
             f"• ⚔️ **Allain Shards:** **`{allain_shards}/{T11_SHARDS_UNLOCK}`** (Kho #t11: {player['inventory'].get('t11', 0)} lá) — `/t translate loai_shard:allain`\n"
             f"• ❄️ **Ice of Hero Shards:** **`{hoi_shards}/{T12_SHARDS_UNLOCK}`** (Kho #t12: {player['inventory'].get('t12', 0)} lá) | 📖 **Picture Book:** `{pbook_cnt}`\n"
-            f"  └ Đổi Ace 1: `/t translate loai_shard:hero_of_ice` ({T12_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t12` ({T12_SHARDS_ACE2} mảnh + 1 Picture Book)"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:hero_of_ice` ({T12_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t12` ({T12_SHARDS_ACE2} mảnh + 1 Picture Book)\n"
+            f"• 🤖 **Unit 01 Shards:** **`{u01_shards}` mảnh** | 🔱 **Thương Longinus (Evol):** `{longinus_cnt}` *(Rơi từ Boss Evangelion – Unit 01)*"
         ),
         inline=False
     )
@@ -15679,6 +15690,7 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
     elif clean_vp in ["ice_shard", "iceshard", "manh_bang", "manhbang", "bang", "ice"]: clean_vp = "ice_shard"
     elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
     elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
+    elif clean_vp in ["thuong_longinus", "thuonglonginus", "longinus", "longnius", "thuong_longnius", "spear"]: clean_vp = "thuong_longinus"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)   # fenrir/nanh -> nanh_fenrir, gaia/giap -> giap_gaia
 
     if clean_vp not in ITEMS_DATABASE:
@@ -15773,6 +15785,7 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
         app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
         app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
         app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
+        app_commands.Choice(name="Thương Longinus 🔱 (thuong_longinus)", value="thuong_longinus"),
         app_commands.Choice(name="Thánh Lõi", value="thanh_loi"),
         app_commands.Choice(name="Kẹo Halloween", value="keo_halloween"),
         app_commands.Choice(name="Rương Halloween [E]", value="ruong_halloween_e"),
@@ -15877,6 +15890,7 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
         app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
         app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
+        app_commands.Choice(name="Thương Longinus 🔱 (thuong_longinus)", value="thuong_longinus"),
         app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi"),
         app_commands.Choice(name="Kẹo Halloween 🍬 (keo_halloween)", value="keo_halloween"),
         app_commands.Choice(name="Rương Halloween Ma Quái [E] (ruong_halloween_e)", value="ruong_halloween_e"),
@@ -15955,6 +15969,7 @@ async def prefix_admin_give_item(ctx, vat_pham: str = "thanh_loi", so_luong: int
     elif clean_vp in ["ice_shard", "iceshard", "manh_bang", "manhbang", "bang", "ice"]: clean_vp = "ice_shard"
     elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
     elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
+    elif clean_vp in ["thuong_longinus", "thuonglonginus", "longinus", "longnius", "thuong_longnius", "spear"]: clean_vp = "thuong_longinus"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)
 
     if clean_vp not in ITEMS_DATABASE:
@@ -17565,6 +17580,7 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
     app_commands.Choice(name="Giorno Giovanna - Trùm Mafia Nước Ý", value="giorno"),
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm (Single Phase)", value="allain"),
+    app_commands.Choice(name="Evangelion – Unit 01 (Phase 1 • 5k Xu • Max 8)", value="unit01"),
 ])
 async def slash_raid(interaction: discord.Interaction, boss: str = "han_seiki"):
     await handle_raid_open(interaction, boss)
@@ -28369,6 +28385,7 @@ TRAIN_BOSSES = {
     "sukuna":         ("Ryomen Sukuna (Event)", 10, "SUKUNA_BOSS_CONFIG"),
     "nightmare_miko": ("Nightmare Miko - Vu Nữ Ác Mộng (Event)", 10, "NIGHTMARE_MIKO_P1_CONFIG"),
     "allain":         ("Allain - Á Liên Song Kiếm", 6, "ALLAIN_BOSS_CONFIG"),
+    "unit01":         ("Evangelion – Unit 01", 8, "UNIT01_BOSS_CONFIG"),
 }
 TRAIN_ALIASES = {
     "reimu": "reimu", "reimudihinh": "reimu", "seiki": "seiki", "seikidihinh": "seiki",
@@ -28380,6 +28397,7 @@ TRAIN_ALIASES = {
     "nm": "nightmare_miko", "vunu": "nightmare_miko", "vunuacmong": "nightmare_miko",
     "event": "nightmare_miko", "eventboss": "nightmare_miko",
     "allain": "allain", "alien": "allain", "aliên": "allain", "songkiem": "allain", "aliensongkiem": "allain",
+    "unit01": "unit01", "unit1": "unit01", "eva": "unit01", "eva01": "unit01", "evangelion": "unit01", "evangelionunit01": "unit01",
 }
 
 def _train_norm_boss(raw):
@@ -28611,7 +28629,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
         return
     key = _train_norm_boss(boss)
     if key is None:
-        await _train_reply(ctx_or_interaction, "❌ Boss không hợp lệ! Chọn: `reimu`, `seiki`, `jotaro`, `mahoraga`, `fateria`, `giorno`, `hanseiki`, `allain`, `kizuna`, `sukuna`, `nightmare_miko`.")
+        await _train_reply(ctx_or_interaction, "❌ Boss không hợp lệ! Chọn: `reimu`, `seiki`, `jotaro`, `mahoraga`, `fateria`, `giorno`, `hanseiki`, `allain`, `unit01`, `kizuna`, `sukuna`, `nightmare_miko`.")
         return
     try:
         lvl = int(level)
@@ -28701,6 +28719,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
     app_commands.Choice(name="Ryomen Sukuna (Event)", value="sukuna"),
     app_commands.Choice(name="Nightmare Miko - Vu Nữ Ác Mộng (Event)", value="nightmare_miko"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm", value="allain"),
+    app_commands.Choice(name="Evangelion – Unit 01", value="unit01"),
 ])
 async def slash_train(interaction: discord.Interaction, boss: str, level: int = 1):
     await handle_train(interaction, boss, level)
@@ -36604,12 +36623,14 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
     if boss_buff_pct > 0:
         mod_parts.append(f"+{int(round(boss_buff_pct * 100))}% SPD")
     cc_immune = bool(B and B.get("ta_kiem_cc_immune"))
-    if cc_immune:
+    slow_immune = bool(B and B.get("slow_immune"))
+    if cc_immune or slow_immune:
         had_slow = bool(ctx.get("pat_perm_slow") or (L and L.get("boss_cirno_spd_active")) or (B and B.get("cirno_spd_active")) or fateria_slow or kisami_slow)
         total_debuff = 0.0
         if had_slow:
-            mod_parts.append("Miễn Khống")
-            spd_notes.append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm mọi hiệu ứng làm chậm trong lượt này!")
+            lbl = (B.get("slow_immune_label") if B else None) or ("Tà Kiếm - Miễn Khống" if cc_immune else "Miễn Làm Chậm")
+            mod_parts.append(lbl)
+            spd_notes.append(f"🛡️ **[{lbl}]** {boss_name} miễn nhiễm mọi hiệu ứng làm chậm trong lượt này!")
     else:
         if ctx.get("pat_perm_slow"):
             total_debuff += 0.15
@@ -42628,6 +42649,822 @@ def _sk_reset_phase(combatants):
                 k.pop(f, None)
 
 # ===================== HẾT KHỐI CHEN (#33) & RAN (#16) ACE 2 =====================
+
+# ==============================================================================
+# [UPDATE] BOSS RAID MỚI: EVANGELION – UNIT 01 (PHASE 1)
+#   - HP: 150,000 | ATK: 11,000 | SPD: 5,100 | Phí Raid: 5,000 Xu | Tối đa: 8 người
+#   - Passive 1 (A.T Field): Khiên 25% Max HP, -25% ST thường, -10% ST skill, miễn làm chậm, hồi sau 4 turn bị vỡ
+#   - Passive 2 (Berserk <35% HP): +170% ST đánh thường, +50% SPD, tự tắt A.T Field, bỏ qua A.T Field đối phương
+#   - Skills: A.T Rush (25%, ×2 chia đều + 20% Flinch nếu Boss nhanh hơn), Slam! (25%, ×2.2 diện rộng),
+#             Cuồng Nộ (13% chỉ khi Berserk, ×2 đơn mục tiêu + hồi 20% HP + ăn & dùng 1 lần 1 skill lá bị ăn)
+#   - Drops: 100% 1,500 XP, 50% ×1.5 XP, 5% Unit 01 Shard, 1% Thương Longinus (vật phẩm evol, không phải vũ khí)
+# ==============================================================================
+import random as _u01_rand
+
+UNIT01_BOSS_GIF     = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/37/7b/GgbRN0dm.gif"
+UNIT01_BERSERK_GIF  = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/e3/07/62Ec1Mp34DNWsUS5.gif"
+UNIT01_ATRUSH_GIF   = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/1b/99/NBwhzgOBAk9QgNeiUB.gif"
+UNIT01_SLAM_GIF     = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/ae/7f/i08Hl8eIa8YJWkvlxwS.gif"
+UNIT01_CUONGNO_GIF  = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/4b/c5/YXuRqOHv.gif"
+
+UNIT01_BOSS_CONFIG = _ScaledBossCfg({
+    "id": "unit01",
+    "name": "Evangelion – Unit 01",
+    "desc": "Vũ khí sinh học khổng lồ mang lớp khiên A.T Field kiên cố — khi bị dồn xuống dưới 35% máu sẽ hóa điên (Berserk) xé toạc và hấp thụ kỹ năng đối thủ!",
+    "reimu_quote": "Cái thứ khổng lồ màu tím kia là yêu quái kiểu gì thế?! Khiên năng lượng của nó đang chặn hết bùa chú rồi!",
+    "image": UNIT01_BOSS_GIF,
+    "hp": 150000,
+    "power": 11000,
+    "speed": 5100,
+    "max_players": 8,
+    "cooldown_seconds": 15 * 60,
+})
+BOSS_SPEED["unit01"] = 5100
+RAID_BOSS_LABELS["unit01"] = "Evangelion – Unit 01"
+RAID_BOSS_ALIASES.update({
+    "unit01": "unit01", "unit_01": "unit01", "unit1": "unit01",
+    "eva": "unit01", "eva01": "unit01", "evangelion": "unit01", "evangelionunit01": "unit01",
+})
+SHARD_DISPLAY_NAMES["unit01"] = "Unit 01 Shard"
+ITEMS_DATABASE["thuong_longinus"] = {
+    "id": "thuong_longinus",
+    "name": "Thương Longinus 🔱",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Vật phẩm tiến hóa (Evol) siêu hiếm rơi từ Boss **Evangelion – Unit 01** (1%). *(Vật phẩm tiến hóa, không phải vũ khí)*",
+}
+
+UNIT01_MAX_ROUNDS       = 50
+UNIT01_AT_SHIELD_PCT    = 0.25   # 25% máu tối đa của Boss
+UNIT01_AT_NORM_RESIST   = 0.25   # kháng 25% sát thương đánh thường
+UNIT01_AT_SKILL_RESIST  = 0.10   # giảm 10% sát thương skill
+UNIT01_AT_RESTORE_TURNS = 4      # phục hồi sau 4 turn kể từ khi bị phá vỡ
+UNIT01_BERSERK_HP_PCT   = 0.35   # hóa điên dưới 35% HP
+UNIT01_BERSERK_NORM_ADD = 1.70   # sát thương đánh thường tăng +170% (x2.70)
+UNIT01_BERSERK_SPD_ADD  = 0.50   # tốc độ tăng +50%
+UNIT01_ATRUSH_CHANCE    = 0.25   # 25% — x2 chia đều + 20% flinch nếu Boss nhanh hơn
+UNIT01_ATRUSH_FLINCH    = 0.20
+UNIT01_SLAM_CHANCE      = 0.25   # 25% — x2.2 diện rộng (chia đều)
+UNIT01_CUONGNO_CHANCE   = 0.13   # 13% — chỉ roll khi Berserk
+UNIT01_XP_FLAT          = 1500
+UNIT01_XP_MULT          = 1.5
+UNIT01_XP_MULT_CH       = 0.50
+UNIT01_SHARD_CH         = 0.05
+UNIT01_LONGINUS_CH      = 0.01
+
+try:
+    _RG_LOOP_FUNCS.add("execute_unit01_raid")
+    _FA_MODE_FUNCS.add("execute_unit01_raid")
+except Exception:
+    pass
+
+
+def _u01_steal_skill_from_card(card: dict) -> dict:
+    """Rút ngẫu nhiên 1 kỹ năng của lá bài bị Unit 01 ăn (Cuồng Nộ) để dùng duy nhất 1 lần."""
+    cid = card.get("cid")
+    cid_s = str(cid).lower()
+    cname = card.get("name") or CARDS_DATA.get(cid, {}).get("name", "Mục tiêu")
+
+    # Kho kỹ năng đại diện theo thẻ (T-cards + Ace 2 chuẩn)
+    t_pool = {
+        "t1":  [("Fantasy Seal (Hấp Thụ)", "aoe", 2.0, T1_SEAL_GIF), ("Master Spark (Hấp Thụ)", "aoe", 2.4, T1_SPARK_GIF)],
+        "t2":  [("Adaptation Smash (Hấp Thụ)", "aoe_heal", 1.9, None)],
+        "t3":  [("Bloody Crimson (Hấp Thụ)", "aoe_heal", 2.2, None)],
+        "t4":  [("Fate Loop (Hấp Thụ)", "aoe_flinch", 1.8, None), ("Ice Spear (Hấp Thụ)", "aoe", 2.1, None)],
+        "t5":  [("Star Platinum: The World (Hấp Thụ)", "aoe_flinch", 2.2, None), ("Ora Ora Rush (Hấp Thụ)", "aoe", 2.1, None)],
+        "t6":  [("Bom Anh Đào (Hấp Thụ)", "aoe", 2.3, None)],
+        "t7":  [("Nhiệt Băng (Hấp Thụ)", "aoe_flinch", 2.0, None), ("Xé Khái Niệm (Hấp Thụ)", "single", 2.5, None)],
+        "t8":  [("Malevolent Shrine (Hấp Thụ)", "aoe", 2.5, None), ("Dismantle (Hấp Thụ)", "aoe", 2.1, None)],
+        "t9":  [("Silver Chariot Thrust (Hấp Thụ)", "single", 2.4, None)],
+        "t10": [("True Love Beam (Hấp Thụ)", "aoe", 2.4, None), ("Resolute Slash (Hấp Thụ)", "single", 2.3, None)],
+        "t11": [("Tà Kiếm (Hấp Thụ)", "aoe", 2.3, None), ("Kiếm Tất Sát! (Hấp Thụ)", "pct25", 0.25, None)],
+        "t12": [("Frozen Ray (Hấp Thụ)", "aoe", 2.0, None), ("Absolute Zero (Hấp Thụ)", "aoe_flinch", 1.9, None)],
+    }
+    if cid_s in t_pool:
+        sk_name, sk_mode, sk_mult, sk_gif = _u01_rand.choice(t_pool[cid_s])
+        return {"name": sk_name, "source": cname, "mode": sk_mode, "mult": sk_mult, "gif": sk_gif}
+
+    # Thẻ chuẩn có EVOL_CONFIG (Ace 2)
+    ecfg = EVOL_CONFIG.get(cid)
+    if ecfg:
+        sk_name = f"{ecfg.get('skill_name', 'Tuyệt Kỹ')} (Hấp Thụ)"
+        sk_gif = ecfg.get("skill_gif")
+        if cid in (18, 23):
+            mode, mult = "aoe_flinch", 1.8
+        elif cid in (12, 17):
+            mode, mult = "aoe_heal", 1.9
+        elif cid in (9, 19, 30):
+            mode, mult = "aoe", 2.3
+        else:
+            mode, mult = "aoe", 2.0
+        return {"name": sk_name, "source": cname, "mode": mode, "mult": mult, "gif": sk_gif}
+
+    # Thẻ cơ bản chưa có skill Ace 2
+    det = CHARACTER_DETAILS.get(cid, {})
+    base_sk = det.get("skill_name") or "Đạn Mạc Hấp Thụ"
+    return {"name": f"{base_sk} (Hấp Thụ)", "source": cname, "mode": "aoe", "mult": 1.85, "gif": None}
+
+
+def _u01_boss_reward(p: dict) -> list:
+    got = []
+    p["xp"] = p.get("xp", 0) + UNIT01_XP_FLAT
+    got.append(f"✨ **+{UNIT01_XP_FLAT:,} XP** (100%)")
+    if _u01_rand.random() < UNIT01_XP_MULT_CH:
+        _l, xp_in, needed, _r = get_level_progress(p.get("xp", 0), p.get("prestige", 0))
+        gain = int(xp_in * UNIT01_XP_MULT)
+        if gain > 0:
+            p["xp"] += gain
+            got.append(f"✨ **+{gain:,} XP** (50% • ×{UNIT01_XP_MULT:g} XP cấp hiện tại [{xp_in:,}/{needed:,}])")
+    if _u01_rand.random() < UNIT01_SHARD_CH:
+        sh = p.setdefault("shards", {})
+        sh["unit01"] = sh.get("unit01", 0) + 1
+        got.append(f"🤖 **+1 Unit 01 Shard** (5% • Kho: `{sh['unit01']}` mảnh)")
+    if _u01_rand.random() < UNIT01_LONGINUS_CH:
+        it = p.setdefault("items", {})
+        it["thuong_longinus"] = it.get("thuong_longinus", 0) + 1
+        got.append(f"🔱 **+1 Thương Longinus** *(1% Siêu Hiếm • Vật phẩm Evol • Kho: `{it['thuong_longinus']}`)*")
+    return got
+
+
+def _u01_apply_hit_to_raider(c, ac, dmg_val: int, B: dict, rounds: int, is_normal: bool, boss_label: str) -> tuple:
+    """Áp sát thương từ Unit 01 lên 1 raider. Trả về (đã_bị_đánh_trúng: bool, log_str_hoặc_None)."""
+    invul = False
+    extra_log = None
+    # Nếu Unit 01 đang Berserk và đối phương có thẻ Unit 01 mang A.T Field -> bỏ qua A.T Field của họ!
+    if B.get("ignore_player_at_field") and ac.get("at_field_hp", 0) > 0:
+        ac["at_field_hp"] = 0
+        extra_log = f"🩸 **[Berserk]** Evangelion – Unit 01 xé toạc và **bỏ qua A.T Field** của **{ac['name']}** ({c['username']})!"
+
+    if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _u01_rand.random() < 0.10:
+        invul = True
+        return False, f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương!"
+    elif ac["cid"] == 15 and ac.get("is_ace2") and not c.get("reimu_invul_used") and _u01_rand.random() < 0.40:
+        c["reimu_invul_used"] = True
+        invul = True
+        B["gif"] = B["gif"] or EVOL_CONFIG[15]["skill_gif"]
+        return False, f"🛡️ **[Ace 2] [#17] reimu** ({c['username']}) kích hoạt **Vô Tưởng Chuyển Sinh** (40%)! MIỄN THƯƠNG!"
+    elif str(ac["cid"]).lower() == "t1" and (
+        c.get("seiki_invul_turn") == rounds
+        or (not c.get("seiki_seal_used") and not ac.get("is_ace2") and _u01_rand.random() < 0.40)
+    ):
+        c["seiki_seal_used"] = True
+        c["seiki_used_turn"] = rounds
+        invul = True
+        B["gif"] = B["gif"] or T1_SEAL_GIF
+        return False, f"🛡️ **[#t1] Seiki** ({c['username']}) kích hoạt **Fantasy Seal**! MIỄN THƯƠNG!"
+    elif str(ac["cid"]).lower() == "t3" and c.get("t3_state", {}).get("wonder_guard_turns", 0) > 0:
+        invul = True
+        ref = int(dmg_val * 0.60)
+        if ref > 0:
+            B["hp"] = max(0, B["hp"] - ref)
+        return False, f"👑 **[#t3 Kizuna - Kỳ Quan Thế Giới]** ({c['username']}) miễn thương & phản **{ref:,} DMG**!"
+    elif str(ac["cid"]).lower() == "t4" and c.get("t4_invul_turn") == rounds:
+        invul = True
+        return False, f"🛡️ **[#t4 Fateria - Destiny Puppet]** ({c['username']}) miễn toàn bộ sát thương!"
+    elif str(ac["cid"]).lower() == "t6" and c.get("t6_state", {}).get("dodge_turns", 0) > 0 and _u01_rand.random() < 0.30:
+        invul = True
+        return False, f"💨 **[#t6 Kanae]** ({c['username']}) né tránh thành công (30%)!"
+    elif ac.get("cid") == 18 and ac.get("is_ace3") and _u01_rand.random() < 0.25:
+        invul = True
+        return False, f"⏱️ **[Ace 3] [#20] Sakuya** ({c['username']}) né đòn nhờ thời gian (25%)!"
+    elif str(ac["cid"]).lower() == "t11" and (ac.get("t11_state") or {}).get("dt_turns", 0) > 0 and _u01_rand.random() < T11_DT_DODGE:
+        invul = True
+        return False, f"💨 **[#t11 Allain - Double Team]** ({c['username']}) phân thân né tránh thành công (40%)!"
+
+    if not invul:
+        ac["current_hp"] -= dmg_val
+        return True, extra_log
+    return False, extra_log
+
+
+async def execute_unit01_raid(channel, raid_data):
+    cfg = UNIT01_BOSS_CONFIG
+    participants = raid_data["participants"]
+    if not participants:
+        await channel.send("🤖 Evangelion – Unit 01 đã rút lui vì không có ai nghênh chiến...")
+        return
+
+    combatants = []
+    for uid in participants:
+        p = get_player(uid)
+        team_ids = [cid for cid in p.get("team", []) if cid in CARDS_DATA and not is_card_locked(p, cid)][:4]
+        if not team_ids:
+            unlocked = p.get("unlocked_cards", [])
+            if unlocked:
+                team_ids = unlocked[:4]
+            else:
+                inv = p.get("inventory", {})
+                team_ids = [cid for cid, cnt in inv.items() if cnt > 0][:4]
+        atk_b = get_level_atk_buff(p["level"])
+        hp_b = get_level_hp_buff(p["level"])
+        team_cards = []
+        for cid in team_ids:
+            if cid in CARDS_DATA:
+                c = CARDS_DATA[cid]
+                ace = is_card_ace2(p, cid)
+                pw = c["power"] + atk_b + (ACE_POWER_BUFF if ace else 0)
+                hp = c["hp"] + hp_b + (ACE_HP_BUFF if ace else 0)
+                team_cards.append({
+                    "cid": cid,
+                    "name": f"[Ace 2 ⭐⭐] {format_card_id(cid)} {c['name']}" if ace else f"{format_card_id(cid)} {c['name']}",
+                    "power": pw, "max_hp": hp, "current_hp": hp, "is_ace2": ace
+                })
+        apply_sakuya_ace3_to_cards(p, team_cards)
+        apply_equipment_to_cards(p, team_cards)
+        combatants.append({
+            "uid": uid, "username": p["username"], "level": p["level"],
+            "team_cards": team_cards, "current_card_index": 0,
+            "is_alive": len(team_cards) > 0, "total_dmg": 0,
+            "yukari_station_used": False, "yukari_lastword_used": False,
+            "sakuya_stun_used": False, "reimu_invul_used": False, "marisa_spark_used": False,
+            "flandre_used": False, "reisen_used": False, "cirno_freeze_used": False,
+            "seiki_seal_used": False, "seiki_spark_used": False, "seiki_heal_used": False,
+            "seiki_used_turn": -1, "seiki_invul_turn": -1, "t4_invul_turn": -1, "used_turn": -1,
+            "seal_used": False, "bong_used": False, "med_used": False,
+            "mahoraga_adapt_turns": 0, "t3_state": {}, "t4_state": {}, "t5_state": {}, "t6_state": {}, "s3_state": {}
+        })
+
+    max_hp = int(cfg["hp"])
+    power = int(cfg["power"])
+    at_max = int(max_hp * UNIT01_AT_SHIELD_PCT)
+    at_hp = at_max
+    at_broken_turns = 0
+    berserk = False
+    stolen_skill = None
+
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
+        "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
+        "true_cap": int(max_hp * 0.50), "true_accum": 0,
+        "boss_type": "unit01", "boss_name": cfg["name"], "active": [],
+        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+        "slow_immune": True, "slow_immune_label": "A.T Field",
+        "ignore_player_at_field": False,
+    }
+
+    init_embed = discord.Embed(
+        title="🤖 ĐẠI CHIẾN BẮT ĐẦU: EVANGELION – UNIT 01 (PHASE 1)",
+        description=(
+            f"🌸 **Reimu:** *\"{cfg['reimu_quote']}\"*\n\n"
+            f"🔥 **{len(combatants)} Dũng Giả** đã dàn trận nghênh chiến! Theo dõi từng hiệp trực tiếp bên dưới!"
+        ),
+        color=0x7C3AED
+    )
+    init_embed.set_image(url=cfg["image"])
+    init_embed.add_field(
+        name=f"❤️ Máu {cfg['name']}:",
+        value=(
+            f"`{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP** | ⚡ SPD **{BOSS_SPEED['unit01']:,}**\n"
+            f"🔷 **A.T Field:** `{get_hp_bar(at_hp, at_max)}` **{at_hp:,}/{at_max:,} Shield HP**"
+        ),
+        inline=False
+    )
+    battle_msg = await channel.send(embed=init_embed)
+    await asyncio.sleep(2.0)
+
+    rounds = 0
+    all_turns = []
+
+    def _check_berserk(fx_list):
+        nonlocal berserk, at_hp, at_broken_turns
+        if (not berserk) and B["hp"] > 0 and B["hp"] < int(max_hp * UNIT01_BERSERK_HP_PCT):
+            berserk = True
+            at_hp = 0
+            at_broken_turns = 0
+            B["slow_immune"] = False
+            B["boss_spd_buff_pct"] = UNIT01_BERSERK_SPD_ADD
+            B["ignore_player_at_field"] = True
+            B["gif"] = UNIT01_BERSERK_GIF
+            fx_list.append(
+                "🩸🤖 **[BERSERK — HÓA ĐIÊN!]** Máu Unit 01 xuống dưới **35%**! Tự vô hiệu hóa **A.T Field**, "
+                "sát thương đánh thường **+170%**, tốc độ **+50%**, bỏ qua **A.T Field** đối phương & mở khóa **Cuồng Nộ (13%)**!"
+            )
+
+    while B["hp"] > 0 and rounds < UNIT01_MAX_ROUNDS:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        B["stunned"] = False
+        B["gif"] = None
+        B["active"] = active
+        B["locked_now"] = B["fate"] > 0
+        if B["fate"] > 0:
+            B["fate"] -= 1
+
+        notes = []
+        boss_fx = []
+
+        # Phục hồi A.T Field sau 4 turn nếu bị phá vỡ (chỉ khi CHƯA vào Berserk)
+        if not berserk and at_hp <= 0:
+            at_broken_turns += 1
+            if at_broken_turns >= UNIT01_AT_RESTORE_TURNS:
+                at_hp = at_max
+                at_broken_turns = 0
+                boss_fx.append(
+                    f"🔷 **[A.T Field PHỤC HỒI!]** Sau **{UNIT01_AT_RESTORE_TURNS} hiệp**, lớp khiên A.T Field đã tái tạo **{at_max:,} Shield HP**!"
+                )
+        B["slow_immune"] = (not berserk) and (at_hp > 0)
+        B["boss_spd_buff_pct"] = UNIT01_BERSERK_SPD_ADD if berserk else 0.0
+
+        # ---------- Debuff đang đè lên Boss ----------
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _u01_rand.random() < 0.20:
+                B["hp"] = max(0, B["hp"] - power)
+                boss_fx.append(f"🌀 **[Red Eye Mind]** Unit 01 mất kiểm soát, tự gây **{power:,} DMG** lên bản thân! (Còn {B['mind']} lượt)")
+        if B["molten"] > 0:
+            B["molten"] -= 1
+            applied, B["true_accum"], _cap = apply_raid_true_damage(int(max_hp * 0.02), B["true_accum"], B["true_cap"], "Bỏng Mặt Đất (Utsuho)")
+            if applied > 0:
+                B["hp"] = max(0, B["hp"] - applied)
+                boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Unit 01 **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            if B["slow_immune"]:
+                boss_fx.append("🔷 **[A.T Field]** Miễn nhiễm giảm 25% SPD từ **Perfect Freeze**!")
+            else:
+                B["cirno_spd_active"] = True
+                boss_fx.append(f"❄️ **[Perfect Freeze]** Unit 01 bị **giảm 25% SPD** trong hiệp này! (Còn {B['freeze']} lượt)")
+
+        _check_berserk(boss_fx)
+
+        # ---------- XẾP THỨ TỰ LƯỢT CHUẨN TURN-BASED THEO SPEED ----------
+        _ord = _raid_turn_order(active, "unit01", "Evangelion – Unit 01", 1, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
+        fast_raiders = _ord["fast"]
+        slow_raiders = _ord["slow"]
+
+        round_dmg = 0
+        turn_atk_lines = []
+        flinched_uids = set()
+
+        def _run_u01_raider(c, ac, phase_tag):
+            nonlocal round_dmg, at_hp, at_broken_turns
+            if B["hp"] <= 0 or ac["current_hp"] <= 0:
+                return
+            if c["uid"] in flinched_uids:
+                turn_atk_lines.append(f"💫 **{ac['name']}** ({c['username']}): Bị **Flinch** từ A.T Rush — choáng váng mất lượt hiệp này!")
+                return
+            pre_notes = len(notes)
+            base_p = int(ac.get("power", 0) or 0)
+            dmg = _jt_player_attack(c, ac, rounds, B, notes)
+            used_skill = (len(notes) > pre_notes) or (dmg != base_p)
+
+            # A.T Field kháng 25% đánh thường, giảm 10% skill & hấp thụ sát thương trước máu Boss
+            if (not berserk) and at_hp > 0 and dmg > 0:
+                if used_skill:
+                    dmg = int(dmg * (1.0 - UNIT01_AT_SKILL_RESIST))
+                else:
+                    dmg = int(dmg * (1.0 - UNIT01_AT_NORM_RESIST))
+                if dmg <= at_hp:
+                    at_hp -= dmg
+                    c["total_dmg"] += dmg
+                    round_dmg += dmg
+                    turn_atk_lines.append(
+                        f"• {phase_tag} **{ac['name']}** ({c['username']}): **{dmg:,} DMG** vào 🔷 A.T Field *(còn {at_hp:,})*"
+                    )
+                else:
+                    absorbed = at_hp
+                    overflow = dmg - at_hp
+                    at_hp = 0
+                    at_broken_turns = 0
+                    B["slow_immune"] = False
+                    B["hp"] = max(0, B["hp"] - overflow)
+                    c["total_dmg"] += dmg
+                    round_dmg += dmg
+                    boss_fx.append(
+                        f"💥 **[A.T Field PHÁ VỠ!]** **{ac['name']}** ({c['username']}) xuyên thủng lớp khiên! *(Sẽ phục hồi sau {UNIT01_AT_RESTORE_TURNS} hiệp)*"
+                    )
+                    turn_atk_lines.append(
+                        f"• {phase_tag} **{ac['name']}** ({c['username']}): phá vỡ A.T Field (**{absorbed:,}**) + **{overflow:,} DMG** vào Boss!"
+                    )
+            else:
+                B["hp"] = max(0, B["hp"] - dmg)
+                c["total_dmg"] += dmg
+                round_dmg += dmg
+                turn_atk_lines.append(f"• {phase_tag} **{ac['name']}** ({c['username']}): **{dmg:,} DMG**")
+
+            _check_berserk(boss_fx)
+
+        # ---- GIAI ĐOẠN 1: Các lá NHANH HƠN Boss hành động TRƯỚC ----
+        for c in fast_raiders:
+            ac = c["team_cards"][c["current_card_index"]]
+            _run_u01_raider(c, ac, "⚡[Trước Boss]")
+
+        # ---- GIAI ĐOẠN 2: Lượt của Boss Evangelion – Unit 01 ----
+        action_log = ""
+        push_logs = []
+        if B["hp"] > 0:
+            alive_now = [c for c in active if c["team_cards"][c["current_card_index"]]["current_hp"] > 0]
+            n_alive = len(alive_now)
+            if n_alive > 0:
+                _raid_mark_hp_for_boss(alive_now)
+                if B["stunned"]:
+                    action_log = "🌟 **Evangelion – Unit 01 bị CHOÁNG (STUN) và mất lượt tấn công!**"
+                elif B["locked_now"]:
+                    # Khóa skill bởi Fate Loop -> chỉ đánh thường (vẫn tính +170% nếu đang Berserk!)
+                    norm_tot = int(power * (1.0 + UNIT01_BERSERK_NORM_ADD)) if berserk else power
+                    each = max(1, norm_tot // n_alive)
+                    sub = []
+                    for c in alive_now:
+                        ac = c["team_cards"][c["current_card_index"]]
+                        _hit, _l = _u01_apply_hit_to_raider(c, ac, each, B, rounds, True, cfg["name"])
+                        if _l:
+                            sub.append(_l)
+                    tag_b = " *(Berserk +170%)*" if berserk else ""
+                    action_log = f"⏳ **[Fate Loop - Khóa Skill]** Unit 01 chỉ đánh thường{tag_b}: **{each:,} DMG/mục tiêu**!"
+                    if sub:
+                        action_log += "\n" + "\n".join(sub)
+                elif berserk and stolen_skill is not None:
+                    # Dùng DUY NHẤT 1 LẦN kỹ năng đã ăn từ lá bài trước đó!
+                    sk_s = stolen_skill
+                    stolen_skill = None
+                    if sk_s.get("gif"):
+                        B["gif"] = sk_s["gif"]
+                    mode = sk_s["mode"]
+                    sub = []
+                    if mode == "single":
+                        tgt_c = _u01_rand.choice(alive_now)
+                        tgt_ac = tgt_c["team_cards"][tgt_c["current_card_index"]]
+                        d_s = int(power * sk_s["mult"])
+                        _hit, _l = _u01_apply_hit_to_raider(tgt_c, tgt_ac, d_s, B, rounds, False, cfg["name"])
+                        if _l:
+                            sub.append(_l)
+                        action_log = (
+                            f"🩸✨ **[Kỹ Năng Hấp Thụ — {sk_s['name']}]** *(từ {sk_s['source']})* "
+                            f"Unit 01 giáng **{d_s:,} DMG** lên **{tgt_ac['name']}** ({tgt_c['username']})! *(Đã dùng 1/1 lần)*"
+                        )
+                    elif mode == "pct25":
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            d_p = max(1, int(ac["max_hp"] * 0.25))
+                            _hit, _l = _u01_apply_hit_to_raider(c, ac, d_p, B, rounds, False, cfg["name"])
+                            if _l:
+                                sub.append(_l)
+                        action_log = (
+                            f"🩸✨ **[Kỹ Năng Hấp Thụ — {sk_s['name']}]** *(từ {sk_s['source']})* "
+                            f"Gây **25% Máu Tối Đa** lên toàn bộ tiền tuyến! *(Đã dùng 1/1 lần)*"
+                        )
+                    else:
+                        tot_d = int(power * sk_s["mult"])
+                        each = max(1, tot_d // n_alive)
+                        fl_names = []
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            hit, _l = _u01_apply_hit_to_raider(c, ac, each, B, rounds, False, cfg["name"])
+                            if _l:
+                                sub.append(_l)
+                            if mode == "aoe_flinch" and hit and any(sc["uid"] == c["uid"] for sc in slow_raiders):
+                                if _u01_rand.random() < 0.35:
+                                    flinched_uids.add(c["uid"])
+                                    fl_names.append(c["username"])
+                        heal_note = ""
+                        if mode == "aoe_heal":
+                            h_amt = int(max_hp * 0.08 * B.get("heal_mult", 1.0))
+                            old_h = B["hp"]
+                            B["hp"] = min(max_hp, B["hp"] + h_amt)
+                            heal_note = f" & hồi **+{B['hp'] - old_h:,} HP**"
+                        fl_note = f" • Gây choáng lên: {', '.join(fl_names)}" if fl_names else ""
+                        action_log = (
+                            f"🩸✨ **[Kỹ Năng Hấp Thụ — {sk_s['name']}]** *(từ {sk_s['source']})* "
+                            f"Gây **{tot_d:,} DMG** chia đều (**{each:,} DMG/người**){heal_note}{fl_note}! *(Đã dùng 1/1 lần)*"
+                        )
+                    if sub:
+                        action_log += "\n" + "\n".join(sub)
+                else:
+                    # Roll skill của Unit 01
+                    roll = _u01_rand.random()
+                    chosen = None
+                    acc = 0.0
+                    if berserk:
+                        acc += UNIT01_CUONGNO_CHANCE
+                        if roll < acc:
+                            chosen = "cuong_no"
+                    if chosen is None:
+                        acc += UNIT01_ATRUSH_CHANCE
+                        if roll < acc:
+                            chosen = "at_rush"
+                    if chosen is None:
+                        acc += UNIT01_SLAM_CHANCE
+                        if roll < acc:
+                            chosen = "slam"
+
+                    sub = []
+                    if chosen == "cuong_no":
+                        # Cuồng Nộ (13% khi Berserk): x2 đơn mục tiêu + hấp thụ hồi 20% HP + ăn 1 skill dùng 1 lần!
+                        B["gif"] = UNIT01_CUONGNO_GIF
+                        tgt_c = _u01_rand.choice(alive_now)
+                        tgt_ac = tgt_c["team_cards"][tgt_c["current_card_index"]]
+                        d_cn = int(power * 2.0)
+                        _hit, _l = _u01_apply_hit_to_raider(tgt_c, tgt_ac, d_cn, B, rounds, False, cfg["name"])
+                        if _l:
+                            sub.append(_l)
+                        heal_cn = int(max_hp * 0.20 * B.get("heal_mult", 1.0))
+                        old_h = B["hp"]
+                        B["hp"] = min(max_hp, B["hp"] + heal_cn)
+                        stolen_skill = _u01_steal_skill_from_card(tgt_ac)
+                        action_log = (
+                            f"🩸👹 **[CUỒNG NỘ — 13%]** Unit 01 xé toạc **{tgt_ac['name']}** ({tgt_c['username']}) gây **{d_cn:,} DMG** "
+                            f"và hấp thụ hồi **+{B['hp'] - old_h:,} HP** (20% Max HP)!\n"
+                            f"🧬 **Hấp Thụ Kỹ Năng:** Lượt kế tiếp Unit 01 sẽ tung **{stolen_skill['name']}** *(1 lần duy nhất)*!"
+                        )
+                    elif chosen == "at_rush":
+                        # A.T Rush (25%): x2 chia đều + 20% Flinch (CHỈ áp dụng lên raider đi SAU Boss!)
+                        B["gif"] = UNIT01_ATRUSH_GIF
+                        tot_d = int(power * 2.0)
+                        each = max(1, tot_d // n_alive)
+                        slow_uid_set = {sc["uid"] for sc in slow_raiders}
+                        fl_list = []
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            hit, _l = _u01_apply_hit_to_raider(c, ac, each, B, rounds, False, cfg["name"])
+                            if _l:
+                                sub.append(_l)
+                            if hit and c["uid"] in slow_uid_set and _u01_rand.random() < UNIT01_ATRUSH_FLINCH:
+                                flinched_uids.add(c["uid"])
+                                fl_list.append(c["username"])
+                        fl_txt = f"\n💫 **Flinch (20%):** {', '.join(fl_list)} bị choáng váng mất lượt hiệp này!" if fl_list else ""
+                        action_log = (
+                            f"🔷⚡ **[A.T RUSH — 25%]** Unit 01 lao tới nghiền nát tiền tuyến bằng A.T Field: "
+                            f"**{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!{fl_txt}"
+                        )
+                    elif chosen == "slam":
+                        # Slam! (25%): x2.2 sát thương diện rộng chia đều
+                        B["gif"] = UNIT01_SLAM_GIF
+                        tot_d = int(power * 2.2)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            _hit, _l = _u01_apply_hit_to_raider(c, ac, each, B, rounds, False, cfg["name"])
+                            if _l:
+                                sub.append(_l)
+                        action_log = (
+                            f"💥🤖 **[SLAM! — 25%]** Unit 01 nhảy vọt lên cao rồi giáng xuống rung chuyển mặt đất: "
+                            f"**{tot_d:,} DMG** diện rộng (**{each:,} DMG/mục tiêu**)!"
+                        )
+                    else:
+                        # Đánh thường (tăng +170% nếu đang Berserk!)
+                        norm_tot = int(power * (1.0 + UNIT01_BERSERK_NORM_ADD)) if berserk else power
+                        each = max(1, norm_tot // n_alive)
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            _hit, _l = _u01_apply_hit_to_raider(c, ac, each, B, rounds, True, cfg["name"])
+                            if _l:
+                                sub.append(_l)
+                        if berserk:
+                            action_log = f"🩸🤖 **Evangelion – Unit 01 (Berserk +170%)** điên cuồng cào xé tiền tuyến: **{norm_tot:,} DMG** (**{each:,} DMG/mục tiêu**)!"
+                        else:
+                            action_log = f"🤖 **Evangelion – Unit 01** tung đòn đánh thường: **{norm_tot:,} DMG** (**{each:,} DMG/mục tiêu**)!"
+                    if sub:
+                        action_log += "\n" + "\n".join(sub)
+
+                _ex_ab = t7_raid_after_boss(alive_now, action_log)
+                if _ex_ab:
+                    action_log += _ex_ab
+                _raid_post_boss_revive(alive_now, push_logs, B=B)
+
+        # ---- GIAI ĐOẠN 3: Các lá CHẬM HƠN Boss hành động SAU (nếu còn sống & không bị Flinch) ----
+        if B["hp"] > 0:
+            for c in slow_raiders:
+                ac = c["team_cards"][c["current_card_index"]]
+                if ac["current_hp"] > 0:
+                    _run_u01_raider(c, ac, "🐢[Sau Boss]")
+
+        # Kiểm tra thẻ bài tử trận
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        # Cập nhật Embed trực tiếp từng hiệp
+        atk_summary = f"Tổng sát thương: **{round_dmg:,} DMG**!"
+        if turn_atk_lines:
+            atk_summary += "\n" + "\n".join(turn_atk_lines)
+
+        st_badge = "🩸 **BERSERK (+170% ST thường • +50% SPD)**" if berserk else (
+            f"🔷 **A.T Field:** `{get_hp_bar(at_hp, at_max)}` **{at_hp:,}/{at_max:,}**" if at_hp > 0
+            else f"💔 **A.T Field vỡ** *(phục hồi sau {max(0, UNIT01_AT_RESTORE_TURNS - at_broken_turns)} hiệp)*"
+        )
+        if stolen_skill:
+            st_badge += f"\n🧬 **Skill sắp tung:** {stolen_skill['name']}"
+
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(atk_summary, 800), False),
+        ]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
+        if boss_fx:
+            fields.append(("🌀 Passive / Hiệu Ứng Boss:", _jt_cut("\n".join(boss_fx), 600), False))
+        fields.append(("🤖 Phản Kích Của Unit 01:", _jt_cut(action_log or "—", 1000), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs), 600), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut(_pr_status_lines(combatants), 800), False))
+
+        round_desc = (
+            f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**\n"
+            f"{st_badge}"
+        )
+        round_embed = discord.Embed(
+            title=f"🤖 HIỆP {rounds} - EVANGELION – UNIT 01 {'(BERSERK)' if berserk else '(PHASE 1)'}",
+            description=round_desc,
+            color=0xDC2626 if berserk else 0x7C3AED
+        )
+        for fn_, fv_, fi_ in fields:
+            round_embed.add_field(name=fn_, value=fv_, inline=fi_)
+        round_embed.set_image(url=B["gif"] or (UNIT01_BERSERK_GIF if berserk else cfg["image"]))
+
+        all_turns.append({
+            "round": rounds, "phase": 1,
+            "title": f"Hiệp {rounds}: Evangelion – Unit 01",
+            "short_label": f"Hiệp {rounds}",
+            "short_desc": f"Boss còn {B['hp']:,} HP" + (" [BERSERK]" if berserk else ""),
+            "desc": f"🤖 **{cfg['name']}**\n{round_desc}",
+            "color": 0xDC2626 if berserk else 0x7C3AED,
+            "image": B["gif"],
+            "fields": fields,
+        })
+        try:
+            await battle_msg.edit(embed=round_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(3.0)
+
+    # ---------- KẾT QUẢ TRẬN ĐẤU ----------
+    if B["hp"] > 0:
+        fail = discord.Embed(
+            title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC EVANGELION – UNIT 01!",
+            description=(
+                f"🤖 Trận chiến kết thúc sau **{rounds} hiệp** — Unit 01 còn **{B['hp']:,}/{max_hp:,} HP**.\n"
+                "⏳ Hồi chiêu Boss **15 phút** đã kích hoạt!"
+            ),
+            color=0xEF4444
+        )
+        fail.set_thumbnail(url=cfg["image"])
+        await channel.send(embed=fail, view=OpenDetailsView(all_turns))
+        return
+
+    total_dmg = sum(c["total_dmg"] for c in combatants)
+    lines = []
+    for uid in participants:
+        p = get_player(uid)
+        old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        got = _u01_boss_reward(p)
+        for n_ in update_daily_quest_progress(p, "raid", 1) + update_event_quest_progress(p, "raid", 1):
+            got.append(n_)
+        save_player(p)
+        new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else ""
+        lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got))
+
+    final = discord.Embed(
+        title="🏆 KẾT QUẢ ĐẠI CHIẾN: EVANGELION – UNIT 01 - TOÀN THẮNG!",
+        description=(
+            "🌸 **Reimu thở phào:** *\"Phù... cuối cùng cũng hạ được con cỗ máy điên cuồng đó! Khiên năng lượng của nó cứng thật sự!\"*\n\n"
+            f"🤖 **Hạ gục sau:** **{rounds} hiệp** *(Phase 1)*\n"
+            f"💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**\n"
+            "⏳ **Hồi chiêu Boss tiếp theo:** **15 phút**"
+        ),
+        color=0x10B981
+    )
+    final.set_thumbnail(url=cfg["image"])
+    chunk, clen, idx = [], 0, 1
+    for ln in lines:
+        if chunk and clen + len(ln) > 950:
+            final.add_field(name=f"🎁 Phần Thưởng (nhóm {idx}):", value="\n".join(chunk), inline=False)
+            chunk, clen, idx = [], 0, idx + 1
+        chunk.append(_jt_cut(ln, 900))
+        clen += len(ln) + 1
+    if chunk:
+        final.add_field(name=f"🎁 Phần Thưởng (nhóm {idx}):", value="\n".join(chunk), inline=False)
+    await channel.send(embed=final, view=OpenDetailsView(all_turns))
+
+
+execute_unit01_raid = _wrap_raid_quest_guarantee(execute_unit01_raid, "raid")
+
+# ---------- DISPATCH TRẬN & SPAWN PHÒNG CHỜ EVANGELION – UNIT 01 ----------
+_U01_PREV_EXECUTE_RAID = execute_raid
+async def execute_raid(channel, raid_data):
+    global active_raid, boss_cooldown_until
+    if raid_data.get("boss_type") != "unit01":
+        return await _U01_PREV_EXECUTE_RAID(channel, raid_data)
+    active_raid = None
+    boss_cooldown_until = max(boss_cooldown_until, time.time() + UNIT01_BOSS_CONFIG["cooldown_seconds"])
+    n = len(raid_data.get("participants", []) or [])
+    lv = _bs_top_level(raid_data)
+    multi = n >= 2
+    f = boss_scale_factor(n)
+    tok_lv = _BOSS_LVL.set(lv)
+    tok_m = _BOSS_MULTI.set(multi)
+    tok_s = _BOSS_SCALE.set(f)
+    tok_r = _RG_RAID_CTX.set(True)
+    try:
+        if lv > 1:
+            try:
+                emb = _lv_notice_embed(raid_data, lv)
+                if multi:
+                    emb.description += f"\n👥 Raid có **từ 2 người**: buff máu Boss **×{BOSS_LV_HP_MULT_MULTI:g}** (+{int(get_level_hp_buff(lv) * BOSS_LV_HP_MULT_MULTI):,} HP)!"
+                await channel.send(embed=emb)
+            except Exception:
+                pass
+        if f > 1.0:
+            try:
+                await channel.send(embed=_bs_notice_embed(raid_data, n, f))
+            except Exception:
+                pass
+        await execute_unit01_raid(channel, raid_data)
+    finally:
+        _RG_RAID_CTX.reset(tok_r)
+        _BOSS_SCALE.reset(tok_s)
+        _BOSS_MULTI.reset(tok_m)
+        _BOSS_LVL.reset(tok_lv)
+
+
+_U01_PREV_SPAWN = spawn_boss_raid
+async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
+    global active_raid, boss_cooldown_until
+    if boss_type != "unit01":
+        return await _U01_PREV_SPAWN(channel, author, boss_type=boss_type, admin=admin)
+
+    if active_raid is not None:
+        if active_raid.get("task") and not active_raid["task"].done():
+            active_raid["task"].cancel()
+        active_raid = None
+
+    cfg = UNIT01_BOSS_CONFIG
+    raid_data = {
+        "channel_id": channel.id, "boss_type": "unit01", "boss_config": cfg,
+        "participants": [], "names": [],
+        "created_at": datetime.now().isoformat(), "created_timestamp": time.time(),
+        "start_event": asyncio.Event(), "started": False, "closed": False,
+        "msg": None, "view": None, "task": None
+    }
+    active_raid = raid_data
+    is_admin = (author is not None) and admin
+    fee = get_raid_entry_fee("unit01")
+    title = ("🚨 [ADMIN TRIỆU HỒI] BOSS RAID: EVANGELION – UNIT 01!" if is_admin
+             else "🚨 BOSS RAID: EVANGELION – UNIT 01 (PHASE 1)!")
+    admin_line = f"👑 **Được triệu hồi bởi Admin:** {author.mention}\n\n" if is_admin else ""
+    embed = discord.Embed(
+        title=title,
+        description=f"{admin_line}🌸 **Reimu:** *\"{cfg['reimu_quote']}\"*\n\n🤖 **{cfg['name']} xuất hiện!**\n*{cfg['desc']}*",
+        color=0x7C3AED
+    )
+    embed.set_image(url=cfg["image"])
+    embed.add_field(name="❤️ Máu Boss (HP):", value=f"**{cfg['hp']:,} HP**\n*(🔷 A.T Field: +{int(cfg['hp']*0.25):,} Shield)*", inline=True)
+    embed.add_field(name="⚔️ Sát Thương:", value=f"**{cfg['power']:,} DMG**\n*(Berserk: +170% đánh thường)*", inline=True)
+    embed.add_field(name="⚡ Tốc Độ (SPD):", value=f"**{get_boss_speed('unit01', 1):,}**\n*(Berserk: +50% SPD)*", inline=True)
+    embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
+    embed.add_field(
+        name="🤖 Nội Tại & Bộ Kỹ Năng:",
+        value=(
+            "• 🔷 **A.T Field (Passive 1):** Mở trận có khiên **25% Max HP** — kháng **25% ST đánh thường**, giảm **10% ST skill**, **miễn nhiễm làm chậm**; tự phục hồi sau **4 turn** nếu bị vỡ.\n"
+            "• 🩸 **Berserk (Passive 2):** Dưới **35% HP** hóa điên — đánh thường **+170% ST**, **+50% SPD**, tự tắt A.T Field, bỏ qua A.T Field của Unit 01 đối phương.\n"
+            "• 🔷⚡ **A.T Rush (25%):** Gây **×2.0 DMG** chia đều + **20% Flinch** (choáng mất lượt trong turn — chỉ áp dụng nếu Boss ra đòn trước).\n"
+            "• 💥 **Slam! (25%):** Nhảy cao đáp đất gây **×2.2 DMG** diện rộng.\n"
+            "• 🩸👹 **Cuồng Nộ (13% — chỉ khi Berserk):** Xé toạc 1 mục tiêu (**×2.0 DMG**), hồi **20% Max HP** và hấp thụ dùng tạm **1 lần** 1 kỹ năng ngẫu nhiên của lá bài bị ăn!"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="🎁 Phần Thưởng Chiến Thắng:",
+        value=(
+            f"• ✨ **{UNIT01_XP_FLAT:,} XP** (100%) | **50%** nhận thêm **×{UNIT01_XP_MULT:g} XP** cấp hiện tại\n"
+            "• 🤖 **5%** rơi **Unit 01 Shard**\n"
+            "• 🔱 **1%** rơi **Thương Longinus** *(Vật phẩm tiến hóa Evol, không phải vũ khí)*"
+        ),
+        inline=False
+    )
+    embed.add_field(
+        name="⏱️ Thời Gian Chuẩn Bị (2 Phút):",
+        value=f"• Phí gia nhập: **{fee:,}** {XU_EMOJI} • Tối đa **{cfg['max_players']}** người.\n• Hết 2 phút (hoặc đủ người) trận chiến sẽ tự động bắt đầu!",
+        inline=False
+    )
+    embed.set_footer(text=f"Bấm 'Tham Gia' để xuất trận • Phí {fee:,} Xu • Tối đa {cfg['max_players']} người")
+    view = RaidJoinView(raid_data)
+    raid_data["view"] = view
+    msg = await channel.send(embed=embed, view=view)
+    raid_data["msg"] = msg
+    raid_data["task"] = asyncio.create_task(raid_timer_lifecycle(channel, raid_data, view))
+
+# ===================== HẾT KHỐI BOSS EVANGELION – UNIT 01 =====================
 
 import sys
 
