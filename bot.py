@@ -168,6 +168,7 @@ CARD_SPEED = {
     30: 500,   # Ran Yakumo        (internal 30 = display 16)
     31: 400,   # Nitori Kawashiro  (internal 31 = display 24)
     32: 300,   # Letty Whiterock   (internal 32 = display 32)
+    33: 450,   # Chen              (internal 33 = display 33)
     # --- Nhóm T ---
     "t1": 650, # Seiki
     "t2": 250, # Mahoraga
@@ -685,17 +686,21 @@ CARDS_DATA[31] = {"id": 31, "name": "Nitori Kawashiro", "rank": "B", "power": 32
     "image": "https://media.discordapp.net/attachments/1543072032034521228/1561207439678906448/5ddda85da944e1d1d4fc5cb144bef07a.png?ex=6ad5833b&is=6ad431bb&hm=17c90d75ce2f220f440e5b34129ca25d855da9b6d86b0d73cd60b09dbca8f629&=&format=webp&quality=lossless&width=363&height=512"}
 CARDS_DATA[32] = {"id": 32, "name": "Letty Whiterock", "rank": "B", "power": 350, "hp": 3150,
     "image": "https://raw.githubusercontent.com/huyphan404/reimu-the-return/main/32.jpg"}
+CARDS_DATA[33] = {"id": 33, "name": "Chen", "rank": "C", "power": 280, "hp": 2900,
+    "image": "https://raw.githubusercontent.com/huyphan404/reimu-the-return/main/33.jpg"}
 # ===== BẢNG ID: nội bộ (key trong CARDS_DATA / kho đồ / đội hình)  ->  ID hiển thị =====
 CARD_DISPLAY_ID = {i: i for i in range(1, 15)}            # #1-#14 giữ nguyên
 CARD_DISPLAY_ID.update({
     15: 17, 16: 18, 17: 19, 18: 20, 19: 21, 20: 22, 21: 23,   # Reimu ... Reisen
     22: 25, 23: 26, 24: 27, 25: 28, 26: 29, 27: 30, 28: 31,   # Patchouli ... Tewi
-    29: 15, 30: 16, 31: 24, 32: 32                            # Satori, Ran, Nitori, Letty
+    29: 15, 30: 16, 31: 24, 32: 32, 33: 33                    # Satori, Ran, Nitori, Letty, Chen
 })
 DISPLAY_TO_INTERNAL = {v: k for k, v in CARD_DISPLAY_ID.items()}
 CARD_ORDER = [DISPLAY_TO_INTERNAL[d] for d in sorted(DISPLAY_TO_INTERNAL)]   # thứ tự hiển thị
 CARD_ORDER.remove(32)                           # đưa Letty khỏi cuối danh sách
 CARD_ORDER.insert(CARD_ORDER.index(22) + 1, 32)  # xếp ngay sau #25 Patchouli (nội bộ 22)
+CARD_ORDER.remove(33)                           # đưa Chen khỏi cuối danh sách
+CARD_ORDER.insert(CARD_ORDER.index(23) + 1, 33)  # xếp ngay dưới #26 Cirno (nội bộ 23)
 TOTAL_STD_CARDS = len(CARD_ORDER)
 # ===== Thay link ảnh Discord (hết hạn) bằng link raw GitHub (vĩnh viễn) =====
 IMG_VER = "3"   # đổi số này mỗi lần thay ảnh để Discord tải lại
@@ -1798,7 +1803,7 @@ CARD_ALIASES = {
     "kizuna": "t3", "t3": "t3", "vampire": "t3", "emperor": "t3",
     "fateria": "t4", "t4": "t4", "khuonmau": "t4", "sophan": "t4",
     "jotaro": "t5", "t5": "t5", "kujo": "t5", "jotarokujo": "t5", "starplatinum": "t5",     
-    "kanae": "t6", "t6": "t6", "wasuko": "t6", "kanaewasuko": "t6", "anhdao": "t6", "satori": 29, "ran": 30, "nitori": 31, "kawashiro": 31, "kappa": 31, "letty": 32, "whiterock": 32
+    "kanae": "t6", "t6": "t6", "wasuko": "t6", "kanaewasuko": "t6", "anhdao": "t6", "satori": 29, "ran": 30, "ranyakumo": 30, "nitori": 31, "kawashiro": 31, "kappa": 31, "letty": 32, "whiterock": 32, "chen": 33
 }
 def normalize_card_id(raw_id):
     if raw_id is None:
@@ -8404,6 +8409,19 @@ def execute_card_evolution(player, cid: Union[int, str]):
                 f"💡 *Thẻ này chỉ cần có trong túi đồ, KHÔNG bị khấu trừ. Quay `/pull` để tìm nhé!*",
                 None
             )
+
+    # 1.6 Kiểm tra điều kiện đã tiến hóa Ace 2 của thẻ yêu cầu (ví dụ Ran cần Chen Ace 2)
+    req_ace2 = cfg.get("required_ace2_card")
+    if req_ace2 is not None:
+        a2_info = CARDS_DATA.get(req_ace2, {})
+        if not is_card_ace2(player, req_ace2):
+            return (
+                False,
+                f"❌ Bạn cần tiến hóa **Ace 2 ⭐⭐** cho thẻ **[#{disp_id(req_ace2)}] {a2_info.get('name', req_ace2)}** "
+                f"trước khi tiến hóa **[#{disp_id(cfg['id'])}] {cfg['name']}** lên Ace 2!\n"
+                f"💡 *Hãy dùng `/evol {disp_id(req_ace2)}` để thức tỉnh {a2_info.get('name', req_ace2)} Ace 2 trước nhé!*",
+                None
+            )
             
     # 2. Kiểm tra vật phẩm đặc biệt (Quạt Giấy nếu là Yukari)
     req_item = cfg.get("required_item")
@@ -8942,6 +8960,9 @@ def evol_req_data(player, key, stage):
         if ro is not None:
             ok = inv.get(str(ro), 0) >= 1 and not is_card_locked(player, ro)
             rows.append(_rq(ok, f"Sở hữu thẻ {evol_tag(ro)} {evol_name(ro)} (không bị trừ)"))
+        ra2 = cfg.get("required_ace2_card")
+        if ra2 is not None:
+            rows.append(_rq(is_card_ace2(player, ra2), f"Ace 2: {evol_tag(ra2)} {evol_name(ra2)}"))
     else:
         rows.append(_rq(owned_card(key), f"Sở hữu thẻ {evol_tag(key)} (Ace 1)"))
         if key == "t1":
@@ -10566,7 +10587,7 @@ class CharacterCheckView(discord.ui.View):
     def rebuild_items(self):
         self.clear_items()
         cid = CARD_ORDER[self.current_index]
-        has_ace = cid in (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 32)
+        has_ace = cid in (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 30, 32, 33)
 
         first_btn = discord.ui.Button(label="⏮️", style=discord.ButtonStyle.secondary, row=0)
         first_btn.callback = self.first_page
@@ -10627,7 +10648,7 @@ class CharacterCheckView(discord.ui.View):
             s3_btn.callback = self.show_s3_card
             self.add_item(s3_btn)
 
-        has_ace_ids = (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 32)
+        has_ace_ids = (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 30, 32, 33)
         in_t_mode = (self.show_t1 or self.show_t2 or self.show_t3 or self.show_t4)
         half = (len(CARD_ORDER) + 1) // 2
         for gi, group in enumerate([CARD_ORDER[:half], CARD_ORDER[half:]]):
@@ -10661,7 +10682,7 @@ class CharacterCheckView(discord.ui.View):
         cid = CARD_ORDER[self.current_index]
         card = CARDS_DATA[cid]
         details = CHARACTER_DETAILS.get(cid, {})
-        has_ace = cid in (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 32)
+        has_ace = cid in (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 30, 32, 33)
         is_ace_mode = self.show_ace and has_ace
 
         player = get_player(self.user_id) if self.user_id else None
@@ -10725,7 +10746,15 @@ class CharacterCheckView(discord.ui.View):
                 ace_badge = "🌟 ĐÃ THỨC TỈNH ACE 2 ⭐⭐"
             elif has_ace:
                 req = EVOL_CONFIG[cid]["required_cards"]
-                ace_badge = f"🟢 Đủ điều kiện ({owned_cnt}/{req} thẻ) - Dùng `/evol`!" if owned_cnt >= req else f"🔴 Chưa đủ ({owned_cnt}/{req} thẻ)"
+                ra2 = EVOL_CONFIG[cid].get("required_ace2_card")
+                ra2_ok = True if ra2 is None else is_card_ace2(player, ra2)
+                if owned_cnt >= req and ra2_ok:
+                    ace_badge = f"🟢 Đủ điều kiện ({owned_cnt}/{req} thẻ) - Dùng `/evol`!"
+                elif ra2 is not None and not ra2_ok:
+                    ra2_name = CARDS_DATA.get(ra2, {}).get("name", ra2)
+                    ace_badge = f"🔴 Cần {owned_cnt}/{req} thẻ & {ra2_name} Ace 2"
+                else:
+                    ace_badge = f"🔴 Chưa đủ ({owned_cnt}/{req} thẻ)"
             else:
                 ace_badge = "Chưa có dạng thức tỉnh"
 
@@ -28336,16 +28365,21 @@ TRAIN_BOSSES = {
     "fateria":   ("Fateria - Khuôn Mẫu Của Số Phận", 6, "FATERIA_BOSS_CONFIG"),
     "giorno":    ("Giorno Giovanna", 6, "GIORNO_BOSS_CONFIG"),
     "han_seiki": ("Han Seiki the Prime One", 10, "PRIME_BOSS_CONFIG"),
-    "kizuna":    ("Kizuna - Huyết Ma Đế (Event)", 6, "EVENT_BOSS_CONFIG"),
-    "sukuna":    ("Ryomen Sukuna (Event)", 10, "SUKUNA_BOSS_CONFIG"),
-    "allain":    ("Allain - Á Liên Song Kiếm", 6, "ALLAIN_BOSS_CONFIG"),
+    "kizuna":         ("Kizuna - Huyết Ma Đế (Event)", 6, "EVENT_BOSS_CONFIG"),
+    "sukuna":         ("Ryomen Sukuna (Event)", 10, "SUKUNA_BOSS_CONFIG"),
+    "nightmare_miko": ("Nightmare Miko - Vu Nữ Ác Mộng (Event)", 10, "NIGHTMARE_MIKO_P1_CONFIG"),
+    "allain":         ("Allain - Á Liên Song Kiếm", 6, "ALLAIN_BOSS_CONFIG"),
 }
 TRAIN_ALIASES = {
     "reimu": "reimu", "reimudihinh": "reimu", "seiki": "seiki", "seikidihinh": "seiki",
     "jotaro": "jotaro", "kujo": "jotaro", "mahoraga": "mahoraga", "fateria": "fateria",
     "giorno": "giorno", "giovanna": "giorno",
     "hanseiki": "han_seiki", "prime": "han_seiki", "primeone": "han_seiki",
-    "kizuna": "kizuna", "sukuna": "sukuna", "allain": "allain", "alien": "allain", "songkiem": "allain",
+    "kizuna": "kizuna", "sukuna": "sukuna",
+    "nightmaremiko": "nightmare_miko", "nightmare": "nightmare_miko", "miko": "nightmare_miko",
+    "nm": "nightmare_miko", "vunu": "nightmare_miko", "vunuacmong": "nightmare_miko",
+    "event": "nightmare_miko", "eventboss": "nightmare_miko",
+    "allain": "allain", "alien": "allain", "aliên": "allain", "songkiem": "allain", "aliensongkiem": "allain",
 }
 
 def _train_norm_boss(raw):
@@ -28519,7 +28553,7 @@ async def train_lifecycle(channel, rd, view):
             f"⏰ **HẾT THỜI GIAN CHUẨN BỊ!** ⚔️ **{len(parts)} dũng giả** ({', '.join(rd['names'])}) bước vào luyện tập với "
             f"**{label} Lv.{lvl}** — **TRẬN TRAIN BẮT ĐẦU!** *(Không có phần thưởng)*"
         )
-        is_ev = key in ("kizuna", "sukuna")
+        is_ev = key in ("kizuna", "sukuna", "nightmare_miko")
         t_lvl = _TRAIN_LVL.set(lvl)
         t_nd = _TRAIN_NO_DROP.set({})
         if is_ev:
@@ -28531,6 +28565,8 @@ async def train_lifecycle(channel, rd, view):
                 await execute_event_raid(channel, rd)
             elif key == "sukuna":
                 await execute_sukuna_raid(channel, rd)
+            elif key == "nightmare_miko":
+                await execute_nightmare_miko_raid(channel, rd)
             else:
                 await execute_raid(channel, rd)
         except Exception as e:
@@ -28575,7 +28611,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
         return
     key = _train_norm_boss(boss)
     if key is None:
-        await _train_reply(ctx_or_interaction, "❌ Boss không hợp lệ! Chọn: `reimu`, `seiki`, `jotaro`, `mahoraga`, `fateria`, `giorno`, `hanseiki`, `kizuna`, `sukuna`.")
+        await _train_reply(ctx_or_interaction, "❌ Boss không hợp lệ! Chọn: `reimu`, `seiki`, `jotaro`, `mahoraga`, `fateria`, `giorno`, `hanseiki`, `allain`, `kizuna`, `sukuna`, `nightmare_miko`.")
         return
     try:
         lvl = int(level)
@@ -28663,6 +28699,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
     app_commands.Choice(name="Han Seiki the Prime One", value="han_seiki"),
     app_commands.Choice(name="Kizuna - Huyết Ma Đế (Event)", value="kizuna"),
     app_commands.Choice(name="Ryomen Sukuna (Event)", value="sukuna"),
+    app_commands.Choice(name="Nightmare Miko - Vu Nữ Ác Mộng (Event)", value="nightmare_miko"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm", value="allain"),
 ])
 async def slash_train(interaction: discord.Interaction, boss: str, level: int = 1):
@@ -36236,7 +36273,7 @@ def get_card_skill_speed_bonus(card: dict, level: int = 1) -> int:
         return 0
     evo = 3 if card.get("is_ace3") else (2 if card.get("is_ace2") else 0)
     base = get_card_speed(card.get("cid", 1), level, evo)
-    buff_pct = float(card.get("spd_buff_pct", 0.0) or 0.0)
+    buff_pct = float(card.get("spd_buff_pct", 0.0) or 0.0) + float(card.get("chen_spd_buff", 0.0) or 0.0)
     buff_flat = int(card.get("spd_buff_flat", 0) or 0)
     return max(0, _spd_round_half_up(base * buff_pct) + buff_flat)
 
@@ -42291,6 +42328,306 @@ async def handle_coinflip(ctx_or_interaction, bet, side):
             await msg.edit(embed=res_emb, view=again_view)
 
 # ===================== HẾT KHỐI /COINFLIP =====================
+
+# ==============================================================================
+# [UPDATE] THẺ #33 CHEN (ACE 1 & ACE 2) + #16 RAN YAKUMO (ACE 2)
+# ==============================================================================
+CHEN_ACE2_CARDS = 60
+CHEN_CHANCE     = 0.30
+CHEN_SPD_BUFF   = 0.25
+CHEN_SPD_TURNS  = 2
+CHEN_EVOL_GIF   = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/22/05/WGFCT41aFQlvVOkC.gif"
+CHEN_SKILL_GIF  = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/99/b0/Wuddqw2vjgMlGEALS.gif"
+
+RAN_ACE2_CARDS  = 25
+RAN_CHANCE      = 0.30
+RAN_BASE_MULT   = 1.5
+RAN_LOST_STEP   = 0.10     # mỗi 10% máu đã mất
+RAN_LOST_BONUS  = 0.15     # tăng thêm +15% sát thương chiêu
+RAN_EVOL_GIF    = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/cc/fe/N0PbRvsSsAZDC.gif"
+RAN_SKILL_GIF   = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/36/18/AglOnx7GXc0IB4X3GE1.gif"
+
+# ---------------------------- 1. EVOL_CONFIG / EVOL_ORDER / CHARACTER_DETAILS ----------------------------
+_CHEN_SKILL_DESC = (
+    "🐱 **Flight Sign \"Idaten\" (30% - tối đa 1 lần/trận):** Gây ngẫu nhiên **2–3 lần sát thương đánh thường**, "
+    "sau đó tăng **+25% tốc chạy (SPD)** trong **2 lượt**!"
+)
+EVOL_CONFIG[33] = {
+    "id": 33, "key": "chen", "name": "Chen",
+    "title": "[#33] Chen - Ace 2 ⭐⭐", "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": CHEN_ACE2_CARDS, "required_pulls": CHEN_ACE2_CARDS,
+    "evol_gif": CHEN_EVOL_GIF, "skill_name": 'Flight Sign "Idaten"',
+    "skill_desc": _CHEN_SKILL_DESC, "skill_gif": CHEN_SKILL_GIF,
+    "bonus_power": 300, "bonus_hp": 300,
+}
+EVOL_CONFIG["33"] = EVOL_CONFIG[33]
+if 33 not in EVOL_ORDER:
+    EVOL_ORDER.insert((EVOL_ORDER.index(23) + 1) if 23 in EVOL_ORDER else len(EVOL_ORDER), 33)
+
+CHARACTER_DETAILS[33] = {
+    "title": "Thức Thần Hắc Miêu",
+    "skill_name": 'Flight Sign "Idaten"',
+    "skill_desc": (
+        "Thức thần mèo hai đuôi nhanh nhẹn của Ran Yakumo (280 ATK / 2,900 HP / 450 SPD). Bản thường chưa có kỹ năng. "
+        "[Ace 2 ⭐⭐]: Flight Sign \"Idaten\" (30%, 1 lần/trận) — Gây ngẫu nhiên 2–3 lần sát thương đánh thường, sau đó +25% SPD trong 2 lượt!"
+    ),
+}
+
+_RAN_SKILL_DESC = (
+    "🦊 **Illusion God \"Descent of Iizuna-Gongen\" (30% - tối đa 1 lần/trận):** Gây **×1.5 sát thương** lên mục tiêu — "
+    "với mỗi **10% máu đã mất** của Ran, sát thương chiêu này **tăng thêm +15%**!"
+)
+EVOL_CONFIG[30] = {
+    "id": 30, "key": "ran", "name": "Ran Yakumo",
+    "title": "[#16] Ran Yakumo - Ace 2 ⭐⭐", "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": RAN_ACE2_CARDS, "required_pulls": RAN_ACE2_CARDS,
+    "required_ace2_card": 33,
+    "evol_gif": RAN_EVOL_GIF, "skill_name": 'Illusion God "Descent of Iizuna-Gongen"',
+    "skill_desc": _RAN_SKILL_DESC, "skill_gif": RAN_SKILL_GIF,
+    "bonus_power": 300, "bonus_hp": 300,
+}
+EVOL_CONFIG["30"] = EVOL_CONFIG[30]
+if 30 not in EVOL_ORDER:
+    EVOL_ORDER.insert(EVOL_ORDER.index(15) if 15 in EVOL_ORDER else len(EVOL_ORDER), 30)
+
+CHARACTER_DETAILS[30] = {
+    "title": "Thức Thần Cửu Vĩ Hồ",
+    "skill_name": 'Illusion God "Descent of Iizuna-Gongen"',
+    "skill_desc": (
+        "Thức thần cửu vĩ hồ quyền năng của Yukari Yakumo (500 ATK / 5,200 HP / 500 SPD). Bản thường chưa có kỹ năng. "
+        "[Ace 2 ⭐⭐]: Illusion God \"Descent of Iizuna-Gongen\" (30%, 1 lần/trận) — Gây ×1.5 sát thương, mỗi 10% máu đã mất tăng thêm +15% sát thương chiêu!"
+    ),
+}
+
+# ---------------------------- 2. HÀM LÕI KỸ NĂNG CHEN (#33) & RAN (#30) ----------------------------
+def _chen_is(card) -> bool:
+    try:
+        return card.get("cid") == 33 and bool(card.get("is_ace2")) and card.get("erased_skill") != "chen_idaten"
+    except Exception:
+        return False
+
+def _ran_is(card) -> bool:
+    try:
+        return card.get("cid") == 30 and bool(card.get("is_ace2")) and card.get("erased_skill") != "ran_iizuna"
+    except Exception:
+        return False
+
+def _cr_roll(card, chance: float) -> bool:
+    return random.random() < chance
+
+try:
+    _LIEM_FUNC_VARS["_cr_roll"] = "card"
+except Exception:
+    pass
+
+def _ran_calc_mult(card: dict) -> tuple:
+    """Trả về (hệ số sát thương, số mốc 10% máu đã mất, % tăng thêm)."""
+    max_hp = max(1, int(card.get("max_hp") or card.get("hp") or 1))
+    cur_hp = max(0, min(max_hp, int(card.get("current_hp", max_hp))))
+    lost_pct = max(0.0, (max_hp - cur_hp) / max_hp)
+    stacks = int(lost_pct / RAN_LOST_STEP + 1e-9)
+    bonus_pct = stacks * RAN_LOST_BONUS
+    mult = RAN_BASE_MULT * (1.0 + bonus_pct)
+    return mult, stacks, int(round(bonus_pct * 100))
+
+def _chen_apply_spd_buff(card: dict):
+    card["chen_spd_buff"] = CHEN_SPD_BUFF
+    card["chen_spd_turns"] = CHEN_SPD_TURNS
+    card["chen_spd_fresh"] = True
+
+def _chen_tick_spd_buff(card: dict):
+    if not isinstance(card, dict):
+        return
+    t = int(card.get("chen_spd_turns", 0) or 0)
+    if t <= 0:
+        card.pop("chen_spd_buff", None)
+        card.pop("chen_spd_turns", None)
+        card.pop("chen_spd_fresh", None)
+        return
+    if card.pop("chen_spd_fresh", False):
+        return   # lượt vừa kích hoạt không trừ ngay -> giữ trọn 2 lượt sau đó
+    t -= 1
+    if t <= 0:
+        card.pop("chen_spd_buff", None)
+        card.pop("chen_spd_turns", None)
+    else:
+        card["chen_spd_turns"] = t
+
+# ---------------------------- 3. RAID DẠNG A (Reimu, Seiki, Mahoraga, Fateria P1, Kizuna) ----------------------------
+_CR_PREV_RAID_ATTACK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _CR_PREV_RAID_ATTACK(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L)
+    try:
+        if not L.get("player_skills_locked"):
+            if _chen_is(ac):
+                st = c.setdefault("t3_state", {}).setdefault("chen", {})
+                if not st.get("used") and _cr_roll(ac, CHEN_CHANCE):
+                    st["used"] = 1
+                    hits = random.randint(2, 3)
+                    card_dmg = int(card_dmg * hits)
+                    _chen_apply_spd_buff(ac)
+                    turn_image = turn_image or CHEN_SKILL_GIF
+                    notif = (notif + "\n" if notif else "") + (
+                        f"🐱 **[Ace 2] [#33] Chen** ({c['username']}) tung **Flight Sign \"Idaten\"** (30%)! "
+                        f"Đánh liên hoàn **{hits} lần** ({card_dmg:,} DMG) và tăng **+25% tốc chạy** trong **2 lượt**!"
+                    )
+            elif _ran_is(ac):
+                st = c.setdefault("t3_state", {}).setdefault("ran", {})
+                if not st.get("used") and _cr_roll(ac, RAN_CHANCE):
+                    st["used"] = 1
+                    mult, stacks, bonus_i = _ran_calc_mult(ac)
+                    card_dmg = int(card_dmg * mult)
+                    turn_image = turn_image or RAN_SKILL_GIF
+                    extra_s = f" *(mất {stacks * 10}%+ HP → +{bonus_i}% ST chiêu = ×{mult:.2f})*" if stacks > 0 else " *(×1.50)*"
+                    notif = (notif + "\n" if notif else "") + (
+                        f"🦊 **[Ace 2] [#16] Ran Yakumo** ({c['username']}) tung **Illusion God \"Descent of Iizuna-Gongen\"** (30%)! "
+                        f"Giáng **{card_dmg:,} DMG**{extra_s}!"
+                    )
+    except Exception as e:
+        print(f"[CR] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+# ---------------------------- 4. RAID DẠNG B (Jotaro, Han Seiki, Sukuna, Giorno, Kenjaku, Fateria P2, Allain, Nightmare Miko) ----------------------------
+_CR_PREV_JT_ATTACK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _CR_PREV_JT_ATTACK(c, ac, dmg, B, notes)
+    try:
+        if _chen_is(ac):
+            st = c.setdefault("t3_state", {}).setdefault("chen", {})
+            if not st.get("used") and _cr_roll(ac, CHEN_CHANCE):
+                st["used"] = 1
+                hits = random.randint(2, 3)
+                dmg = int(dmg * hits)
+                _chen_apply_spd_buff(ac)
+                if not B.get("gif"):
+                    B["gif"] = CHEN_SKILL_GIF
+                notes.append(
+                    f"🐱 **[Ace 2] [#33] Chen** ({c['username']}) tung **Flight Sign \"Idaten\"** (30%)! "
+                    f"Đánh liên hoàn **{hits} lần** ({dmg:,} DMG) và tăng **+25% tốc chạy** trong **2 lượt**!"
+                )
+        elif _ran_is(ac):
+            st = c.setdefault("t3_state", {}).setdefault("ran", {})
+            if not st.get("used") and _cr_roll(ac, RAN_CHANCE):
+                st["used"] = 1
+                mult, stacks, bonus_i = _ran_calc_mult(ac)
+                dmg = int(dmg * mult)
+                if not B.get("gif"):
+                    B["gif"] = RAN_SKILL_GIF
+                extra_s = f" *(mất {stacks * 10}%+ HP → +{bonus_i}% ST chiêu = ×{mult:.2f})*" if stacks > 0 else " *(×1.50)*"
+                notes.append(
+                    f"🦊 **[Ace 2] [#16] Ran Yakumo** ({c['username']}) tung **Illusion God \"Descent of Iizuna-Gongen\"** (30%)! "
+                    f"Giáng **{dmg:,} DMG**{extra_s}!"
+                )
+    except Exception as e:
+        print(f"[CR] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+# Đếm lùi buff tốc độ của Chen mỗi hiệp trong Raid
+_CR_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _CR_PREV_AFTER_BOSS(active, boss_log)
+    try:
+        for c in (active or []):
+            idx = c.get("current_card_index", 0)
+            tc = c.get("team_cards") or []
+            if 0 <= idx < len(tc):
+                _chen_tick_spd_buff(tc[idx])
+    except Exception:
+        pass
+    return res
+
+# ---------------------------- 5. BATTLE / PVP (card vs card) ----------------------------
+_CR_PREV_FENRIR_POST = eq_fenrir_post
+def eq_fenrir_post(att, tgt, tgt_mark, logs):
+    _CR_PREV_FENRIR_POST(att, tgt, tgt_mark, logs)
+    try:
+        if tgt_mark is None or tgt.get("current_hp", 0) <= 0 or tgt_mark - tgt["current_hp"] <= 0:
+            return
+        base_atk = int(att.get("power", 0) or 0)
+        if _chen_is(att) and not att.get("chen_used") and _cr_roll(att, CHEN_CHANCE):
+            att["chen_used"] = True
+            hits = random.randint(2, 3)
+            extra = int(base_atk * (hits - 1))
+            tgt["current_hp"] = max(0, tgt["current_hp"] - extra)
+            _chen_apply_spd_buff(att)
+            logs.append(
+                f"🐱 **[Ace 2] [#33] Chen** tung **Flight Sign \"Idaten\"** (30%)! "
+                f"Đánh liên hoàn **{hits} lần** (+{extra:,} DMG lên **{tgt.get('name', 'mục tiêu')}**) và tăng **+25% tốc chạy** trong **2 lượt**! *(1 lần/trận)*"
+            )
+            _lt_set_gif(CHEN_SKILL_GIF)
+        elif _ran_is(att) and not att.get("ran_used") and _cr_roll(att, RAN_CHANCE):
+            att["ran_used"] = True
+            mult, stacks, bonus_i = _ran_calc_mult(att)
+            extra = int(base_atk * max(0.0, mult - 1.0))
+            tgt["current_hp"] = max(0, tgt["current_hp"] - extra)
+            extra_s = f" *(mất {stacks * 10}%+ HP → +{bonus_i}% ST chiêu = ×{mult:.2f})*" if stacks > 0 else " *(×1.50)*"
+            logs.append(
+                f"🦊 **[Ace 2] [#16] Ran Yakumo** tung **Illusion God \"Descent of Iizuna-Gongen\"** (30%)! "
+                f"Thêm **{extra:,} DMG** lên **{tgt.get('name', 'mục tiêu')}**{extra_s}! *(1 lần/trận)*"
+            )
+            _lt_set_gif(RAN_SKILL_GIF)
+    except Exception as e:
+        print(f"[CR] lỗi duel chen/ran: {e}", flush=True)
+
+_CR_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    ret = _CR_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+    try:
+        _chen_tick_spd_buff(card)
+    except Exception:
+        pass
+    return ret
+
+# ---------------------------- 6. STORY ----------------------------
+_CR_PREV_STORY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _CR_PREV_STORY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if _chen_is(pc) and not pc.get("chen_used") and _cr_roll(pc, CHEN_CHANCE):
+            pc["chen_used"] = True
+            hits = random.randint(2, 3)
+            card_dmg = int(card_dmg * hits)
+            _chen_apply_spd_buff(pc)
+            gif = gif or CHEN_SKILL_GIF
+            logs.append(
+                f"🐱 **[Ace 2] [#33] Chen** tung **Flight Sign \"Idaten\"** (30%)! "
+                f"Đánh liên hoàn **{hits} lần** ({card_dmg:,} DMG) và tăng **+25% tốc chạy** trong **2 lượt**!"
+            )
+        elif _ran_is(pc) and not pc.get("ran_used") and _cr_roll(pc, RAN_CHANCE):
+            pc["ran_used"] = True
+            mult, stacks, bonus_i = _ran_calc_mult(pc)
+            card_dmg = int(card_dmg * mult)
+            gif = gif or RAN_SKILL_GIF
+            extra_s = f" *(mất {stacks * 10}%+ HP → +{bonus_i}% ST chiêu = ×{mult:.2f})*" if stacks > 0 else " *(×1.50)*"
+            logs.append(
+                f"🦊 **[Ace 2] [#16] Ran Yakumo** tung **Illusion God \"Descent of Iizuna-Gongen\"** (30%)! "
+                f"Giáng **{card_dmg:,} DMG**{extra_s}!"
+            )
+        _chen_tick_spd_buff(pc)
+    except Exception as e:
+        print(f"[CR] lỗi story chen/ran: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+# ---------------------------- 7. BÓNG KHÁI NIỆM & RESET PHASE ----------------------------
+_CR_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if target_card.get("cid") == 33 and target_card.get("is_ace2") and not target_card.get("erased_skill"):
+        target_card["erased_skill"] = "chen_idaten"
+        return 'Flight Sign "Idaten"'
+    if target_card.get("cid") == 30 and target_card.get("is_ace2") and not target_card.get("erased_skill"):
+        target_card["erased_skill"] = "ran_iizuna"
+        return 'Illusion God "Descent of Iizuna-Gongen"'
+    return _CR_PREV_ERASE(target_card)
+
+_CR_PREV_RESET_PHASE = _sk_reset_phase
+def _sk_reset_phase(combatants):
+    _CR_PREV_RESET_PHASE(combatants)
+    for c in (combatants or []):
+        for k in (c.get("team_cards") or []):
+            for f in ("chen_spd_buff", "chen_spd_turns", "chen_spd_fresh", "chen_used", "ran_used"):
+                k.pop(f, None)
+
+# ===================== HẾT KHỐI CHEN (#33) & RAN (#16) ACE 2 =====================
 
 import sys
 
