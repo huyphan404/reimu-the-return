@@ -9943,7 +9943,7 @@ async def handle_collection(ctx_or_interaction):
 
     t_lines = []
     shards_cnt = player.get("shards", {}).get("seiki", 0)
-    for t_cid in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12"]:
+    for t_cid in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t14"]:
         if t_cid in CARDS_DATA:
             t_card = CARDS_DATA[t_cid]
             t_cnt = player["inventory"].get(t_cid, 0)
@@ -10010,6 +10010,12 @@ async def handle_collection(ctx_or_interaction):
                 t_shard_info = f"   └ ❄️ **Ice of Hero Shards:** `{_hs}/{T12_SHARDS_UNLOCK}` mảnh | 📖 **Picture Book:** `{_pb}/1`"
                 if _hs >= T12_SHARDS_UNLOCK:
                     t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:hero_of_ice` để đổi ngay!)*"
+            elif t_cid == "t14":
+                _u01 = player.get("shards", {}).get("unit01", 0)
+                _lg = player.get("items", {}).get("thuong_longinus", 0)
+                t_shard_info = f"   └ 🤖 **Unit 01 Shards:** `{_u01}/{T14_SHARDS_UNLOCK}` mảnh | 🔱 **Thương Longinus:** `{_lg}/1`"
+                if _u01 >= T14_SHARDS_UNLOCK:
+                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:unit01` để đổi ngay!)*"
             elif t_cid == "t4":
                 fateria_shards = player.get("shards", {}).get("fateria", 0)
                 t_shard_info = f"   └ ⏳ **Mảnh Fateria:** `{fateria_shards}/20` mảnh"
@@ -10408,7 +10414,8 @@ async def handle_view_shards(ctx_or_interaction):
             f"• ⚔️ **Allain Shards:** **`{allain_shards}/{T11_SHARDS_UNLOCK}`** (Kho #t11: {player['inventory'].get('t11', 0)} lá) — `/t translate loai_shard:allain`\n"
             f"• ❄️ **Ice of Hero Shards:** **`{hoi_shards}/{T12_SHARDS_UNLOCK}`** (Kho #t12: {player['inventory'].get('t12', 0)} lá) | 📖 **Picture Book:** `{pbook_cnt}`\n"
             f"  └ Đổi Ace 1: `/t translate loai_shard:hero_of_ice` ({T12_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t12` ({T12_SHARDS_ACE2} mảnh + 1 Picture Book)\n"
-            f"• 🤖 **Unit 01 Shards:** **`{u01_shards}` mảnh** | 🔱 **Thương Longinus (Evol):** `{longinus_cnt}` *(Rơi từ Boss Evangelion – Unit 01)*"
+            f"• 🤖 **Unit 01 Shards:** **`{u01_shards}/{T14_SHARDS_UNLOCK}`** (Kho #t14: {player['inventory'].get('t14', 0)} lá) | 🔱 **Thương Longinus:** `{longinus_cnt}`\n"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:unit01` ({T14_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t14` (P3 + {T14_SHARDS_ACE2} mảnh + 1 Thương Longinus)"
         ),
         inline=False
     )
@@ -10433,7 +10440,8 @@ class ShardGroup(app_commands.Group, name="t", description="Quản lý kho mản
         app_commands.Choice(name="Chariot Shards (15 mảnh -> Thẻ [T] #t9 Silver Chariot)", value="chariot"),
         app_commands.Choice(name="Yuta Shards (5 mảnh -> Thẻ [T] #t10 Yuta)", value="yuta"),
         app_commands.Choice(name="Allain Shards (10 mảnh -> Thẻ [T] #t11 Allain)", value="allain"),
-        app_commands.Choice(name="Ice of Hero Shards (15 mảnh -> Thẻ [T] #t12 Hero of Ice)", value="hero_of_ice")
+        app_commands.Choice(name="Ice of Hero Shards (15 mảnh -> Thẻ [T] #t12 Hero of Ice)", value="hero_of_ice"),
+        app_commands.Choice(name="Unit 01 Shards (13 mảnh -> Thẻ [T] #t14 Evangelion – Unit 01)", value="unit01")
     ])
     async def slash_t_translate(self, interaction: discord.Interaction, loai_shard: str = "seiki"):
         await handle_translate_shard(interaction, loai_shard)
@@ -43303,7 +43311,8 @@ async def _u01_run_phase1(channel, battle_msg, combatants, all_turns):
             dmg = _jt_player_attack(c, ac, rounds, B, notes)
             used_skill = (len(notes) > pre_notes) or (dmg != base_p)
 
-            if (not berserk) and at_hp > 0 and dmg > 0:
+            pierce_def = bool(ac.pop("_t14_pierce_def", False))
+            if (not pierce_def) and (not berserk) and at_hp > 0 and dmg > 0:
                 dmg = int(dmg * (1.0 - (UNIT01_AT_SKILL_RESIST if used_skill else UNIT01_AT_NORM_RESIST)))
                 if dmg <= at_hp:
                     at_hp -= dmg
@@ -43720,8 +43729,9 @@ async def _u01_run_phase2(channel, battle_msg, combatants, all_turns, n_particip
             dmg = _jt_player_attack(c, ac, rounds, B, notes)
             used_skill = (len(notes) > pre_notes) or (dmg != base_p)
 
-            # Trường Lực A.T Tuyệt Đối: kháng 45% đánh thường, giảm 25% skill
-            if at_hp > 0 and dmg > 0:
+            # Trường Lực A.T Tuyệt Đối: kháng 45% đánh thường, giảm 25% skill (bị bỏ qua bởi Passive 2 #t14 Ace 2)
+            pierce_def = bool(ac.pop("_t14_pierce_def", False))
+            if (not pierce_def) and at_hp > 0 and dmg > 0:
                 dmg = int(dmg * (1.0 - (UNIT01_P2_AT_SKILL_RESIST if used_skill else UNIT01_P2_AT_NORM_RESIST)))
                 if dmg <= at_hp:
                     at_hp -= dmg
@@ -44311,6 +44321,951 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     raid_data["task"] = asyncio.create_task(raid_timer_lifecycle(channel, raid_data, view))
 
 # ===================== HẾT KHỐI BOSS EVANGELION – UNIT 01 =====================
+
+# ==============================================================================
+# [UPDATE] THẺ ĐẶC BIỆT #t14: EVANGELION – UNIT 01 (ACE 1 & ACE 2 NGỌN THƯƠNG CỦA NHÂN LOẠI)
+#   - Quy đổi Ace 1: 13 Unit 01 Shards (/t translate loai_shard:unit01)
+#   - Chỉ số gốc: 8,000 HP | 615 ATK | 425 SPD | Rank T
+#   - Ace 1: Trường lực A.T (30% HP, -20% ST thường, -10% skill, miễn chậm, hồi 3 turn)
+#            Điên loạn (<45% HP: tắt A.T, +175% ST thường, +50% SPD, +5% skill rate)
+#            Skills: Hard Slam (25%, x2, max 1), "I'm the unit 01 pilot!" (25%, max 1, 2t +20% SPD +5% skill +15% norm),
+#                    "I can't do it.." (15%, max 1, nghỉ 2 turn -> sống sót: đòn kế +3x ST chí mạng)
+#   - Ace 2 (Ngọn thương của nhân loại): Prestige 3 + 5 Unit 01 Shards + 1 Thương Longinus
+#            Trường lực A.T (35% HP, -25% ST thường, -15% skill, miễn chậm, hồi 3 turn)
+#            Hi vọng của nhân loại: Skill bỏ qua phòng ngự
+#            Skills: Ngọn giáo hi vọng (25%, max 2, x2.2 + 25% chế ngự bất động 1 turn trọn vẹn),
+#                    Thao túng kí ức (15%, max 1, vô hình 2 turn miễn ST & hiệu ứng),
+#                    Vượt chiều không gian (20%, max 2, 25% ST chuẩn + x2.2 ST; kích trước địch -> miễn đòn địch turn đó)
+# ==============================================================================
+import random as _t14_rand
+import sys as _t14_sys
+
+T14_BASE_HP       = 8000
+T14_BASE_ATK      = 615
+T14_BASE_SPEED    = 425
+T14_SHARDS_UNLOCK = 13
+T14_SHARDS_ACE2   = 5
+T14_ACE2_PRESTIGE = 3
+
+T14_CARD_GIF      = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/37/b0/TNQ0fy1w.gif"
+T14_EVOL_GIF      = UNIT01_P2_GIF
+T14_BERSERK_GIF   = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/e3/07/62Ec1Mp34DNWsUS5.gif"
+T14_SLAM_GIF      = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/ae/7f/i08Hl8eIa8YJWkvlxwS.gif"
+T14_PILOT_GIF     = "https://static2.klipy.com/ii/39f2394ae36df6e199be9eb7c9fa1012/72/bb/xJD5pa1C.gif"
+T14_CANTDO_GIF    = "https://static2.klipy.com/ii/39f2394ae36df6e199be9eb7c9fa1012/59/95/KFGXdwTV.gif"
+T14_HOPESPEAR_GIF = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/8b/e5/dSDuf2sHJdKNfcApEh.gif"
+T14_MEMORY_GIF    = "https://static2.klipy.com/ii/39f2394ae36df6e199be9eb7c9fa1012/70/81/YaT5kDTq.gif"
+T14_DIMPIERCE_GIF = "https://static2.klipy.com/ii/8ce8357c78ea940b9c2015daf05ce1a5/f7/85/uzCyupjh.gif"
+
+T14_SHARD_ALIASES = {"unit01", "unit_01", "unit1", "eva", "eva01", "evangelion", "evangelionunit01", "t14"}
+
+CARDS_DATA["t14"] = {
+    "id": "t14",
+    "name": "Evangelion – Unit 01",
+    "rank": "T",
+    "power": T14_BASE_ATK,
+    "hp": T14_BASE_HP,
+    "image": T14_CARD_GIF,
+    "desc": "Thẻ Đặc Biệt [T] — Quy đổi từ 13 Unit 01 Shards (/t translate loai_shard:unit01). Sở hữu Trường lực A.T, Điên loạn và thức tỉnh Ace 2 Ngọn thương của nhân loại!",
+}
+CARD_SPEED["t14"] = T14_BASE_SPEED
+CARD_SPEED["T14"] = T14_BASE_SPEED
+EVOL_T_SHARD["t14"] = ("unit01", T14_SHARDS_UNLOCK)
+T_ACE2_PRESTIGE_REQ["t14"] = T14_ACE2_PRESTIGE
+
+EVOL_CONFIG["t14"] = {
+    "id": "t14",
+    "name": "Evangelion – Unit 01 — Ngọn Thương Của Nhân Loại",
+    "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": 0,
+    "evol_gif": T14_EVOL_GIF,
+    "skill_name": "Ngọn Thương Của Nhân Loại (Ace 2)",
+    "skill_desc": (
+        "Trường lực A.T (35% HP, -25% ST thường, -15% skill, miễn chậm, hồi 3 turn) • "
+        "Hi vọng của nhân loại (Skill bỏ qua phòng ngự) • "
+        "Ngọn giáo hi vọng (25%, x2.2 + 25% chế ngự 1 turn, max 2) • "
+        "Thao túng kí ức (15%, vô hình 2 turn, max 1) • "
+        "Vượt chiều không gian (20%, 25% ST chuẩn + x2.2, max 2; kích trước địch -> miễn đòn địch turn đó)"
+    ),
+}
+if "t14" not in EVOL_ORDER:
+    EVOL_ORDER.append("t14")
+
+CHARACTER_DETAILS["t14"] = {
+    "name": "Evangelion – Unit 01",
+    "rank": "T",
+    "image": T14_CARD_GIF,
+    "skill_name": "Trường lực A.T & Điên loạn (Ace 1) / Ngọn thương của nhân loại (Ace 2)",
+    "skill_desc": (
+        "Ace 1: A.T Field 30% HP (-20% ST thường, -10% skill, miễn chậm, hồi 3t) • "
+        "Điên loạn (<45% HP: tắt A.T, +175% ST thường, +50% SPD, +5% skill rate) • "
+        "Hard Slam (25%, x2, max 1) • I'm the unit 01 pilot! (25%, max 1, 2t +20% SPD/+5% skill/+15% norm) • "
+        "I can't do it.. (15%, max 1, nghỉ 2t -> sống sót: đòn kế +3x ST chí mạng)."
+    ),
+    "quote": "I mustn't run away! I'm the Unit 01 pilot!",
+}
+for _al_t14 in ("t14", "unit01", "unit_01", "unit1", "eva01", "evangelion", "evangelionunit01"):
+    CARD_ALIASES[_al_t14] = "t14"
+
+
+def _t14_is(card) -> bool:
+    return isinstance(card, dict) and str(card.get("cid", "")).lower() == "t14"
+
+
+def _t14_get_state(card: dict) -> dict:
+    st = card.get("t14_state")
+    if not isinstance(st, dict):
+        ace2 = bool(card.get("is_ace2"))
+        max_hp = int(card.get("max_hp") or card.get("hp") or T14_BASE_HP)
+        at_max = max(1, int(max_hp * (0.35 if ace2 else 0.30)))
+        st = {
+            "ace2": ace2,
+            "at_max": at_max,
+            "at_hp": at_max,
+            "at_broken_turns": 0,
+            "berserk": False,
+            "hard_slam_used": 0,
+            "pilot_used": 0,
+            "pilot_turns": 0,
+            "cant_do_used": 0,
+            "cant_do_wait": 0,
+            "cant_do_ready": False,
+            # Ace 2
+            "hope_spear_used": 0,
+            "memory_used": 0,
+            "memory_invis_turns": 0,
+            "dim_pierce_used": 0,
+            "dim_immune_turn": False,
+        }
+        card["t14_state"] = st
+        card["at_field_hp"] = at_max
+    return st
+
+
+def _t14_has_at_field(card: dict) -> bool:
+    if not _t14_is(card) or card.get("erased_skill") == "t14_at":
+        return False
+    st = _t14_get_state(card)
+    if (not st["ace2"]) and st.get("berserk"):
+        return False
+    # Nếu Boss Unit 01 Berserk đã phá/bỏ qua A.T Field của thẻ
+    if st["at_hp"] > 0 and card.get("at_field_hp", st["at_hp"]) <= 0:
+        st["at_hp"] = 0
+        st["at_broken_turns"] = 0
+    return st["at_hp"] > 0
+
+
+def _t14_is_invisible(card: dict) -> bool:
+    if not _t14_is(card):
+        return False
+    st = _t14_get_state(card)
+    return bool(st["ace2"] and st.get("memory_invis_turns", 0) > 0)
+
+
+def _t14_check_berserk(card: dict, logs: list) -> Optional[str]:
+    """Ace 1 Passive 2: Điên loạn (<45% HP) -> tắt A.T Field, +175% ST thường, +50% SPD, +5% skill rate."""
+    st = _t14_get_state(card)
+    if st["ace2"] or st.get("berserk") or card.get("erased_skill") == "t14_berserk":
+        return None
+    mx = int(card.get("max_hp") or card.get("hp") or T14_BASE_HP)
+    cur = int(card.get("current_hp", mx) or 0)
+    if cur > 0 and cur < int(mx * 0.45):
+        st["berserk"] = True
+        st["at_hp"] = 0
+        st["at_broken_turns"] = 0
+        card["at_field_hp"] = 0
+        logs.append(
+            "🩸🤖 **[#t14 Evangelion – Unit 01 — ĐIÊN LOẠN!]** Máu xuống dưới **45%**! "
+            "Tự vô hiệu **Trường lực A.T**, nhận **+175% ST đánh thường**, **+50% SPD** & **+5% tỉ lệ kích skill**!"
+        )
+        return T14_BERSERK_GIF
+    return None
+
+
+def t14_defend_incoming(card: dict, lost: int, is_skill: bool, logs: list, owner_tag: str = "") -> int:
+    """Áp phòng thủ #t14 (Vô hình Thao túng kí ức / Miễn đòn Vượt chiều không gian / Trường lực A.T). Trả về sát thương thực nhận."""
+    if not _t14_is(card) or lost <= 0:
+        return lost
+    st = _t14_get_state(card)
+    tag = f" ({owner_tag})" if owner_tag else ""
+
+    # 1. Ace 2 Skill 2: Thao túng kí ức — Vô hình 2 turn (miễn toàn bộ sát thương & hiệu ứng)
+    if st["ace2"] and st.get("memory_invis_turns", 0) > 0:
+        logs.append(f"👻 **[#t14 Unit 01 - Thao Túng Kí Ức]**{tag} đang **vô hình** — miễn toàn bộ **{lost:,} DMG** & hiệu ứng!")
+        return 0
+
+    # 2. Ace 2 Skill 3: Vượt chiều không gian kích trước địch -> miễn nhiễm đòn đánh của kẻ thù trong lượt đó
+    if st["ace2"] and st.get("dim_immune_turn"):
+        st["dim_immune_turn"] = False
+        logs.append(f"🌀🛡️ **[#t14 Unit 01 - Vượt Chiều Không Gian]**{tag} đã xuất hiện sau lưng trước kẻ địch — **miễn nhiễm hoàn toàn đòn đánh lượt này**!")
+        return 0
+
+    # 3. Passive 1: Trường lực A.T (Ace 1: -20% norm / -10% skill; Ace 2: -25% norm / -15% skill)
+    if _t14_has_at_field(card):
+        red = (0.15 if is_skill else 0.25) if st["ace2"] else (0.10 if is_skill else 0.20)
+        adj = max(1, int(lost * (1.0 - red)))
+        if adj <= st["at_hp"]:
+            st["at_hp"] -= adj
+            card["at_field_hp"] = st["at_hp"]
+            logs.append(
+                f"🔷 **[#t14 Unit 01 - Trường Lực A.T]**{tag} giảm {int(red * 100)}% & hấp thụ trọn **{adj:,} DMG** "
+                f"*(A.T còn {st['at_hp']:,}/{st['at_max']:,})*!"
+            )
+            return 0
+        else:
+            absorbed = st["at_hp"]
+            overflow = adj - absorbed
+            st["at_hp"] = 0
+            st["at_broken_turns"] = 0
+            card["at_field_hp"] = 0
+            logs.append(
+                f"💥🔷 **[#t14 Unit 01 - Trường Lực A.T VỠ!]**{tag} đỡ **{absorbed:,} DMG**, lọt **{overflow:,} DMG** "
+                f"*(Phục hồi sau 3 lượt)*!"
+            )
+            return overflow
+    return lost
+
+
+def t14_combat_turn(card: dict, target_max_hp: int, acted_before_enemy: bool = True, cap_fn=None) -> dict:
+    """
+    Xử lý 1 lượt tấn công của [#t14] Evangelion – Unit 01 (Ace 1 & Ace 2).
+    Trả về dict: {
+      multiplier, bonus_dmg, true_dmg, skip_attack,
+      pierce_def, immobilize_now, immobilize_next, gif, logs
+    }
+    """
+    st = _t14_get_state(card)
+    ace2 = bool(st["ace2"])
+    erased = card.get("erased_skill")
+    res = {
+        "multiplier": 1.0,
+        "bonus_dmg": 0,
+        "true_dmg": 0,
+        "skip_attack": False,
+        "pierce_def": False,
+        "immobilize_now": False,
+        "immobilize_next": False,
+        "gif": None,
+        "logs": [],
+    }
+    base_p = max(1, int(card.get("power", T14_BASE_ATK) or T14_BASE_ATK))
+    cap = cap_fn or (lambda amt, lbl: int(amt))
+
+    # 1. Reset miễn thương 1 lượt của Vượt chiều không gian đầu lượt mới
+    st["dim_immune_turn"] = False
+
+    # 2. Phục hồi Trường lực A.T sau 3 lượt bị vỡ (nếu không ở trạng thái Điên loạn Ace 1)
+    if erased != "t14_at" and (ace2 or not st.get("berserk")):
+        if st["at_hp"] <= 0:
+            st["at_broken_turns"] = st.get("at_broken_turns", 0) + 1
+            if st["at_broken_turns"] >= 3:
+                st["at_hp"] = st["at_max"]
+                st["at_broken_turns"] = 0
+                card["at_field_hp"] = st["at_max"]
+                res["logs"].append(
+                    f"🔷✨ **[#t14 Unit 01 - Trường Lực A.T PHỤC HỒI!]** Sau **3 lượt**, lớp màng A.T tái tạo **{st['at_max']:,} Shield**!"
+                )
+
+    # 3. Kiểm tra Passive 2 Ace 1: Điên loạn (<45% HP)
+    bgif = _t14_check_berserk(card, res["logs"])
+    if bgif:
+        res["gif"] = bgif
+
+    # 4. Giảm thời gian Thao túng kí ức (vô hình 2 turn) nếu đang bật
+    if ace2 and st.get("memory_invis_turns", 0) > 0:
+        st["memory_invis_turns"] -= 1
+        # Đang vô hình -> miễn nhiễm toàn bộ hiệu ứng bất lợi
+        for dk in ("esdeath_stun_turns", "esdeath_freeze_turns", "u01_bleed_turns",
+                   "pat_spd_debuff", "cirno_spd_debuff", "fateria_spd_debuff",
+                   "kisami_spd_debuff", "t12_spd_debuff", "spd_debuff_pct"):
+            if dk in card:
+                card[dk] = 0
+
+    # =========================================================================
+    # ACE 1 — EVANGELION – UNIT 01
+    # =========================================================================
+    if not ace2:
+        # 4a. Đang trong 2 turn không chiến đấu của Skill 3 ("I can't do it..")
+        if st.get("cant_do_wait", 0) > 0:
+            st["cant_do_wait"] -= 1
+            res["skip_attack"] = True
+            res["multiplier"] = 0.0
+            if st["cant_do_wait"] <= 0:
+                st["cant_do_ready"] = True
+                res["logs"].append(
+                    "🔥🤖 **[#t14 Unit 01 — \"But I want to be a pilot!\"]** Sống sót qua 2 lượt! "
+                    "Đòn đánh tiếp theo *(đánh thường hoặc skill)* sẽ được cộng thêm **+3× sát thương chí mạng**!"
+                )
+            else:
+                res["logs"].append("😰 **[#t14 Unit 01 — \"I can't do it..\"]** Tạm ngừng chiến đấu (còn 1 lượt)...")
+            return res
+
+        # 4b. Giảm lượt buff Skill 2 ("I'm the unit 01 pilot!")
+        pilot_on = st.get("pilot_turns", 0) > 0
+        if pilot_on:
+            st["pilot_turns"] -= 1
+
+        rate_add = 0.05 if st.get("berserk") else 0.0
+        chosen = None
+        pool = []
+        if st["hard_slam_used"] < 1 and erased != "t14_slam":
+            pool.append(("hard_slam", 0.25 + rate_add))
+        if st["pilot_used"] < 1 and erased != "t14_pilot":
+            pool.append(("pilot", 0.25 + rate_add))
+        if st["cant_do_used"] < 1 and erased != "t14_cantdo":
+            pool.append(("cant_do", 0.15 + rate_add))
+        _t14_rand.shuffle(pool)
+        for sk_k, sk_r in pool:
+            if _t14_rand.random() < sk_r:
+                chosen = sk_k
+                break
+
+        if chosen == "cant_do":
+            st["cant_do_used"] += 1
+            st["cant_do_wait"] = 1   # lượt này = turn 1 nghỉ, lượt sau = turn 2 nghỉ -> turn tiếp theo +3x crit!
+            res["skip_attack"] = True
+            res["multiplier"] = 0.0
+            res["gif"] = T14_CANTDO_GIF
+            res["logs"].append(
+                "😰🤖 **[#t14 Unit 01 — \"I can't do it..\"]** Tạm ngừng chiến đấu trong **2 lượt**! "
+                "*(Nếu sống sót qua 2 lượt: đòn đánh tiếp theo cộng thêm +3× sát thương chí mạng — \"But I want to be a pilot!\")*"
+            )
+            return res
+
+        elif chosen == "hard_slam":
+            st["hard_slam_used"] += 1
+            mult = 2.0 * (1.05 if pilot_on else 1.0)
+            res["multiplier"] = mult
+            res["gif"] = T14_SLAM_GIF
+            res["logs"].append(
+                f"💥🤖 **[#t14 Unit 01 — Hard Slam (25%)]** Nhảy vọt lên cao rồi giáng xuống gây **×{mult:.2f} sát thương**!"
+            )
+
+        elif chosen == "pilot":
+            st["pilot_used"] += 1
+            st["pilot_turns"] = 2
+            pilot_on = True
+            # Vẫn tung đòn đánh thường có hưởng buff +15% ST thường (+175% nếu Điên loạn)
+            norm_mult = (1.0 + (1.75 if st.get("berserk") else 0.0)) * 1.15
+            res["multiplier"] = norm_mult
+            res["gif"] = T14_PILOT_GIF
+            res["logs"].append(
+                "⚡🤖 **[#t14 Unit 01 — \"I'm the unit 01 pilot!\" (25%)]** "
+                "Tăng **+20% SPD**, **+5% ST skill** & **+15% ST đánh thường** trong **2 turn**!"
+            )
+
+        else:
+            # Đánh thường Ace 1
+            norm_mult = 1.0 + (1.75 if st.get("berserk") else 0.0)
+            if pilot_on:
+                norm_mult *= 1.15
+            res["multiplier"] = norm_mult
+            if st.get("berserk"):
+                res["logs"].append(f"🩸🤖 **[#t14 Unit 01 - Điên Loạn]** Đòn đánh thường cường hóa **×{norm_mult:.2f}**!")
+
+        # Nếu đã kích hoạt "But I want to be a pilot!" -> cộng thêm 3x sát thương chí mạng cho bất kể skill hay đánh thường!
+        if st.get("cant_do_ready"):
+            st["cant_do_ready"] = False
+            crit_add = int(base_p * 3.0)
+            res["bonus_dmg"] += crit_add
+            res["logs"].append(
+                f"🔥💥 **[#t14 Unit 01 — \"But I want to be a pilot!\"]** Cộng thêm **+{crit_add:,} DMG** *(+3× sát thương chí mạng)*!"
+            )
+        return res
+
+    # =========================================================================
+    # ACE 2 — NGỌN THƯƠNG CỦA NHÂN LOẠI
+    # =========================================================================
+    chosen = None
+    pool = []
+    if st["hope_spear_used"] < 2 and erased != "t14_hope":
+        pool.append(("hope_spear", 0.25))
+    if st["memory_used"] < 1 and erased != "t14_memory":
+        pool.append(("memory", 0.15))
+    if st["dim_pierce_used"] < 2 and erased != "t14_dim":
+        pool.append(("dim_pierce", 0.20))
+    _t14_rand.shuffle(pool)
+    for sk_k, sk_r in pool:
+        if _t14_rand.random() < sk_r:
+            chosen = sk_k
+            break
+
+    pierce_on = (erased != "t14_humanity")
+
+    if chosen == "hope_spear":
+        st["hope_spear_used"] += 1
+        res["multiplier"] = 2.2
+        res["pierce_def"] = pierce_on
+        res["gif"] = T14_HOPESPEAR_GIF
+        cc_txt = ""
+        if _t14_rand.random() < 0.25:
+            res["immobilize_now"] = bool(acted_before_enemy)
+            res["immobilize_next"] = True
+            cc_txt = " • 🔒 **Chế Ngự (25%)**: Kẻ địch bị **bất động**!"
+        p_txt = " *(Bỏ qua phòng ngự)*" if pierce_on else ""
+        res["logs"].append(
+            f"🔱✨ **[#t14 Ace 2 — Ngọn Giáo Hi Vọng (25%)]** Đâm xuyên gây **×2.2 sát thương**{p_txt}! ({st['hope_spear_used']}/2){cc_txt}"
+        )
+
+    elif chosen == "memory":
+        st["memory_used"] += 1
+        st["memory_invis_turns"] = 2
+        res["multiplier"] = 1.0
+        res["pierce_def"] = pierce_on
+        res["gif"] = T14_MEMORY_GIF
+        res["logs"].append(
+            "👻✨ **[#t14 Ace 2 — Thao Túng Kí Ức (15%)]** Trở nên **vô hình trong 2 turn** — "
+            "không nhận sát thương hay hiệu ứng bất lợi!"
+        )
+
+    elif chosen == "dim_pierce":
+        st["dim_pierce_used"] += 1
+        res["multiplier"] = 2.2
+        res["pierce_def"] = pierce_on
+        res["gif"] = T14_DIMPIERCE_GIF
+        td = cap(max(1, int(target_max_hp * 0.25)), "Vượt Chiều Không Gian (#t14 Ace 2)")
+        res["true_dmg"] = td
+        imm_txt = ""
+        if acted_before_enemy:
+            st["dim_immune_turn"] = True
+            imm_txt = " • 🛡️ **Kích hoạt trước kẻ thù: Miễn nhiễm đòn đánh địch lượt này!**"
+        p_txt = " *(Bỏ qua phòng ngự)*" if pierce_on else ""
+        res["logs"].append(
+            f"🌀🔱 **[#t14 Ace 2 — Vượt Chiều Không Gian (20%)]** Xuất hiện sau mục tiêu đâm mũi thương gây "
+            f"**×2.2 sát thương** + **{td:,} sát thương chuẩn** (25% Max HP){p_txt}! ({st['dim_pierce_used']}/2){imm_txt}"
+        )
+
+    return res
+
+
+# ---------------- HOOK TỐC ĐỘ (A.T Field miễn chậm, Điên loạn +50%, Pilot +20%) ----------------
+_T14_PREV_EFF_SPD = get_effective_card_speed
+def get_effective_card_speed(card: dict, level: int = 1) -> int:
+    if not _t14_is(card):
+        return _T14_PREV_EFF_SPD(card, level)
+    evo = 2 if card.get("is_ace2") else 0
+    base = get_card_speed("t14", level, evo)
+    skill_bonus = get_card_skill_speed_bonus(card, level)
+    fumo_bonus = _spd_round_half_up(base * float(card.get("fumo_spd_pct", 0.0) or 0.0))
+    _al_ref = card.get("ally_ref")
+    if isinstance(_al_ref, dict) and _al_ref.get("id") == "s4" and _al_ref.get("hp", 0) > 0 and (_al_ref.get("st") or {}).get("sky_turns", 0) > 0:
+        skill_bonus += _spd_round_half_up(base * 0.25)
+    st = _t14_get_state(card)
+    pct_buff = 0.0
+    if (not st["ace2"]) and st.get("berserk"):
+        pct_buff += 0.50
+    if (not st["ace2"]) and st.get("pilot_turns", 0) > 0:
+        pct_buff += 0.20
+    extra_buff = _spd_round_half_up(base * pct_buff) if pct_buff > 0 else 0
+    if _t14_has_at_field(card) or _t14_is_invisible(card):
+        debuff_pct = 0.0   # Trường lực A.T & Thao túng kí ức miễn nhiễm làm chậm!
+    else:
+        debuff_pct = (
+            float(card.get("pat_spd_debuff", 0.0) or 0.0)
+            + float(card.get("cirno_spd_debuff", 0.0) or 0.0)
+            + float(card.get("fateria_spd_debuff", 0.0) or 0.0)
+            + float(card.get("kisami_spd_debuff", 0.0) or 0.0)
+            + float(card.get("t12_spd_debuff", 0.0) or 0.0)
+            + float(card.get("spd_debuff_pct", 0.0) or 0.0)
+        )
+    mult = max(0.10, 1.0 - debuff_pct)
+    return max(1, _spd_round_half_up((base + fumo_bonus + skill_bonus + extra_buff) * mult))
+
+
+# ---------------- HOOK RAID TURN ORDER, MARK HP, ATTACK, AFTER BOSS ----------------
+_T14_PREV_TURN_ORDER = _raid_turn_order
+def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
+    res = _T14_PREV_TURN_ORDER(active, boss_type, boss_name, phase, rnd, L=L, B=B)
+    try:
+        fast_uids = {c.get("uid") for c in res.get("fast", [])}
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx < len(cards):
+                ac = cards[idx]
+                if _t14_is(ac):
+                    ac["_t14_before_boss"] = (c.get("uid") in fast_uids)
+        ctx = res["ctx"]
+        cc_imm = bool(B and B.get("ta_kiem_cc_immune"))
+        if ctx.get("t14_stun_next", 0) > 0:
+            ctx["t14_stun_next"] -= 1
+            if cc_imm:
+                res["notes"].append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm chế ngự từ **Ngọn Giáo Hi Vọng**!")
+            elif not res["pre_stun"]:
+                res["pre_stun"] = True
+                res["notes"].append("🔱 **[Ngọn Giáo Hi Vọng - #t14 Ace 2]** Boss bị **chế ngự bất động** và mất lượt!")
+    except Exception as e:
+        print(f"[T14] lỗi turn_order: {e}", flush=True)
+    return res
+
+_T14_PREV_MARK_HP = _raid_mark_hp_for_boss
+def _raid_mark_hp_for_boss(active):
+    _T14_PREV_MARK_HP(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards) and _t14_is(cards[idx]):
+            _t14_get_state(cards[idx])
+            cards[idx]["t14_hp_mark"] = cards[idx].get("current_hp", 0)
+
+# Hook Raid Type-A (t7_raid_attack)
+_T14_PREV_RAID_ATK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _T14_PREV_RAID_ATK(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L)
+    try:
+        if _t14_is(ac):
+            ctx = _raid_spd_get_ctx(active, L)
+            tmax = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
+            cap_total = int(tmax * 0.50)
+            def cap_fn(amt, lbl):
+                used = int(L.get("t14_true_used", 0) or 0)
+                ok = max(0, min(int(amt), cap_total - used))
+                L["t14_true_used"] = used + ok
+                return ok
+            acted_first = bool(ac.get("_t14_before_boss", True))
+            r = t14_combat_turn(ac, tmax, acted_before_enemy=acted_first, cap_fn=cap_fn)
+            if r["skip_attack"]:
+                card_dmg = 0
+            else:
+                card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"] + r["true_dmg"]
+            if r["pierce_def"]:
+                ac["_t14_pierce_def"] = True
+            if r["immobilize_now"]:
+                boss_stunned = True
+            if r["immobilize_next"]:
+                ctx["t14_stun_next"] = max(ctx.get("t14_stun_next", 0), 1)
+            if r["gif"] and not turn_image:
+                turn_image = r["gif"]
+            if r["logs"]:
+                txt = "\n".join(f"({c['username']}) {l}" for l in r["logs"])
+                notif = (notif + "\n" if notif else "") + txt
+            ac["t14_hp_mark"] = ac.get("current_hp", 0)
+    except Exception as e:
+        print(f"[T14] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+# Hook Raid Type-B (t7_jt_attack)
+_T14_PREV_JT_ATK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _T14_PREV_JT_ATK(c, ac, dmg, B, notes)
+    try:
+        if _t14_is(ac):
+            active = B.get("active") or []
+            ctx = _raid_spd_get_ctx(active, B)
+            tmax = int(B.get("max_hp", 100000) or 100000)
+            def cap_fn(amt, lbl):
+                applied, B["true_accum"], _ = apply_raid_true_damage(int(amt), B.get("true_accum", 0), B.get("true_cap", int(tmax * 0.5)), lbl)
+                return applied
+            acted_first = bool(ac.get("_t14_before_boss", True))
+            r = t14_combat_turn(ac, tmax, acted_before_enemy=acted_first, cap_fn=cap_fn)
+            if r["skip_attack"]:
+                dmg = 0
+            else:
+                dmg = int(dmg * r["multiplier"]) + r["bonus_dmg"] + r["true_dmg"]
+            if r["pierce_def"]:
+                ac["_t14_pierce_def"] = True
+            if r["immobilize_now"]:
+                if not B.get("ta_kiem_cc_immune"):
+                    B["stunned"] = True
+            if r["immobilize_next"]:
+                ctx["t14_stun_next"] = max(ctx.get("t14_stun_next", 0), 1)
+            if r["gif"] and not B.get("gif"):
+                B["gif"] = r["gif"]
+            notes.extend(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t14_hp_mark"] = ac.get("current_hp", 0)
+    except Exception as e:
+        print(f"[T14] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+# Hook Sau đòn Boss Raid: A.T Field / Thao túng kí ức / Vượt chiều không gian
+_T14_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _T14_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        is_skill = not _t12_is_normal_boss_attack(boss_log)
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            if not _t14_is(ac):
+                continue
+            mark = ac.pop("t14_hp_mark", None)
+            if mark is not None and ac.get("current_hp", mark) < mark:
+                lost = mark - ac["current_hp"]
+                actual = t14_defend_incoming(ac, lost, is_skill, extra, owner_tag=c["username"])
+                ac["current_hp"] = max(0, mark - actual)
+                _t14_check_berserk(ac, extra)
+    except Exception as e:
+        print(f"[T14] lỗi after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+# Hook Story
+_T14_PREV_STORY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _T14_PREV_STORY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if _t14_is(pc):
+            r = t14_combat_turn(pc, boss_max_hp, acted_before_enemy=True)
+            if r["skip_attack"]:
+                card_dmg = 0
+            else:
+                card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"] + r["true_dmg"]
+            if r["immobilize_now"] or r["immobilize_next"]:
+                stun = True
+            if _t14_is_invisible(pc) or (_t14_get_state(pc).get("dim_immune_turn")):
+                guard = True
+            gif = gif or r["gif"]
+            logs.extend(r["logs"])
+    except Exception as e:
+        print(f"[T14] lỗi story_apply: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+_T14_PREV_TAKE_DMG = eq_take_damage
+def eq_take_damage(card, dmg, logs=None, skill=False):
+    try:
+        if _t14_is(card) and int(dmg) > 0:
+            lg = logs if logs is not None else []
+            dmg = t14_defend_incoming(card, int(dmg), bool(skill), lg)
+            if dmg <= 0:
+                return
+    except Exception as e:
+        print(f"[T14] lỗi story_take_damage: {e}", flush=True)
+    return _T14_PREV_TAKE_DMG(card, dmg, logs, skill)
+
+# Hook Battle & PvP
+def _t14_duel_hook(card, actions, fr):
+    name = fr.f_code.co_name
+    loc = fr.f_locals
+    enemy, own_stun, own_lvl, opp_lvl = None, False, 1, 1
+    if name == "handle_battle" and loc.get("pc") is card:
+        enemy = loc.get("oc")
+        own_stun = bool(loc.get("stunned_pc"))
+        own_lvl = (loc.get("player") or {}).get("level", 1)
+        opp_lvl = loc.get("opp_level", 1)
+    elif name == "run_pvp_match":
+        if loc.get("cc") is card:
+            enemy = loc.get("tc")
+            own_stun = bool(loc.get("c_stunned"))
+            own_lvl = (loc.get("challenger") or {}).get("level", 1)
+            opp_lvl = (loc.get("target") or {}).get("level", 1)
+        elif loc.get("tc") is card:
+            enemy = loc.get("cc")
+            own_stun = bool(loc.get("t_stunned"))
+            own_lvl = (loc.get("target") or {}).get("level", 1)
+            opp_lvl = (loc.get("challenger") or {}).get("level", 1)
+    if enemy is None:
+        return
+    if own_stun and not _t14_is_invisible(card):
+        return
+    # Nếu bị chế ngự bởi #t14 Ace 2 từ lượt trước -> mất lượt tấn công (hoàn sát thương đánh thường vừa gây ra)
+    if card.get("t14_immobilize_turns", 0) > 0:
+        card["t14_immobilize_turns"] -= 1
+        enemy["current_hp"] = min(enemy.get("max_hp", enemy.get("hp", 999999)), enemy.get("current_hp", 0) + card.get("power", 0))
+        actions.append(f"🔱 **[Ngọn Giáo Hi Vọng — Chế Ngự]** **{card['name']}** bị bất động và không thể tấn công lượt này!")
+        return
+    if not _t14_is(card):
+        return
+    acted_first = get_effective_card_speed(card, own_lvl) >= get_effective_card_speed(enemy, opp_lvl)
+    tmax = int(enemy.get("max_hp") or enemy.get("hp") or 5000)
+    r = t14_combat_turn(card, tmax, acted_before_enemy=acted_first)
+    actions.extend(r["logs"])
+    if r["skip_attack"]:
+        # Hoàn sát thương đánh thường cơ bản vì Unit 01 đang tạm nghỉ
+        enemy["current_hp"] = min(tmax, enemy.get("current_hp", 0) + card.get("power", 0))
+    else:
+        extra = int(card.get("power", 0) * (r["multiplier"] - 1.0)) + r["bonus_dmg"] + r["true_dmg"]
+        if extra > 0 and enemy.get("current_hp", 0) > 0:
+            if r["pierce_def"]:
+                enemy["_t14_pierced"] = True
+            enemy["current_hp"] = max(0, enemy["current_hp"] - extra)
+    if r["immobilize_now"] or r["immobilize_next"]:
+        enemy["t14_immobilize_turns"] = max(enemy.get("t14_immobilize_turns", 0), 1)
+    if r["gif"] and not loc.get("turn_image") and globals().get("_FA_FRAME_OK"):
+        _fa_frame_write(fr, {"turn_image": r["gif"]})
+
+_T14_PREV_DUEL_DEF = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    out = _T14_PREV_DUEL_DEF(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if _t14_is(front) or front.get("t14_immobilize_turns", 0) > 0:
+            fr = _t14_sys._getframe(1)
+            try:
+                _t14_duel_hook(front, actions, fr)
+            finally:
+                del fr
+    except Exception as e:
+        print(f"[T14] lỗi duel_defend: {e}", flush=True)
+    return out
+
+_T14_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    try:
+        if _t14_is(card) and mark is not None and card.get("current_hp", mark) < mark:
+            if card.pop("_t14_pierced", False):
+                pass   # Bị xuyên phòng ngự bởi Hi vọng của nhân loại
+            else:
+                lost = mark - card["current_hp"]
+                is_sk = (incoming != base_power)
+                actual = t14_defend_incoming(card, lost, is_sk, logs)
+                card["current_hp"] = max(0, mark - actual)
+                _t14_check_berserk(card, logs)
+    except Exception as e:
+        print(f"[T14] lỗi gaia_post: {e}", flush=True)
+    return _T14_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+
+_T14_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _T14_PREV_RESET(c)
+    for card in c.get("team_cards", []):
+        for k in ("t14_state", "t14_hp_mark", "at_field_hp", "_t14_before_boss", "_t14_pierce_def", "t14_immobilize_turns"):
+            card.pop(k, None)
+
+_T14_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t14_is(target_card) and not target_card.get("erased_skill"):
+        pool = [("t14_at", "Trường Lực A.T")]
+        if target_card.get("is_ace2"):
+            pool += [("t14_humanity", "Hi Vọng Của Nhân Loại"), ("t14_hope", "Ngọn Giáo Hi Vọng"),
+                     ("t14_memory", "Thao Túng Kí Ức"), ("t14_dim", "Vượt Chiều Không Gian")]
+        else:
+            pool += [("t14_berserk", "Điên Loạn"), ("t14_slam", "Hard Slam"),
+                     ("t14_pilot", "I'm the unit 01 pilot!"), ("t14_cantdo", "I can't do it..")]
+        key, name = _t14_rand.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _T14_PREV_ERASE(target_card)
+
+
+# ---------------- /t translate, /evol, /check CHO #t14 EVANGELION – UNIT 01 ----------------
+_T14_PREV_TRANSLATE = handle_translate_shard
+async def handle_translate_shard(ctx_or_interaction, loai_shard: str = "seiki"):
+    key = str(loai_shard or "").lower().strip().replace("#", "").replace(" ", "")
+    if key not in T14_SHARD_ALIASES:
+        return await _T14_PREV_TRANSLATE(ctx_or_interaction, loai_shard)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    shards = player.setdefault("shards", {})
+    cur = int(shards.get("unit01", 0) or 0)
+    card = CARDS_DATA["t14"]
+    if cur < T14_SHARDS_UNLOCK:
+        msg = f"❌ **Không đủ mảnh!** Bạn có **{cur}/{T14_SHARDS_UNLOCK} Unit 01 Shards** *(rơi từ Boss Evangelion – Unit 01)*."
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return
+    shards["unit01"] = cur - T14_SHARDS_UNLOCK
+    unl = player.setdefault("unlocked_cards", [])
+    if "t14" not in unl:
+        unl.append("t14")
+    inv = player.setdefault("inventory", {})
+    inv["t14"] = inv.get("t14", 0) + 1
+    save_player(player)
+    embed = discord.Embed(
+        title="🤖 QUY ĐỔI THÀNH CÔNG: EVANGELION – UNIT 01 (#t14)!",
+        description=(
+            f"✨ **Chúc mừng {user.mention}!** Bạn đã dung hợp **{T14_SHARDS_UNLOCK} Unit 01 Shards**!\n\n"
+            f"🎴 **THẺ NHẬN ĐƯỢC:** **[T] #t14 Evangelion – Unit 01**\n"
+            f"• ⚔️ ATK **{card['power']:,}** | ❤️ HP **{card['hp']:,}** | ⚡ SPD **{T14_BASE_SPEED:,}**\n"
+            f"• 🔷 **Trường lực A.T:** Khiên **30% HP gốc** (-20% ST thường, -10% skill, miễn làm chậm, hồi sau 3 lượt)\n"
+            f"• 🩸 **Điên loạn (<45% HP):** Tắt A.T, **+175% ST thường**, **+50% SPD**, **+5% tỉ lệ kích skill**\n"
+            f"• 💥 **Hard Slam (25%, max 1):** Gây ×2 sát thương\n"
+            f"• ⚡ **\"I'm the unit 01 pilot!\" (25%, max 1):** +20% SPD, +5% ST skill, +15% ST thường trong 2 turn\n"
+            f"• 🔥 **\"I can't do it..\" (15%, max 1):** Nghỉ 2 turn → sống sót đòn kế cộng thêm **+3× ST chí mạng**\n\n"
+            f"📦 **Mảnh còn lại:** `{shards['unit01']}` | 🎒 **Kho thẻ:** `{inv['t14']}` lá"
+        ),
+        color=0x7C3AED,
+    )
+    embed.set_image(url=T14_CARD_GIF)
+    embed.set_footer(text="Dùng /team add id_the:t14 để đưa Unit 01 vào đội hình • /evol t14 để thức tỉnh Ace 2!")
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed)
+    else:
+        await ctx_or_interaction.send(embed=embed)
+
+
+def execute_unit01_ace2(player):
+    if is_card_ace2(player, "t14"):
+        return False, "⚠️ **[#t14] Evangelion – Unit 01** đã đạt **Ace 2 ⭐⭐ — Ngọn Thương Của Nhân Loại** từ trước rồi!", None
+    if not is_card_unlocked(player, "t14") and player.get("inventory", {}).get("t14", 0) <= 0:
+        return False, (
+            f"❌ **Bạn chưa mở khóa thẻ [#t14] Evangelion – Unit 01 (Ace 1)!**\n"
+            f"• Thu thập **{T14_SHARDS_UNLOCK} Unit 01 Shards** rồi dùng `/t translate loai_shard:unit01` trước."
+        ), None
+    prestige = int(player.get("prestige", 0) or 0)
+    shards = player.setdefault("shards", {})
+    items = player.setdefault("items", {})
+    cur_s = int(shards.get("unit01", 0) or 0)
+    cur_lg = int(items.get("thuong_longinus", 0) or 0)
+    missing = []
+    if prestige < T14_ACE2_PRESTIGE:
+        missing.append(f"• 👑 Prestige {T14_ACE2_PRESTIGE}+ — *Grow Up* (hiện tại: `P{prestige}`)")
+    if cur_s < T14_SHARDS_ACE2:
+        missing.append(f"• 🤖 Unit 01 Shards: `{cur_s}/{T14_SHARDS_ACE2}`")
+    if cur_lg < 1:
+        missing.append(f"• 🔱 Thương Longinus: `{cur_lg}/1` *(rơi từ Boss Evangelion – Unit 01)*")
+    if missing:
+        return False, "❌ **Chưa đủ điều kiện tiến hóa [#t14] Unit 01 Ace 2 (Ngọn Thương Của Nhân Loại)!**\n" + "\n".join(missing), None
+    shards["unit01"] = cur_s - T14_SHARDS_ACE2
+    items["thuong_longinus"] = cur_lg - 1
+    player.setdefault("evolutions", {})["t14"] = 2
+    save_player(player)
+    embed = discord.Embed(
+        title="🌟 TIẾN HÓA THÀNH CÔNG: [#t14] EVANGELION – UNIT 01 — NGỌN THƯƠNG CỦA NHÂN LOẠI (ACE 2 ⭐⭐)!",
+        description=(
+            "🔱 **GROW UP — NGỌN THƯƠNG CỦA NHÂN LOẠI THỨC TỈNH:**\n\n"
+            "• 🔷 **Trường lực A.T (Nâng cấp):** Khiên **35% máu gốc**, giảm **25% ST thường** & **15% ST skill**, miễn chậm, hồi sau **3 lượt**!\n"
+            "• ✨ **Hi vọng của nhân loại (Passive 2):** Mọi kỹ năng **bỏ qua phòng ngự**!\n"
+            "• 🔱 **Ngọn giáo hi vọng (25%, tối đa 2 lần):** ×2.2 sát thương + **25% chế ngự** khiến đối phương bất động 1 turn trọn vẹn!\n"
+            "• 👻 **Thao túng kí ức (15%, tối đa 1 lần):** Vô hình trong **2 turn**, miễn sát thương & hiệu ứng!\n"
+            "• 🌀 **Vượt chiều không gian (20%, tối đa 2 lần):** Gây **25% sát thương chuẩn** + **×2.2 sát thương**; kích trước địch → **miễn đòn địch lượt đó**!\n\n"
+            f"📉 **Chi phí:** {T14_SHARDS_ACE2} Unit 01 Shards (còn `{shards['unit01']}`) + 1 Thương Longinus (còn `{items['thuong_longinus']}`)\n"
+            "💪 **Buff Ace 2:** +300 ATK | +300 HP | +100 SPD vĩnh viễn!"
+        ),
+        color=0xEC4899,
+    )
+    embed.set_image(url=T14_EVOL_GIF)
+    embed.set_footer(text="Touhou Evolution System • Unit 01 Ace 2 Activated • Card ID #t14")
+    return True, "", embed
+
+
+_T14_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower().replace("#", "").replace(" ", "") in T14_SHARD_ALIASES:
+        return execute_unit01_ace2(player)
+    return _T14_PREV_EXEC_EVOL(player, cid)
+
+
+_T14_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t14" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        items = player.get("items", {}) or {}
+        prestige = int(player.get("prestige", 0) or 0)
+        own = is_card_unlocked(player, "t14") or inv.get("t14", 0) > 0
+        have_s = int(shards.get("unit01", 0) or 0)
+        have_lg = int(items.get("thuong_longinus", 0) or 0)
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t14] Evangelion – Unit 01 (Ace 1)"),
+            _rq(prestige >= T14_ACE2_PRESTIGE, f"Prestige {T14_ACE2_PRESTIGE}+ — Grow Up (hiện tại P{prestige})"),
+            _rq(have_s >= T14_SHARDS_ACE2, f"Unit 01 Shards: {have_s}/{T14_SHARDS_ACE2}"),
+            _rq(have_lg >= 1, f"Thương Longinus 🔱: {have_lg}/1"),
+        ]
+        if _raw_ace2(player, "t14"):
+            return rows, ("done" if is_card_ace2(player, "t14") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _T14_PREV_EVOL_REQ(player, key, stage)
+
+
+class Unit01CardView(discord.ui.View):
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.back_index = back_index
+        self.show_ace = show_ace
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        if self.show_ace:
+            toggle = discord.ui.Button(label="⭐ Xem Bản Ace 1", style=discord.ButtonStyle.secondary, emoji="🔄", row=0)
+        else:
+            toggle = discord.ui.Button(label="🌟 Xem Ace 2 (Ngọn Thương)", style=discord.ButtonStyle.success, emoji="🔱", row=0)
+        toggle.callback = self.on_toggle
+        self.add_item(toggle)
+        back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
+        back.callback = self.on_back
+        self.add_item(back)
+
+    def get_embed(self):
+        card = CARDS_DATA["t14"]
+        player = get_player(self.user_id) if self.user_id else None
+        lvl = player.get("level", 1) if player else 1
+        owned = player.get("inventory", {}).get("t14", 0) if player else 0
+        shards = player.get("shards", {}).get("unit01", 0) if player else 0
+        longinus = player.get("items", {}).get("thuong_longinus", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = card["power"] + (ACE_POWER_BUFF if ace else 0)
+        hp = card["hp"] + (ACE_HP_BUFF if ace else 0)
+        spd_base = get_card_speed("t14", 1, evo)
+        spd_team = get_card_speed("t14", lvl, evo)
+        embed = discord.Embed(
+            title="🌟 [Ace 2 ⭐⭐] #t14 EVANGELION – UNIT 01 — NGỌN THƯƠNG CỦA NHÂN LOẠI" if ace else "🤖 [THẺ ĐẶC BIỆT NHÓM T] #t14 EVANGELION – UNIT 01",
+            description=(
+                "🔱 **Đang xem: ACE 2 ⭐⭐ — Ngọn Thương Của Nhân Loại** *(+300 ATK / +300 HP / +100 SPD)*\n"
+                f"👑 Yêu cầu tiến hóa: **Prestige {T14_ACE2_PRESTIGE}+ (Grow Up)** + **{T14_SHARDS_ACE2} Unit 01 Shards** + **1 Thương Longinus** (`/evol t14`)"
+                if ace else
+                f"✨ Mở khóa bằng **{T14_SHARDS_UNLOCK} Unit 01 Shards** (`/t translate loai_shard:unit01`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐ — Ngọn Thương Của Nhân Loại!**"
+            ),
+            color=0xEC4899 if ace else 0x7C3AED,
+        )
+        embed.set_image(url=T14_EVOL_GIF if ace else T14_CARD_GIF)
+        embed.add_field(
+            name="⚔️ SỨC MẠNH & CHỈ SỐ:",
+            value=(
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_base:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_team:,}` SPD"
+            ),
+            inline=False,
+        )
+        if not ace:
+            embed.add_field(
+                name="🤖 NỘI TẠI & KỸ NĂNG (ACE 1):",
+                value=(
+                    "• 🔷 **Trường lực A.T:** Lớp màng năng lượng **30% HP gốc**, giảm **20% ST đánh thường** & **10% ST skill**, miễn nhiễm làm chậm; vỡ thì phục hồi sau **3 lượt**.\n"
+                    "• 🩸 **Điên loạn (<45% HP):** Tự tắt A.T Field, tăng **+175% ST đánh thường**, **+50% SPD** và **+5% tỉ lệ kích skill**.\n"
+                    "• 💥 **Hard Slam (25%, tối đa 1 lần):** Nhảy lên cao đáp xuống mục tiêu gây **×2.0 sát thương**.\n"
+                    "• ⚡ **\"I'm the unit 01 pilot!\" (25%, tối đa 1 lần):** Tăng **+20% SPD**, **+5% ST skill** & **+15% ST đánh thường** trong **2 turn**.\n"
+                    "• 🔥 **\"I can't do it..\" (15%, tối đa 1 lần):** Tạm ngừng chiến đấu trong **2 turn**; nếu sống sót, đòn kế tiếp *(thường hoặc skill)* cộng thêm **+3× sát thương chí mạng** (*\"But I want to be a pilot!\"*)."
+                ),
+                inline=False,
+            )
+        else:
+            embed.add_field(
+                name="🔱 NỘI TẠI & KỸ NĂNG (ACE 2 — NGỌN THƯƠNG CỦA NHÂN LOẠI):",
+                value=(
+                    "• 🔷 **Trường lực A.T:** Lớp màng năng lượng **35% HP gốc**, giảm **25% ST đánh thường** & **15% ST skill**, miễn nhiễm làm chậm; vỡ thì phục hồi sau **3 lượt**.\n"
+                    "• ✨ **Hi vọng của nhân loại:** Mọi kỹ năng **bỏ qua phòng ngự**.\n"
+                    "• 🔱 **Ngọn giáo hi vọng (25%, tối đa 2 lần):** Gây **×2.2 sát thương**, **25%** tỉ lệ chế ngự khiến đối phương bất động **1 turn**.\n"
+                    "• 👻 **Thao túng kí ức (15%, tối đa 1 lần):** Trở nên **vô hình trong 2 turn**, không nhận sát thương hay hiệu ứng.\n"
+                    "• 🌀 **Vượt chiều không gian (20%, tối đa 2 lần):** Đâm từ sau mục tiêu gây **25% sát thương chuẩn** + **×2.2 sát thương**; nếu kích hoạt trước kẻ thù → **miễn nhiễm đòn đánh của kẻ thù lượt đó**."
+                ),
+                inline=False,
+            )
+        embed.set_footer(text=f"Sở hữu: {owned} lá • Unit 01 Shards: {shards} • Thương Longinus: {longinus}")
+        return embed
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
+
+    async def on_back(self, interaction: discord.Interaction):
+        v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
+        await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
+
+
+_T14_PREV_CHECK = handle_check_character
+async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
+    s = str(nhan_vat or "").strip().lower().replace("#", "").replace(" ", "")
+    if s in T14_SHARD_ALIASES:
+        user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+        uv = Unit01CardView(user.id, 0)
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            await ctx_or_interaction.response.send_message(embed=uv.get_embed(), view=uv)
+        else:
+            await ctx_or_interaction.send(embed=uv.get_embed(), view=uv)
+        return
+    return await _T14_PREV_CHECK(ctx_or_interaction, nhan_vat)
+
+# ===================== HẾT KHỐI THẺ #t14 EVANGELION – UNIT 01 =====================
 
 import sys
 
