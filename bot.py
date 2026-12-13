@@ -454,7 +454,7 @@ CARDS_DATA = {
         "rank": "T",
         "power": 780,
         "hp": 7700,
-        "image": "https://media.discordapp.net/attachments/1543072032034521228/1555151435237294090/image.png?backend=b2&ex=6abf7b23&is=6abe29a3&hm=046b321ed799b1a5c6266bb195b80de0a345c35fdeb75211aef98176ab00e12a&=&format=webp&quality=lossless",
+        "image": "https://media.discordapp.net/attachments/1527157582115111077/1581536378791927848/image.png?ex=6b1f7808&is=6b1e2688&hm=a350dc61bf8f493e1a607d1defd5712d8b9c0d9fb72b9e39fb751619d7e18bc2&format=webp&quality=lossless",
         "passive": {
             "name": "True vampire",
             "chance": 1.0,
@@ -33052,6 +33052,7 @@ T_CARD_BUTTONS = [
     ("t10", "#t10 Yuta",     "💍", "YutaCardView"),
     ("t11", "#t11 Allain",   "⚔️", "AllainCardView"),
     ("t12", "#t12 Hero of Ice", "❄️", "HeroOfIceCardView"),
+    ("t14", "#t14 Unit 01",  "🤖", "Unit01CardView"),
 ]
 T_CARD_PER_PAGE = 5      # 5 thẻ T / trang (tối đa 6, đừng đặt lớn hơn vì Discord chỉ cho 5 nút / hàng)
 
