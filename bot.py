@@ -8900,7 +8900,7 @@ def resolve_evol_target(raw):
         return "required"
     if compact in ("18a3", "sakuya3", "ace3", "sakuyaace3", "sakuya_ace3") or ("sakuya" in compact and "ace3" in compact):
         return "18a3"
-    if compact in ("t1", "t3", "t5", "t7"):
+    if compact in EVOL_ORDER:
         return compact
     if compact.isdigit():                      # số = ID HIỂN THỊ
         internal = DISPLAY_TO_INTERNAL.get(int(compact))
@@ -9079,12 +9079,33 @@ class EvolRequiredView(discord.ui.View):
         self.add_item(b_jump)
 
         if self.show_jump:
-            opts = []
-            for i, k in enumerate(EVOL_ORDER):
-                opts.append(discord.SelectOption(label=f"{evol_tag(k)} {evol_name(k)}"[:100], value=str(i), default=(i == self.idx)))
-            sel = discord.ui.Select(placeholder="# Chọn nhân vật muốn xem...", options=opts, row=2)
-            sel.callback = self.on_select
-            self.add_item(sel)
+            # Discord giới hạn tối đa 25 option / Select -> tách nhóm Thẻ thường & Thẻ T (tự động chia nhỏ <=25 nếu tăng thêm)
+            indexed = list(enumerate(EVOL_ORDER))
+            norm_items = [(i, k) for i, k in indexed if isinstance(k, int)]
+            t_items = [(i, k) for i, k in indexed if not isinstance(k, int)]
+            groups = []
+            if norm_items and t_items and len(norm_items) <= 25 and len(t_items) <= 25:
+                groups = [
+                    (f"🔽 Nhảy nhanh: Thẻ thường ({len(norm_items)} thẻ)...", norm_items),
+                    (f"🔽 Nhảy nhanh: Thẻ Đặc Biệt T ({len(t_items)} thẻ)...", t_items),
+                ]
+            else:
+                for gi in range(0, len(indexed), 25):
+                    chunk = indexed[gi:gi + 25]
+                    if chunk:
+                        groups.append((f"🔽 Nhảy nhanh: Nhóm {gi // 25 + 1} ({gi + 1}-{gi + len(chunk)})...", chunk))
+            for r_off, (ph, grp) in enumerate(groups[:3]):
+                opts = [
+                    discord.SelectOption(
+                        label=f"{evol_tag(k)} {evol_name(k)}"[:100],
+                        value=str(i),
+                        default=(i == self.idx),
+                    )
+                    for i, k in grp
+                ]
+                sel = discord.ui.Select(placeholder=ph[:150], options=opts, row=2 + r_off)
+                sel.callback = self.on_select
+                self.add_item(sel)
 
     def _embed(self):
         player = get_player(self.user_id)
@@ -9120,8 +9141,13 @@ class EvolRequiredView(discord.ui.View):
         await self._refresh(interaction)
 
     async def on_select(self, interaction: discord.Interaction):
-        self.idx = int(interaction.data["values"][0])
-        self.stage = 1
+        try:
+            picked = int(interaction.data["values"][0])
+            if 0 <= picked < len(EVOL_ORDER):
+                self.idx = picked
+                self.stage = 1
+        except Exception:
+            pass
         await self._refresh(interaction)
 
 
@@ -10661,8 +10687,10 @@ class CharacterCheckView(discord.ui.View):
 
         has_ace_ids = (4, 9, 12, 13, 15, 17, 18, 19, 21, 22, 23, 24, 30, 32, 33)
         in_t_mode = (self.show_t1 or self.show_t2 or self.show_t3 or self.show_t4)
-        half = (len(CARD_ORDER) + 1) // 2
-        for gi, group in enumerate([CARD_ORDER[:half], CARD_ORDER[half:]]):
+        half = min(25, (len(CARD_ORDER) + 1) // 2)
+        for gi, group in enumerate([CARD_ORDER[:half], CARD_ORDER[half:half + 25]]):
+            if not group:
+                continue
             opts = []
             for i in group:
                 c = CARDS_DATA[i]
@@ -15096,7 +15124,10 @@ async def handle_token_shop(ctx_or_interaction):
             f"🪭 **4. Bảo Vật Quạt Giấy Yukari — 600 Tokens / 1 Cái**\n"
             f"   └ *Vật phẩm dùng để tiến hóa [#04] Yukari Yakumo lên Ace 2 ⭐⭐*\n"
             f"💎 **5. Crystal — 25 Tokens / 1 Viên**\n"
-            f"   └ *Gom 10 Crystal dùng `/crystal` đổi 1 Vé Allies*\n"
+            f"   └ *Gom 10 Crystal dùng `/crystal` đổi 1 Vé Allies*\n\n"
+            f"⚡ **6. Đồng Minh Độc Quyền: Ultra Man (Tiga) [Tanker] — 1,300 Tokens**\n"
+            f"   └ *6,000 HP | 180 ATK • Kích hoạt Turn 1 • Color Time (Đèn Xanh/Đỏ) • Ultra Slash / Ultra Beam / Sky Form*\n"
+            f"   └ *Chỉ có thể nhận tại `/token` — xem chi tiết & trang bị tại `/allies view` & `/allies info`*\n"
         ),
         color=0xF43F5E
     )
@@ -23375,11 +23406,17 @@ ALLY_GIF_SAW = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/0a
 ALLY_GIF_ESDEATH = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/6c/1a/lMOj6HXcgnZkGxRLWiXb.gif"
 ALLY_GIF_WEISS   = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/68/8f/YGsKtEcFtCj6mxaUrjU.gif"
 ALLY_GIF_MAHA    = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/8e/ed/za0IFYti4NLU355A.gif"
+ALLY_GIF_ULTRAMAN   = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/e0/85/bBq6ruZaIdIMFv44.gif"
+ALLY_GIF_TIGA_RED   = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/da/bc/vJd2CJN0.gif"
+ALLY_GIF_TIGA_SLASH = "https://static2.klipy.com/ii/a8ada81afc59159ea5c8927feffa2e31/85/08/oSzA2TQYKRvZhYZnab.gif"
+ALLY_GIF_TIGA_BEAM  = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/c1/26/L590X24jOiVkUMvaYJ9.gif"
+ALLY_GIF_TIGA_SKY   = "https://static2.klipy.com/ii/c3a19a0b747a76e98651f2b9a3cca5ff/06/1f/LizeKciL.gif"
+ULTRAMAN_TOKEN_PRICE = 1300
 
 ALLY_DATA = {
     "s1": {
         "id": "s1", "name": "Leaf – Mary Sue", "role": "sp", "role_tag": "[Sp] Hậu phương",
-        "emoji": "🏹", "color": 0x22C55E, "gif": ALLY_GIF_LEAF, "base_atk": 150, "base_hp": 0,
+        "emoji": "🏹", "color": 0x22C55E, "gif": ALLY_GIF_LEAF, "base_atk": 180, "base_hp": 0,
         "role_desc": "Đứng hậu phương, không nhận buff máu, không bị đánh. Rút lui khi cả 3 lá của bạn tử trận.",
         "skills": (
             "🏹 **Light Arrows (30%, tối đa 2 lần):** phóng vạn quang tên gây **×1.5 sát thương gốc** của Leaf.\n"
@@ -23404,8 +23441,22 @@ ALLY_DATA = {
             "❄️ **Mahapadma (25%, tối đa 1 lần):** Đóng băng không-thời gian khiến kẻ địch bị **stun 1 turn** (mất lượt hoàn toàn)."
         ),
     },
+    "s4": {
+        "id": "s4", "name": "Ultra Man (Tiga)", "role": "tank", "role_tag": "[Tanker]",
+        "emoji": "⚡", "color": 0xEF4444, "gif": ALLY_GIF_ULTRAMAN, "base_atk": 180, "base_hp": 6000,
+        "token_only": True, "token_price": ULTRAMAN_TOKEN_PRICE,
+        "role_desc": "Kích hoạt ngay Turn 1, đứng trước tiền tuyến gánh trọn sát thương. Nhận 50% buff lv / vũ khí / giáp. Độc quyền mua tại /token (1,300 Tokens).",
+        "skills": (
+            "🟢 **Passive — Color Time (Đèn Xanh • 2 lượt đầu & HP > 40%):** Nhận **+15% Phòng thủ (DEF)** và **+10% Kháng hiệu ứng**.\n"
+            "🔴 **Passive — Color Time (Đèn Đỏ / Power Type • Từ lượt 3 HOẶC HP < 40%):** Nhận **+30% Sát thương đánh thường** (quyết tử), nhưng mỗi cuối lượt tự mất **2% HP tối đa**.\n"
+            "💿 **Ultra Slash (25%, tối đa 2 lần):** Phóng lưỡi cưa ánh sáng gây **×2.5 sát thương**.\n"
+            "💥 **Ultra Beam (25%, tối đa 1 lần):** Bắn tia beam gây **×3.0 sát thương** (**×3.5** khi ở trạng thái **Power Type / Đèn Đỏ**).\n"
+            "💨 **Sky Form (40%, tối đa 1 lần):** Chuyển sang dạng tốc độ trong **1 turn** (+25% SPD), gây **×1.5 sát thương**."
+        ),
+    },
 }
-ALLY_ORDER = ["s1", "s2", "s3"]
+ALLY_ORDER = ["s1", "s2", "s3", "s4"]
+ALLY_PULL_POOL = [aid for aid in ALLY_ORDER if not ALLY_DATA[aid].get("token_only")]
 
 ITEMS_DATABASE["crystal"] = {
     "id": "crystal", "name": "Crystal 💎", "usable": False, "tradeable": True,
@@ -23415,8 +23466,27 @@ ITEMS_DATABASE["crystal"] = {
 
 # ---------------------------- LÕI ĐỒNG MINH ----------------------------
 def _al_new_state():
-    return {"arrows": 0, "heal": 0, "emperor": 0, "saw": 0, "shield": 0, "shield_turns": 0, "bleed": [],
-            "weiss": 0, "maha": 0, "freeze_turns": 0, "freeze_chance": 0.0}
+    return {
+        "arrows": 0, "heal": 0, "emperor": 0, "saw": 0, "shield": 0, "shield_turns": 0, "bleed": [],
+        "weiss": 0, "maha": 0, "freeze_turns": 0, "freeze_chance": 0.0,
+        # Ultra Man (Tiga) — s4
+        "turns": 0, "red_light": False, "red_announced": False,
+        "ultra_slash": 0, "ultra_beam": 0, "sky_form": 0, "sky_turns": 0,
+    }
+
+def _al_tiga_is_red(al) -> bool:
+    """Color Time: Đèn Đỏ từ lượt thứ 3 trở đi HOẶC khi HP dưới 40%."""
+    if not al or al.get("id") != "s4":
+        return False
+    st = al.get("st") or {}
+    if st.get("red_light"):
+        return True
+    if int(st.get("turns", 0)) >= 3:
+        return True
+    mx = int(al.get("max_hp", 0) or 0)
+    if mx > 0 and int(al.get("hp", 0) or 0) < int(mx * 0.40):
+        return True
+    return False
 
 def ally_reset(al):
     al["hp"] = al["max_hp"]
@@ -23447,6 +23517,99 @@ def ally_turn(al, front, tmax, tname, logs, cap_fn=None):
                 logs.append(f"🛡️ {nm}: khiên năng lượng đã tan biến!")
         if role == "tank" and al["hp"] <= 0:
             return 0, None
+        # ==================== ULTRA MAN (TIGA) — s4 ====================
+        if al.get("id") == "s4":
+            st["turns"] = int(st.get("turns", 0)) + 1
+            if st.get("sky_turns", 0) > 0:
+                st["sky_turns"] -= 1
+            if st["turns"] == 1:
+                logs.append(f"⚡ {nm} xuất trận ngay **Turn 1**! *[Color Time: 🟢 Đèn Xanh — +15% DEF, +10% Kháng hiệu ứng]*")
+
+            is_red = _al_tiga_is_red(al)
+            if is_red:
+                st["red_light"] = True
+                if not st.get("red_announced"):
+                    st["red_announced"] = True
+                    gif = ALLY_GIF_TIGA_RED
+                    reason = "Từ lượt thứ 3 trở đi" if st["turns"] >= 3 else "HP dưới 40%"
+                    logs.append(
+                        f"🔴🚨 {nm} **[Color Time — ĐÈN ĐỎ ({reason})!]** Đèn nhấp nháy báo động! "
+                        f"**+30% Sát thương đánh thường (quyết tử • Power Type)**, tự mất **2% HP tối đa** mỗi cuối lượt!"
+                    )
+            else:
+                # Đèn Xanh: +10% Kháng hiệu ứng (giải trừ hiệu ứng bất lợi đang bám trên tiền tuyến)
+                if front is not None:
+                    has_debuff = any(
+                        float(front.get(k, 0) or 0) > 0
+                        for k in ("esdeath_stun_turns", "esdeath_freeze_turns", "u01_bleed_turns",
+                                  "pat_spd_debuff", "cirno_spd_debuff", "fateria_spd_debuff",
+                                  "kisami_spd_debuff", "t12_spd_debuff", "spd_debuff_pct")
+                    )
+                    if has_debuff and _al_rand.random() < 0.10:
+                        for dk in ("esdeath_stun_turns", "esdeath_freeze_turns", "u01_bleed_turns",
+                                   "pat_spd_debuff", "cirno_spd_debuff", "fateria_spd_debuff",
+                                   "kisami_spd_debuff", "t12_spd_debuff", "spd_debuff_pct"):
+                            if dk in front:
+                                front[dk] = 0
+                        logs.append(f"🟢🛡️ {nm} **[Đèn Xanh +10% Kháng hiệu ứng]** kháng & giải trừ hiệu ứng bất lợi!")
+
+            atk = int(al["atk"])
+            tiga_opts = []
+            if st.get("ultra_slash", 0) < 2:
+                tiga_opts.append(("ultra_slash", 0.25))
+            if st.get("ultra_beam", 0) < 1:
+                tiga_opts.append(("ultra_beam", 0.25))
+            if st.get("sky_form", 0) < 1:
+                tiga_opts.append(("sky_form", 0.40))
+            _al_rand.shuffle(tiga_opts)
+
+            used_skill = False
+            base = atk
+            for sk_k, sk_ch in tiga_opts:
+                if _al_rand.random() >= sk_ch:
+                    continue
+                used_skill = True
+                if sk_k == "ultra_slash":
+                    st["ultra_slash"] = st.get("ultra_slash", 0) + 1
+                    base = int(atk * 2.5)
+                    gif = ALLY_GIF_TIGA_SLASH
+                    logs.append(f"💿⚡ {nm} tung **Ultra Slash**! Phóng lưỡi cưa ánh sáng ×2.5 = **{base:,} DMG** ({st['ultra_slash']}/2)")
+                elif sk_k == "ultra_beam":
+                    st["ultra_beam"] = st.get("ultra_beam", 0) + 1
+                    mult = 3.5 if is_red else 3.0
+                    base = int(atk * mult)
+                    gif = ALLY_GIF_TIGA_BEAM
+                    pt_tag = " *(Power Type ×3.5!)*" if is_red else " *(×3.0)*"
+                    logs.append(f"💥⚡ {nm} khai hỏa **Ultra Beam**{pt_tag}! Gây **{base:,} DMG** ({st['ultra_beam']}/1)")
+                elif sk_k == "sky_form":
+                    st["sky_form"] = st.get("sky_form", 0) + 1
+                    st["sky_turns"] = 1
+                    base = int(atk * 1.5)
+                    gif = ALLY_GIF_TIGA_SKY
+                    logs.append(f"💨⚡ {nm} chuyển đổi **Sky Form**! Dạng tốc độ trong 1 turn (+25% SPD), gây ×1.5 = **{base:,} DMG** ({st['sky_form']}/1)")
+                break
+
+            if not used_skill:
+                if is_red:
+                    base = int(atk * 1.30)
+                    logs.append(f"🔴🗡️ {nm} **[Đèn Đỏ +30% ST thường]** đánh phụ trợ **{base:,} DMG** lên {tname}")
+                else:
+                    base = atk
+                    logs.append(f"🗡️ {nm} đánh phụ trợ **{base:,} DMG** lên {tname}")
+            dmg += base
+
+            # Cuối lượt Đèn Đỏ: tự mất 2% HP tối đa do cạn kiệt năng lượng
+            if is_red and al["hp"] > 0:
+                drain = max(1, int(al["max_hp"] * 0.02))
+                al["hp"] = max(0, al["hp"] - drain)
+                if al["hp"] <= 0:
+                    logs.append(f"🔴💔 {nm} **[Color Time — Cạn kiệt năng lượng]** mất **{drain:,} HP** (2% Max HP) và **rút lui khỏi chiến trường**!")
+                else:
+                    logs.append(f"🔴⚠️ {nm} **[Color Time — Đèn Đỏ]** tự mất **{drain:,} HP** (2% Max HP • còn {al['hp']:,}/{al['max_hp']:,} HP)")
+                if not gif:
+                    gif = ALLY_GIF_TIGA_RED
+            return dmg, gif
+
         if st["bleed"]:
             n = len(st["bleed"])
             amt = cap(int(tmax * 0.01 * n), "Chảy máu (Chainsaw)")
@@ -23541,6 +23704,13 @@ def ally_absorb(al, dmg, logs=None):
             return dmg
         st = al["st"]
         nm = f"[Đồng minh] {al['name']}"
+        # Ultra Man (Tiga) — Passive Color Time: Đèn Xanh (+15% DEF)
+        is_tiga = (al.get("id") == "s4")
+        if is_tiga and not _al_tiga_is_red(al):
+            reduced = max(1, int(dmg * 0.85))
+            if logs is not None and reduced < dmg:
+                logs.append(f"🟢🛡️ {nm} **[Color Time — Đèn Xanh +15% DEF]** giảm sát thương từ {dmg:,} còn **{reduced:,} DMG**!")
+            dmg = reduced
         if st["shield"] > 0:
             take = min(dmg, st["shield"])
             st["shield"] -= take
@@ -23553,6 +23723,11 @@ def ally_absorb(al, dmg, logs=None):
             dmg -= take
             if logs is not None:
                 logs.append(f"🛡️ {nm} tank **{take:,} DMG**" + (" rồi **bị đánh bại**!" if al["hp"] <= 0 else f" (còn {al['hp']:,}/{al['max_hp']:,} HP)"))
+        # Kiểm tra tụt dưới 40% HP -> kích hoạt Đèn Đỏ ngay!
+        if is_tiga and al["hp"] > 0 and not st.get("red_light") and al["max_hp"] > 0 and al["hp"] < int(al["max_hp"] * 0.40):
+            st["red_light"] = True
+            if logs is not None:
+                logs.append(f"🔴🚨 {nm} **[Color Time — ĐÈN ĐỎ!]** HP xuống dưới 40%! Báo động nhấp nháy — **+30% ST thường (Power Type)**!")
         return dmg
     except Exception as e:
         print(f"[ALLY] lỗi absorb: {e}", flush=True)
@@ -23837,7 +24012,7 @@ async def handle_allies_pull(ctx_or_interaction, so_luong: int = 1):
     for _ in range(n):
         r = _al_rand.random()
         if r < ALLY_RATE_ALLY:
-            aid = _al_rand.choice(ALLY_ORDER)
+            aid = _al_rand.choice(ALLY_PULL_POOL)
             d = ALLY_DATA[aid]
             dup = owned.get(aid, 0) > 0
             owned[aid] = owned.get(aid, 0) + 1
@@ -23877,7 +24052,8 @@ async def handle_allies_view(ctx_or_interaction):
             hp_txt = f" | ❤️ {b['max_hp']:,}" if b["role"] == "tank" else ""
             lines.append(f"✅ {d['emoji']} **#{aid} {d['name']}** {d['role_tag']} ×{cnt}{' ⭐ **(ĐANG TRANG BỊ)**' if eq == aid else ''}\n   └ ⚔️ {b['atk']:,}{hp_txt}")
         else:
-            lines.append(f"🔒 `#{aid}` {d['name']} {d['role_tag']} *(Chưa có)*")
+            lock_note = f"*(Độc quyền `/token` — {d.get('token_price', ULTRAMAN_TOKEN_PRICE):,} Tokens)*" if d.get("token_only") else "*(Chưa có)*"
+            lines.append(f"🔒 `#{aid}` {d['name']} {d['role_tag']} {lock_note}")
     embed = discord.Embed(
         title=f"🤝 BỘ SƯU TẬP ĐỒNG MINH ({sum(1 for a in ALLY_ORDER if owned.get(a, 0) > 0)}/{len(ALLY_ORDER)})",
         description="\n".join(lines), color=0x8B5CF6)
@@ -23903,8 +24079,9 @@ def ally_info_embed(player: dict, idx: int):
         f"• Gốc: ⚔️ **{d['base_atk']:,} ATK**{base_hp}\n"
         f"• Của bạn (+50% buff lv/vũ khí" + ("/giáp" if d["role"] == "tank" else "") + f"): ⚔️ **{b['atk']:,} ATK**{now_hp}"), inline=False)
     embed.add_field(name="🔮 KỸ NĂNG:", value=d["skills"], inline=False)
+    src_line = f"\n• Nguồn nhận: 💎 **Độc quyền `/token` ({d.get('token_price', ULTRAMAN_TOKEN_PRICE):,} Tokens)**" if d.get("token_only") else ""
     embed.add_field(name="🎒 TRẠNG THÁI:", value=(
-        f"• Sở hữu: **{owned}** lá\n• " + ("⭐ **ĐANG TRANG BỊ**" if equipped else "Chưa trang bị")), inline=False)
+        f"• Sở hữu: **{owned}** lá\n• " + ("⭐ **ĐANG TRANG BỊ**" if equipped else "Chưa trang bị") + src_line), inline=False)
     embed.set_footer(text=f"Đồng minh {idx + 1}/{len(ALLY_ORDER)} • ◀ ▶ để chuyển • Chỉ trang bị tối đa 1 đồng minh")
     return embed
 
@@ -23956,7 +24133,14 @@ class AlliesInfoView(discord.ui.View):
         p = get_player(self.user_id)
         aid = ALLY_ORDER[self.idx]
         if (p.get("allies") or {}).get(aid, 0) <= 0:
-            await interaction.response.send_message(f"❌ Bạn chưa sở hữu **{ALLY_DATA[aid]['name']}**! Quay bằng `/allies`.", ephemeral=True)
+            d_a = ALLY_DATA[aid]
+            if d_a.get("token_only"):
+                await interaction.response.send_message(
+                    f"❌ Bạn chưa sở hữu **{d_a['name']}**! Đồng minh này chỉ có thể mua trong `/token` (**{d_a.get('token_price', ULTRAMAN_TOKEN_PRICE):,} Tokens**).",
+                    ephemeral=True
+                )
+            else:
+                await interaction.response.send_message(f"❌ Bạn chưa sở hữu **{d_a['name']}**! Quay bằng `/allies`.", ephemeral=True)
             return
         p["ally_equipped"] = None if p.get("ally_equipped") == aid else aid   # chọn lá mới sẽ thay lá cũ
         save_player(p)
@@ -25097,6 +25281,48 @@ def _nb_token_init(self, user, player):
         await interaction.response.send_modal(TokenCrystalModal())
     btn.callback = _cb
     self.add_item(btn)
+
+    btn_um = discord.ui.Button(label=f"⚡ Mua Ultra Man ({ULTRAMAN_TOKEN_PRICE:,} Token)", style=discord.ButtonStyle.danger, row=1)
+    async def _cb_um(interaction: discord.Interaction):
+        if interaction.user.id != user.id:
+            await interaction.response.send_message("❌ Đây không phải phiên shop của bạn!", ephemeral=True)
+            return
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        owned_al = p.setdefault("allies", {})
+        if owned_al.get("s4", 0) > 0:
+            await interaction.response.send_message(
+                "⚠️ Bạn đã sở hữu đồng minh **⚡ Ultra Man (Tiga)** rồi! Hãy vào `/allies info` để xem thông tin & trang bị nhé.",
+                ephemeral=True,
+            )
+            return
+        cur_tokens = int(p.get("tokens", 0) or 0)
+        if cur_tokens < ULTRAMAN_TOKEN_PRICE:
+            await interaction.response.send_message(
+                f"❌ Bạn không đủ Tokens! (Cần **{ULTRAMAN_TOKEN_PRICE:,}** Tokens, hiện có **{cur_tokens:,}** Tokens)",
+                ephemeral=True,
+            )
+            return
+        p["tokens"] = cur_tokens - ULTRAMAN_TOKEN_PRICE
+        owned_al["s4"] = owned_al.get("s4", 0) + 1
+        save_player(p)
+        d_um = ALLY_DATA["s4"]
+        b_um = ally_build(p, "s4")
+        emb = discord.Embed(
+            title="⚡ CHIÊU MỘ ĐỒNG MINH THÀNH CÔNG: ULTRA MAN (TIGA)!",
+            description=(
+                f"✨ **{interaction.user.display_name}** đã sở hữu đồng minh độc quyền **⚡ [#s4] {d_um['name']} {d_um['role_tag']}**!\n"
+                f"📉 **Chi phí:** `-{ULTRAMAN_TOKEN_PRICE:,}` Tokens\n"
+                f"💎 **Tokens còn lại:** **`{p['tokens']:,}` Tokens**\n\n"
+                f"❤️ **Máu:** `{b_um['max_hp']:,} HP` *(Gốc: {d_um['base_hp']:,})* | ⚔️ **ATK:** `{b_um['atk']:,}` *(Gốc: {d_um['base_atk']:,})*\n"
+                f"👉 Vào `/allies view` hoặc `/allies info` để xem kỹ năng & bấm **Equip** ra trận ngay từ **Turn 1**!"
+            ),
+            color=d_um["color"],
+        )
+        emb.set_image(url=ALLY_GIF_ULTRAMAN)
+        emb.set_footer(text="Hakurei Token Shop • Đồng minh độc quyền /token")
+        await interaction.response.send_message(embed=emb)
+    btn_um.callback = _cb_um
+    self.add_item(btn_um)
 TokenShopView.__init__ = _nb_token_init
 
 # ---------------------------- /rank & /coinrank ----------------------------
@@ -25334,7 +25560,7 @@ async def handle_allies_pull(ctx_or_interaction, so_luong: int = 1):
         guaranteed = (pity + 1 >= ALLY_PITY)
         r = _al_rand.random()
         if guaranteed or r < ALLY_RATE_ALLY:
-            aid = _al_rand.choice(ALLY_ORDER)
+            aid = _al_rand.choice(ALLY_PULL_POOL)
             d = ALLY_DATA[aid]
             dup = owned.get(aid, 0) > 0
             owned[aid] = owned.get(aid, 0) + 1
@@ -38223,6 +38449,9 @@ def get_effective_card_speed(card: dict, level: int = 1) -> int:
     base = get_card_speed(card.get("cid", 1), level, evo)
     skill_bonus = get_card_skill_speed_bonus(card, level)
     fumo_bonus = _spd_round_half_up(base * float(card.get("fumo_spd_pct", 0.0) or 0.0))
+    _al_ref = card.get("ally_ref")
+    if isinstance(_al_ref, dict) and _al_ref.get("id") == "s4" and _al_ref.get("hp", 0) > 0 and (_al_ref.get("st") or {}).get("sky_turns", 0) > 0:
+        skill_bonus += _spd_round_half_up(base * 0.25)
     debuff_pct = (
         float(card.get("pat_spd_debuff", 0.0) or 0.0)
         + float(card.get("cirno_spd_debuff", 0.0) or 0.0)
