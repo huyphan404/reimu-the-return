@@ -15950,14 +15950,68 @@ ADMIN_ALL_ALLY_CHOICES = [
     app_commands.Choice(name="🎟️ Vé Allies (ally_ticket)", value="ally_ticket"),
 ]
 
+def _resolve_admin_item_key(raw: str) -> Optional[str]:
+    """Chuẩn hóa mọi tên/alias (kể cả gõ nhầm 'longnius') sang key chuẩn trong ITEMS_DATABASE."""
+    s = (raw or "").strip().lower().replace("#", "")
+    if s in ITEMS_DATABASE:
+        return s
+    c = s.replace(" ", "").replace("_", "").replace("-", "")
+    alias_map = {
+        "thanhloi": "thanh_loi", "core": "thanh_loi", "loi": "thanh_loi",
+        "keo": "keo_halloween", "candy": "keo_halloween", "keohalloween": "keo_halloween",
+        "ruong": "ruong_halloween_e", "ruonghalloween": "ruong_halloween_e", "ruonghalloweene": "ruong_halloween_e",
+        "requiem": "requiem_arrow", "arrow": "requiem_arrow", "requiemarrow": "requiem_arrow", "tenrequiem": "requiem_arrow",
+        "crystal": "crystal", "tinhthe": "crystal",
+        "quat": "quat_giay", "quatgiay": "quat_giay",
+        "jotaro": "dia_ky_uc_jotaro", "dia": "dia_ky_uc_jotaro", "diakyucjotaro": "dia_ky_uc_jotaro",
+        "quykiem": "quy_kiem", "kiemquy": "quy_kiem",
+        "katana": "katana", "kiemtanthu": "katana",
+        "chain": "chain_armor", "chainarmor": "chain_armor", "giapxich": "chain_armor",
+        "potion": "magical_potion", "magicalpotion": "magical_potion", "thuoc": "magical_potion", "binhthuoc": "magical_potion",
+        "qualo": "qua_lo", "lo": "qua_lo",
+        "iceshard": "ice_shard", "manhbang": "ice_shard", "bang": "ice_shard", "ice": "ice_shard",
+        "picturebook": "picture_book", "book": "picture_book", "sach": "picture_book", "sachtranh": "picture_book",
+        "cirnofumo": "cirno_fumo", "fumo": "cirno_fumo", "fumocirno": "cirno_fumo",
+        "thuonglonginus": "thuong_longinus", "longinus": "thuong_longinus", "longnius": "thuong_longinus",
+        "thuonglongnius": "thuong_longinus", "thươnglonginus": "thuong_longinus", "thươnglongnius": "thuong_longinus",
+        "spear": "thuong_longinus", "thuong": "thuong_longinus",
+    }
+    if c in alias_map:
+        return alias_map[c]
+    eq = EQUIP_ALIASES.get(s) or EQUIP_ALIASES.get(c)
+    if eq and eq in ITEMS_DATABASE:
+        return eq
+    for k, v in ITEMS_DATABASE.items():
+        if c and (c in k.replace("_", "") or c in str(v.get("name", "")).lower().replace(" ", "")):
+            return k
+    return None
+
+async def admin_item_autocomplete(interaction: discord.Interaction, current: str):
+    cur = (current or "").strip().lower()
+    cur_norm = cur.replace("longnius", "longinus").replace("thương", "thuong").replace("_", " ")
+    out = []
+    # Đưa thuong_longinus lên đầu, sau đó liệt kê toàn bộ ITEMS_DATABASE động
+    ordered = ["thuong_longinus"] + [k for k in ITEMS_DATABASE.keys() if k != "thuong_longinus"]
+    for k in ordered:
+        if k not in ITEMS_DATABASE:
+            continue
+        nm = str(ITEMS_DATABASE[k].get("name", k))
+        # Bỏ custom emoji dạng <:Name:id> khỏi label autocomplete (Discord không render custom emoji trong choice name)
+        clean_nm = re.sub(r"<a?:\w+:\d+>", "", nm).strip()
+        label = f"{clean_nm} ({k})"[:100]
+        hay = f"{k} {clean_nm}".lower().replace("thương", "thuong").replace("_", " ")
+        if not cur_norm or cur_norm in hay or cur_norm.replace(" ", "") in hay.replace(" ", ""):
+            out.append(app_commands.Choice(name=label, value=k))
+    return out[:25]
+
 class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ BOT DUY NHẤT] Cấp mọi vật phẩm, mảnh, thẻ, đồng minh và tài nguyên"):
-    @app_commands.command(name="item", description="[CHỦ BOT DUY NHẤT] Cấp bất kỳ vật phẩm Item nào (đủ toàn bộ 19 vật phẩm)")
+    @app_commands.command(name="item", description="[CHỦ BOT DUY NHẤT] Cấp bất kỳ vật phẩm Item nào (tự động gợi ý đủ toàn bộ kho)")
     @app_commands.describe(
-        vat_pham="Chọn vật phẩm cần cấp",
+        vat_pham="Chọn hoặc gõ tên/mã vật phẩm (VD: thuong_longinus, longnius, picture_book...)",
         so_luong="Số lượng cần cấp (mặc định: 1)",
         nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)"
     )
-    @app_commands.choices(vat_pham=ADMIN_ALL_ITEM_CHOICES)
+    @app_commands.autocomplete(vat_pham=admin_item_autocomplete)
     async def slash_admin_give_item(self, interaction: discord.Interaction, vat_pham: str, so_luong: int = 1, nguoi_dung: Optional[Union[discord.Member, discord.User]] = None):
         if not is_authorized_admin(interaction.user.id):
             await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!** Lệnh chỉ dành riêng cho Admin.", ephemeral=True)
@@ -15965,6 +16019,13 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         if so_luong <= 0:
             await interaction.response.send_message("❌ Số lượng cấp phải lớn hơn 0!", ephemeral=True)
             return
+
+        clean_vp = _resolve_admin_item_key(vat_pham)
+        if not clean_vp or clean_vp not in ITEMS_DATABASE:
+            valid = ", ".join(f"`{k}`" for k in ITEMS_DATABASE.keys())
+            await interaction.response.send_message(f"❌ Không tìm thấy vật phẩm `{vat_pham}`!\n📦 **Hợp lệ:** {valid}", ephemeral=True)
+            return
+        vat_pham = clean_vp
 
         target = nguoi_dung or interaction.user
         target_player = get_player(target.id, target.display_name)
@@ -20614,12 +20675,17 @@ class AdminRemoveGroup(app_commands.Group, name="admin_remove", description="[CH
         await interaction.response.send_message(embed=embed)
 
     @app_commands.command(name="item", description="[CHỦ BOT DUY NHẤT] Xoá vật phẩm Item khỏi kho người chơi (0 = xoá hết)")
-    @app_commands.describe(nguoi_dung="Người chơi bị xoá vật phẩm", vat_pham="Chọn vật phẩm cần xoá", so_luong="Số lượng cần xoá (0 = xoá toàn bộ)")
-    @app_commands.choices(vat_pham=ADMIN_ALL_ITEM_CHOICES)
+    @app_commands.describe(nguoi_dung="Người chơi bị xoá vật phẩm", vat_pham="Chọn hoặc gõ tên/mã vật phẩm cần xoá", so_luong="Số lượng cần xoá (0 = xoá toàn bộ)")
+    @app_commands.autocomplete(vat_pham=admin_item_autocomplete)
     async def remove_item(self, interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], vat_pham: str, so_luong: int = 1):
         if not is_authorized_admin(interaction.user.id):
             await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!** Chỉ chủ sở hữu Bot mới có quyền.", ephemeral=True)
             return
+        clean_vp = _resolve_admin_item_key(vat_pham)
+        if not clean_vp or clean_vp not in ITEMS_DATABASE:
+            await interaction.response.send_message(f"❌ Không tìm thấy vật phẩm `{vat_pham}`!", ephemeral=True)
+            return
+        vat_pham = clean_vp
         tp = get_player(nguoi_dung.id, nguoi_dung.display_name)
         p_items = tp.setdefault("items", {})
         cur = int(p_items.get(vat_pham, 0) or 0)
