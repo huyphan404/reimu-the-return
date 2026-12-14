@@ -11185,12 +11185,20 @@ async def handle_battle(ctx_or_interaction):
         else: await ctx_or_interaction.send(msg)
         return
 
+    BATTLE_COOLDOWN = 180   # 3 phút (giảm tải API & chống spam 429)
     now = time.time()
-    if now - player.get("last_battle_time", 0) < 60:
-        rem = int(60 - (now - player.get("last_battle_time", 0)))
-        msg = f"⏳ Bạn vừa chiến đấu kịch liệt, cần nghỉ ngơi thêm **{rem}s**!"
-        if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
-        else: await ctx_or_interaction.send(msg)
+    if now - player.get("last_battle_time", 0) < BATTLE_COOLDOWN:
+        rem = max(1, int(BATTLE_COOLDOWN - (now - player.get("last_battle_time", 0))))
+        rem_txt = f"{rem // 60} phút {rem % 60:02d} giây" if rem >= 60 else f"{rem} giây"
+        msg = f"⏳ Bạn vừa chiến đấu kịch liệt, cần nghỉ ngơi thêm **{rem_txt}**!"
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            # Chống spam prefix !battle liên tục gây tốn request API Discord
+            _last_cd_warn = _BATTLE_CD_WARN_TS.get(user.id, 0.0)
+            if now - _last_cd_warn >= 5.0:
+                _BATTLE_CD_WARN_TS[user.id] = now
+                await ctx_or_interaction.send(msg)
         return
 
     npc = random.choice(GENSOKYO_NPCS)
@@ -12087,7 +12095,7 @@ async def handle_battle(ctx_or_interaction):
         )
     if dq_notifs:
         embed.add_field(name="📜 Tiến Trình Nhiệm Vụ Ngày:", value="\n\n".join(dq_notifs), inline=False)
-    embed.set_footer(text="Hồi chiêu lệnh: 1 phút • Bấm 'Soi Toàn Bộ Đội Hình Đối Thủ' để xem chi tiết thẻ và kỹ năng đối phương")
+    embed.set_footer(text="Hồi chiêu lệnh: 3 phút • Bấm 'Soi Toàn Bộ Đội Hình Đối Thủ' để xem chi tiết thẻ và kỹ năng đối phương")
     details_view = OpenDetailsView(battle_turns, opp_cards=opp_cards, opp_name=opp_name, opp_level=opp_level)
     if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(embed=embed, view=details_view)
     else: await ctx_or_interaction.send(embed=embed, view=details_view)
@@ -25855,6 +25863,7 @@ async def handle_cooldown(ctx_or_interaction):
     is_adm = is_authorized_admin(user.id)
 
     raid_rem = raid_cd_remaining(player, user.id)
+    battle_rem = max(0, int(180 - (now - player.get("last_battle_time", 0.0))))
     daily_rem = get_seconds_until_midnight_vn() if player.get("last_daily_date") == get_today_vn() else 0
     ev_rem = 0 if is_adm else max(0, int(3600 - (now - player.get("last_event_raid_time", 0.0))))
     loot_rem = max(0, int(LOOT_COOLDOWN - (now - player.get("last_loot_time", 0.0))))
@@ -25863,7 +25872,8 @@ async def handle_cooldown(ctx_or_interaction):
     embed = discord.Embed(
         title=f"⏱️ THỜI GIAN HỒI CHIÊU - {user.display_name.upper()}",
         description=(
-            f"⚔️ **/raid** *(mở hoặc tham gia đều tính hồi 15 phút)*\n   └ {_nb_cd_text(raid_rem)}\n\n"
+            f"⚔️ **/battle** *(hồi 3 phút)*\n   └ {_nb_cd_text(battle_rem)}\n\n"
+            f"👹 **/raid** *(mở hoặc tham gia đều tính hồi 15 phút)*\n   └ {_nb_cd_text(raid_rem)}\n\n"
             f"🎁 **/daily** *(reset 00:00 giờ VN)*\n   └ " + ("✅ **Sẵn sàng!**" if daily_rem <= 0 else f"✔️ Đã nhận hôm nay • reset sau {_nb_cd_text(daily_rem)}") + "\n\n"
             f"🎃 **/event raid** *(hồi 1 tiếng)*\n   └ {_nb_cd_text(ev_rem)}{ev_note}\n\n"
             f"🎒 **/loot** *(hồi 5 phút)*\n   └ {_nb_cd_text(loot_rem)}"
@@ -45659,6 +45669,43 @@ def get_player(user_id, username="Visitor"):
     return data
 
 # ===================== HẾT KHỐI THẺ #t14 EVANGELION – UNIT 01 =====================
+
+# ==============================================================================
+# [PROTECTION] CHỐNG SPAM PREFIX & BẮT LỖI HTTP 429 RATE LIMIT TOÀN CỤC
+# ==============================================================================
+_BATTLE_CD_WARN_TS = {}
+_RATE_LIMIT_LAST_LOG = 0.0
+
+def _is_discord_429(err) -> bool:
+    orig = getattr(err, "original", err)
+    return isinstance(orig, discord.errors.HTTPException) and getattr(orig, "status", None) == 429
+
+@bot.event
+async def on_command_error(ctx, error):
+    global _RATE_LIMIT_LAST_LOG
+    if isinstance(error, commands.CommandNotFound):
+        return
+    if _is_discord_429(error):
+        now = time.time()
+        if now - _RATE_LIMIT_LAST_LOG >= 15.0:
+            _RATE_LIMIT_LAST_LOG = now
+            print(f"🚨 [429 RATE LIMIT] Lệnh prefix '!{getattr(ctx.command, 'name', '?')}' bị Discord giới hạn tạm thời (IP dùng chung Render / burst request). Bỏ qua gửi phản hồi để tránh bồi thêm request.", flush=True)
+        return
+    print(f"⚠️ [PREFIX ERROR] !{getattr(ctx.command, 'name', '?')}: {error}", flush=True)
+
+async def on_app_command_error(interaction: discord.Interaction, error):
+    global _RATE_LIMIT_LAST_LOG
+    if _is_discord_429(error):
+        now = time.time()
+        if now - _RATE_LIMIT_LAST_LOG >= 15.0:
+            _RATE_LIMIT_LAST_LOG = now
+            cmd_name = getattr(getattr(interaction, "command", None), "name", "?")
+            print(f"🚨 [429 RATE LIMIT] Lệnh slash '/{cmd_name}' bị Discord giới hạn tạm thời (IP dùng chung Render / burst request). Bỏ qua gửi phản hồi để tránh bồi thêm request.", flush=True)
+        return
+    print(f"⚠️ [SLASH ERROR] /{getattr(getattr(interaction, 'command', None), 'name', '?')}: {error}", flush=True)
+
+if hasattr(bot.tree, "error"):
+    bot.tree.error(on_app_command_error)
 
 import sys
 
