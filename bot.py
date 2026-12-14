@@ -11185,7 +11185,7 @@ async def handle_battle(ctx_or_interaction):
         else: await ctx_or_interaction.send(msg)
         return
 
-    BATTLE_COOLDOWN = 180   # 3 phút (giảm tải API & chống spam 429)
+    BATTLE_COOLDOWN = 90    # 1 phút 30 giây (cân bằng cày game & giảm tải API)
     now = time.time()
     if now - player.get("last_battle_time", 0) < BATTLE_COOLDOWN:
         rem = max(1, int(BATTLE_COOLDOWN - (now - player.get("last_battle_time", 0))))
@@ -12095,7 +12095,7 @@ async def handle_battle(ctx_or_interaction):
         )
     if dq_notifs:
         embed.add_field(name="📜 Tiến Trình Nhiệm Vụ Ngày:", value="\n\n".join(dq_notifs), inline=False)
-    embed.set_footer(text="Hồi chiêu lệnh: 3 phút • Bấm 'Soi Toàn Bộ Đội Hình Đối Thủ' để xem chi tiết thẻ và kỹ năng đối phương")
+    embed.set_footer(text="Hồi chiêu lệnh: 1 phút 30 giây • Bấm 'Soi Toàn Bộ Đội Hình Đối Thủ' để xem chi tiết thẻ và kỹ năng đối phương")
     details_view = OpenDetailsView(battle_turns, opp_cards=opp_cards, opp_name=opp_name, opp_level=opp_level)
     if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(embed=embed, view=details_view)
     else: await ctx_or_interaction.send(embed=embed, view=details_view)
@@ -25863,7 +25863,7 @@ async def handle_cooldown(ctx_or_interaction):
     is_adm = is_authorized_admin(user.id)
 
     raid_rem = raid_cd_remaining(player, user.id)
-    battle_rem = max(0, int(180 - (now - player.get("last_battle_time", 0.0))))
+    battle_rem = max(0, int(90 - (now - player.get("last_battle_time", 0.0))))
     daily_rem = get_seconds_until_midnight_vn() if player.get("last_daily_date") == get_today_vn() else 0
     ev_rem = 0 if is_adm else max(0, int(3600 - (now - player.get("last_event_raid_time", 0.0))))
     loot_rem = max(0, int(LOOT_COOLDOWN - (now - player.get("last_loot_time", 0.0))))
@@ -25872,7 +25872,7 @@ async def handle_cooldown(ctx_or_interaction):
     embed = discord.Embed(
         title=f"⏱️ THỜI GIAN HỒI CHIÊU - {user.display_name.upper()}",
         description=(
-            f"⚔️ **/battle** *(hồi 3 phút)*\n   └ {_nb_cd_text(battle_rem)}\n\n"
+            f"⚔️ **/battle** *(hồi 1 phút 30 giây)*\n   └ {_nb_cd_text(battle_rem)}\n\n"
             f"👹 **/raid** *(mở hoặc tham gia đều tính hồi 15 phút)*\n   └ {_nb_cd_text(raid_rem)}\n\n"
             f"🎁 **/daily** *(reset 00:00 giờ VN)*\n   └ " + ("✅ **Sẵn sàng!**" if daily_rem <= 0 else f"✔️ Đã nhận hôm nay • reset sau {_nb_cd_text(daily_rem)}") + "\n\n"
             f"🎃 **/event raid** *(hồi 1 tiếng)*\n   └ {_nb_cd_text(ev_rem)}{ev_note}\n\n"
