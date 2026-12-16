@@ -37230,8 +37230,11 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
     mod_parts = []
     total_debuff = 0.0
     boss_buff_pct = float((B.get("boss_spd_buff_pct", 0.0) if B else 0.0) or 0.0)
+    boss_buff_flat = int((B.get("boss_spd_buff_flat", 0) if B else 0) or 0)
     if boss_buff_pct > 0:
         mod_parts.append(f"+{int(round(boss_buff_pct * 100))}% SPD")
+    if boss_buff_flat > 0:
+        mod_parts.append(f"+{boss_buff_flat:,} SPD")
     cc_immune = bool(B and B.get("ta_kiem_cc_immune"))
     slow_immune = bool(B and B.get("slow_immune"))
     if cc_immune or slow_immune:
@@ -37257,6 +37260,8 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
 
     kj_swap = bool(boss_type == "kenjaku" and phase == 2)
     boss_spd = get_effective_boss_speed(boss_type, phase, total_debuff, kenjaku_swap=kj_swap, buff_pct=boss_buff_pct)
+    if boss_buff_flat > 0:
+        boss_spd = max(1, boss_spd + boss_buff_flat)
 
     # 4) Tính SPD từng lá bài tiền tuyến & chia nhóm Nhanh (>= Boss) / Chậm (< Boss)
     fast_items = []
@@ -38008,15 +38013,16 @@ ALLAIN_BOSS_SHARD_CH     = 0.05
 ALLAIN_BOSS_QUYKIEM_CH   = 0.01
 
 ALLAIN_BOSS_DT_CHANCE    = 0.25   # Double Team: 25%, không giới hạn, 2 turn (40% né + +5% SPD)
-ALLAIN_BOSS_TK_CHANCE    = 0.25   # Tà Kiếm: 25%, không giới hạn, 1.5x (3.0x khi có buff tốc chạy), chia đều
+ALLAIN_BOSS_TK_CHANCE    = 0.25   # Tà Kiếm: 25%, không giới hạn, 1.5x (3.0x khi có buff tốc chạy), chia đều + hất tung stun 1 lượt
 ALLAIN_BOSS_TS_CHANCE    = 0.10   # Kiếm Tất Sát!: 10%, 25% max HP TẤT CẢ đối phương + giảm 30% ST nhận 2 turn
 ALLAIN_BOSS_LIFESTEAL    = 0.05   # Passive Cuồng Huyết: hồi 5% lượng sát thương gây ra
+ALLAIN_DEATH_SENSE_TURN  = 4      # Sau 4 turn chiến đấu (từ turn 5 trở đi) -> kích hoạt Cảm nhận cái chết 1 lần nữa
+ALLAIN_DEATH_SENSE_SPD   = 100    # +100 điểm SPD (trạng thái Tăng tốc)
 
-def _allain_boss_song_hanh(spd_buff_pct: float):
-    """Passive Song Hành của Boss Allain (không tính speed gốc 3,500; cứ 5 SPD từ skill -> +5% DMG quy tròn)."""
-    if spd_buff_pct <= 0:
-        return 0, 0.0
-    bonus_spd = _spd_round_half_up(BOSS_SPEED["allain"] * spd_buff_pct)
+def _allain_boss_song_hanh(spd_buff_pct: float, spd_buff_flat: int = 0):
+    """Passive Song Hành của Boss Allain (không tính speed gốc 3,500; cứ 5 SPD cộng thêm -> +5% DMG quy tròn)."""
+    pct_spd = _spd_round_half_up(BOSS_SPEED["allain"] * spd_buff_pct) if spd_buff_pct > 0 else 0
+    bonus_spd = pct_spd + max(0, int(spd_buff_flat or 0))
     if bonus_spd <= 0:
         return 0, 0.0
     steps = _spd_round_half_up(bonus_spd / 5.0)
@@ -38096,7 +38102,7 @@ async def execute_allain_raid(channel, raid_data):
         "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
         "true_cap": int(max_hp * 0.50), "true_accum": 0,
         "boss_type": "allain", "boss_name": cfg["name"], "active": [],
-        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+        "boss_spd_buff_pct": 0.0, "boss_spd_buff_flat": 0, "heal_mult": 1.0, "cirno_spd_active": False,
         "eq_gaia": True, "eq_quy_kiem": True,
     }
 
@@ -38120,6 +38126,7 @@ async def execute_allain_raid(channel, raid_data):
     rounds = 0
     dt_turns = 0
     dr30_turns = 0
+    death_sense_announced = False
     all_turns = []
 
     while B["hp"] > 0 and rounds < ALLAIN_BOSS_MAX_ROUNDS:
@@ -38135,9 +38142,19 @@ async def execute_allain_raid(channel, raid_data):
         B["locked_now"] = B["fate"] > 0
         if B["fate"] > 0:
             B["fate"] -= 1
+        death_sense_active = (rounds > ALLAIN_DEATH_SENSE_TURN)
         B["boss_spd_buff_pct"] = T11_DT_SPD_PCT if dt_turns > 0 else 0.0
+        B["boss_spd_buff_flat"] = ALLAIN_DEATH_SENSE_SPD if death_sense_active else 0
         notes = []
         boss_fx = []
+        tk_stunned_uids = set()   # Hất tung từ Tà Kiếm — chỉ tồn tại trong 1 lượt, sang lượt sau tự mất
+
+        if death_sense_active and not death_sense_announced:
+            death_sense_announced = True
+            boss_fx.append(
+                f"⚡💀 **[Passive - Cảm Nhận Cái Chết 1 Lần Nữa]** Sau 4 hiệp chiến đấu, "
+                f"Allain bước vào trạng thái **Tăng Tốc (+{ALLAIN_DEATH_SENSE_SPD} SPD)**!"
+            )
 
         # Xác định trước kỹ năng Boss hiệp này để Tà Kiếm kích hoạt Miễn Khống (Stun & Làm chậm) cho cả lượt!
         chosen_pre = None
@@ -38200,6 +38217,9 @@ async def execute_allain_raid(channel, raid_data):
             ac = c["team_cards"][c["current_card_index"]]
             if is_slow and ac["current_hp"] <= 0:
                 turn_atk_lines.append(f"💀 **{ac['name']}** ({c['username']}) bị Boss hạ gục trước khi tới lượt — mất lượt hành động!")
+                return
+            if is_slow and c["uid"] in tk_stunned_uids:
+                turn_atk_lines.append(f"💫🌪️ **{ac['name']}** ({c['username']}) bị **Tà Kiếm hất tung & CHOÁNG (STUN)** — mất lượt hành động hiệp này!")
                 return
             was_stun = B["stunned"]
             _ctx = _ord["ctx"]
@@ -38267,6 +38287,8 @@ async def execute_allain_raid(channel, raid_data):
         hit_logs = []
         dt_cast_now = False
         dr_cast_now = False
+        tk_used_now = False
+        hp_marks = []
 
         if B["hp"] <= 0:
             action_log = "💥 **Allain - Á Liên Song Kiếm đã bị đánh bại trước khi kịp ra đòn! Tàn ảnh song kiếm tan biến!**"
@@ -38282,17 +38304,17 @@ async def execute_allain_raid(channel, raid_data):
                 if dt_turns > 0:
                     dt_turns = 0
                     B["boss_spd_buff_pct"] = 0.0
-                    boss_fx.append("💫 **[Ngắt Trạng Thái]** Boss Allain bị choáng → hiệu ứng **Double Team** (né 40% & +5% SPD / Song Hành) bị **NGẮT** ngay lập tức!")
+                    boss_fx.append("💫 **[Ngắt Trạng Thái]** Boss Allain bị choáng → hiệu ứng **Double Team** (né 40% & +5% SPD) bị **NGẮT** ngay lập tức!")
                 if B["stunned"]:
                     action_log = "❄️ Allain bị choáng/ngưng động, không thể ra đòn trong hiệp này!"
                 else:
                     action_log = "❄️ **[Ice spear]** Giáo băng cầm chân Allain (40%), Boss không thể tấn công lượt này!"
             else:
                 # Passive Song Hành (tính từ buff SPD hiện tại, KHÔNG tính speed gốc 3,500)
-                bonus_spd, sh_pct = _allain_boss_song_hanh(B["boss_spd_buff_pct"])
+                bonus_spd, sh_pct = _allain_boss_song_hanh(B["boss_spd_buff_pct"], B["boss_spd_buff_flat"])
                 sh_mult = 1.0 + sh_pct
                 if sh_pct > 0:
-                    boss_fx.append(f"⚡ **[Passive - Song Hành]** Boss Allain có **+{bonus_spd} SPD** từ skill → cộng thêm **+{int(round(sh_pct * 100))}% sát thương**!")
+                    boss_fx.append(f"⚡ **[Passive - Song Hành]** Boss Allain có **+{bonus_spd:,} SPD** bổ sung → cộng thêm **+{int(round(sh_pct * 100))}% sát thương**!")
 
                 # Dùng kết quả roll kỹ năng đầu lượt (nếu bị Fate Loop khóa hoặc Bóng Khái Niệm xóa thì hủy)
                 chosen = None
@@ -38305,8 +38327,9 @@ async def execute_allain_raid(channel, raid_data):
                 elif chosen_pre == "ts" and B["erased"] != "kiem_tat_sat":
                     chosen = "ts"
 
-                # Ghi nhận máu tiền tuyến trước khi Boss đánh (để tính Cuồng Huyết 5%)
+                # Ghi nhận máu tiền tuyến trước khi Boss đánh (để tính Cuồng Huyết 5% & hất tung Tà Kiếm)
                 hp_marks = [c["team_cards"][c["current_card_index"]]["current_hp"] for c in active]
+                tk_used_now = False
 
                 if chosen == "dt":
                     dt_turns = 2
@@ -38318,16 +38341,18 @@ async def execute_allain_raid(channel, raid_data):
                         "Phân thân tạo **40% né tránh** và **+5% SPD (+175 SPD → kích hoạt Song Hành)** trong **2 turn**!"
                     )
                 elif chosen == "tk":
+                    tk_used_now = True
                     B["gif"] = T11_TAKIEM_GIF
-                    has_boost = dt_turns > 0
+                    has_boost = (dt_turns > 0) or death_sense_active
                     tk_mult = T11_TK_BOOST_MULT if has_boost else T11_TK_BASE_MULT
                     total = int(power * tk_mult * sh_mult)
                     each = max(100, total // n)
-                    boost_txt = " *(đang tăng tốc → ×3!)*" if has_boost else " *(×1.5 gốc)*"
+                    boost_txt = " *(đang Tăng Tốc → ×3!)*" if has_boost else " *(×1.5 gốc)*"
                     sh_txt = f" × Song Hành (+{int(round(sh_pct * 100))}%)" if sh_pct > 0 else ""
                     action_log += (
                         f"🗡️ **[KỸ NĂNG] Allain** tung **Tà Kiếm (25%)**{boost_txt}{sh_txt}! "
-                        f"Chém liên hoàn tổng **{total:,} DMG**, chia đều **{each:,} DMG** lên {n} thẻ tiền tuyến!"
+                        f"Chém liên hoàn tổng **{total:,} DMG**, chia đều **{each:,} DMG** lên {n} thẻ tiền tuyến "
+                        "và **hất tung gây STUN (1 lượt)** toàn bộ lá bài trúng sát thương!"
                     )
                     for c in active:
                         _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds)
@@ -38388,7 +38413,21 @@ async def execute_allain_raid(channel, raid_data):
         push_logs = []
         _raid_post_boss_revive(active, push_logs, B=B)
 
-        # 3) Nhóm raider CHẬM HƠN Boss hành động (skill + tấn công) SAU Boss (nếu còn sống!)
+        # Hất tung gây STUN (1 lượt) từ Tà Kiếm lên mọi lá bài thực sự dính sát thương (bất kể dạng ×1.5 hay ×3.0)
+        if B["hp"] > 0 and tk_used_now:
+            for _idx_tk, _c_tk in enumerate(active):
+                _ac_tk = _c_tk["team_cards"][_c_tk["current_card_index"]]
+                if _ac_tk["current_hp"] < hp_marks[_idx_tk]:
+                    tk_stunned_uids.add(_c_tk["uid"])
+            _slow_stun_names = [
+                f"**{sc['team_cards'][sc['current_card_index']]['name']}** ({sc['username']})"
+                for sc in _ord["slow"]
+                if sc["uid"] in tk_stunned_uids and sc["team_cards"][sc["current_card_index"]]["current_hp"] > 0
+            ]
+            if _slow_stun_names:
+                action_log += "\n🌪️💫 **[Tà Kiếm - Hất Tung STUN (1 lượt)]:** " + ", ".join(_slow_stun_names) + " bị choáng mất lượt hiệp này!"
+
+        # 3) Nhóm raider CHẬM HƠN Boss hành động (skill + tấn công) SAU Boss (nếu còn sống & không bị hất tung!)
         if B["hp"] > 0:
             for c in _ord["slow"]:
                 _al_run_raider(c, is_slow=True)
@@ -38408,7 +38447,11 @@ async def execute_allain_raid(channel, raid_data):
             if dt_turns <= 0:
                 dt_turns = 0
                 B["boss_spd_buff_pct"] = 0.0
-                boss_fx.append("💨 **[Double Team]** Phân thân của Boss Allain tan biến (+5% SPD & Song Hành đã reset).")
+                boss_fx.append(
+                    "💨 **[Double Team]** Phân thân của Boss Allain tan biến (+5% SPD hết hạn)."
+                    if death_sense_active else
+                    "💨 **[Double Team]** Phân thân của Boss Allain tan biến (+5% SPD & Song Hành đã reset)."
+                )
         if dr30_turns > 0 and not dr_cast_now:
             dr30_turns -= 1
 
@@ -38618,10 +38661,11 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     embed.add_field(
         name="⚔️ Nội Tại & Bộ Kỹ Năng:",
         value=(
-            "• ⚡ **Song Hành (Passive):** Cứ **5 SPD cộng thêm từ skill** (không tính SPD gốc) → **+5% sát thương** (quy tròn); reset khi mất buff SPD.\n"
+            "• ⚡ **Song Hành (Passive):** Cứ **5 SPD cộng thêm** (không tính SPD gốc) → **+5% sát thương** (quy tròn); reset khi mất buff SPD.\n"
             "• 🩸 **Cuồng Huyết (Passive):** Hồi máu bằng **5% lượng sát thương gây ra**.\n"
+            "• ⚡💀 **Cảm Nhận Cái Chết 1 Lần Nữa (Passive):** Sau **4 turn chiến đấu** (từ hiệp 5 trở đi), Allain bước vào trạng thái **Tăng Tốc (+100 SPD)**!\n"
             "• 👥 **Double Team (25% - không giới hạn):** Phân thân **40% né tránh** & **+5% SPD** trong **2 turn** *(bị ngắt nếu dính choáng)*.\n"
-            "• 🗡️ **Tà Kiếm (25% - không giới hạn):** Chém liên hoàn **×1.5 DMG** (hoặc **×3.0 DMG** khi đang tăng tốc), chia đều tiền tuyến. **Miễn khống (Stun & Làm chậm)** trong lượt kích hoạt!\n"
+            "• 🗡️ **Tà Kiếm (25% - không giới hạn):** Chém liên hoàn **×1.5 DMG** (hoặc **×3.0 DMG** khi đang Tăng Tốc), chia đều tiền tuyến; **hất tung gây STUN (1 lượt)** toàn bộ lá bài dính sát thương & **miễn khống (Stun & Làm chậm)** trong lượt kích hoạt!\n"
             "• ⚔️💥 **Kiếm Tất Sát! (10%):** Gây **25% Máu Tối Đa của TẤT CẢ đối phương** & giảm **30% sát thương Boss nhận vào trong 2 turn tới**!"
         ),
         inline=False
@@ -43588,7 +43632,7 @@ async def _u01_run_phase1(channel, battle_msg, combatants, all_turns):
         "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
         "true_cap": int(max_hp * 0.50), "true_accum": 0,
         "boss_type": "unit01", "boss_name": cfg["name"], "active": [],
-        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+        "boss_spd_buff_pct": 0.0, "boss_spd_buff_flat": 0, "heal_mult": 1.0, "cirno_spd_active": False,
         "slow_immune": True, "slow_immune_label": "A.T Field",
         "ignore_player_at_field": False, "turn_immune": False,
     }
@@ -43978,7 +44022,7 @@ async def _u01_run_phase2(channel, battle_msg, combatants, all_turns, n_particip
         "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
         "true_cap": int(max_hp * 0.50), "true_accum": 0,
         "boss_type": "unit01", "boss_name": cfg["name"], "active": [],
-        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+        "boss_spd_buff_pct": 0.0, "boss_spd_buff_flat": 0, "heal_mult": 1.0, "cirno_spd_active": False,
         "slow_immune": True, "slow_immune_label": "Trường Lực A.T Tuyệt Đối",
         "ignore_player_at_field": False, "turn_immune": False,
     }
