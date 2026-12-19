@@ -3356,6 +3356,7 @@ RAID_ENTRY_FEES = {
     "giorno": 10000,
     "kenjaku": 10000,
     "unit01": 5000,
+    "mary_sue": 5000,
 }
 RAID_DEFAULT_FEE = 8000
 
@@ -7903,6 +7904,7 @@ async def prefix_admin_add_card(ctx, card_id: str, quantity: int = 1, member: di
     app_commands.Choice(name="Allain Shards (#t11)", value="allain"),
     app_commands.Choice(name="Ice of Hero Shards (#t12)", value="hero_of_ice"),
     app_commands.Choice(name="Unit 01 Shards (#t14)", value="unit01"),
+    app_commands.Choice(name="Elisabeth Shards (#t15)", value="elisabeth"),
     app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi"),
 ])
 async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: str = "seiki", so_luong: int = 10, nguoi_dung: Union[discord.Member, discord.User] = None):
@@ -7970,7 +7972,8 @@ SHARD_DISPLAY_NAMES = {
     "yuta": "Yuta Shards",
     "allain": "Allain Shards",
     "hero_of_ice": "Ice of Hero Shards",
-    "unit01": "Unit 01 Shards"
+    "unit01": "Unit 01 Shards",
+    "elisabeth": "Elisabeth Shards"
 }
 
 def normalize_shard_key(raw: str):
@@ -8006,6 +8009,9 @@ def normalize_shard_key(raw: str):
              "eva", "eva01", "eva1", "eva01shard", "eva01shards", "eva1shard", "evashard",
              "evangelion", "evangelion01", "evangelionunit01", "evangelionshard", "t14"):
         return "unit01"
+    if c in ("elisabeth", "elizabeth", "elisabethshard", "elisabethshards", "elizabethshard",
+             "soullady", "soulladyelisabeth", "soulladyelizabeth", "t15"):
+        return "elisabeth"
     return None
 
 def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
@@ -8040,6 +8046,7 @@ def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
     app_commands.Choice(name="Allain Shards (allain)", value="allain"),
     app_commands.Choice(name="Ice of Hero Shards (hero_of_ice)", value="hero_of_ice"),
     app_commands.Choice(name="Unit 01 Shards (unit01)", value="unit01"),
+    app_commands.Choice(name="Elisabeth Shards (elisabeth)", value="elisabeth"),
     app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi")
 ])
 async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
@@ -9842,6 +9849,9 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
                 if str(cid) == "18" and is_card_ace3(player, 18):
                     ace_pwr += SAKUYA3_BONUS_ATK
                     ace_hp += SAKUYA3_BONUS_HP
+                elif str(cid) == "t15" and is_ace:
+                    ace_pwr += 10
+                    ace_hp += 200
                 pwr = c["power"] + lvl_buff_pwr + ace_pwr
                 hp = c["hp"] + lvl_buff_hp + ace_hp
                 tot_pwr += pwr
@@ -9849,7 +9859,7 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
                 if str(cid) == "18" and is_card_ace3(player, 18):
                     ace_tag = f" 🌠 [Ace 3: +{ace_pwr} ATK, +{ace_hp} HP]"
                 elif is_ace:
-                    ace_tag = f" ⭐ [Ace 2: +{ACE_POWER_BUFF} ATK, +{ACE_HP_BUFF} HP]"
+                    ace_tag = f" ⭐ [Ace 2: +{ace_pwr} ATK, +{ace_hp} HP]"
                 else:
                     ace_tag = ""
                 _team_spd = get_card_speed(cid, player.get("level", 1), 3 if (str(cid) == "18" and is_card_ace3(player, 18)) else (2 if is_ace else 0))
@@ -9888,19 +9898,114 @@ async def slash_team(interaction: discord.Interaction, hanh_dong: app_commands.C
 async def prefix_team(ctx, action: str = "view", card_id: str = None):
     await handle_team(ctx, action, card_id)
 
-async def handle_collection(ctx_or_interaction):
-    user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
-    player = get_player(user.id, user.display_name)
+COLLECTION_T_ORDER = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t14", "t15"]
+COLLECTION_NORMAL_PER_PAGE = 18
+COLLECTION_T_PER_PAGE = 5
+
+def _build_collection_pages(player: dict, user, section: str = "normal", tut_field=None):
+    """Tạo danh sách trang Embed cho khu 'normal' (Thẻ thường) hoặc 't' (Thẻ Đặc Biệt T)."""
+    _su, _sc = get_storage_used(player), get_storage_cap(player)
+    storage_val = (
+        f"`{get_hp_bar(min(_su, _sc), _sc)}` **{_su}/{_sc}** slot "
+        f"{'⚠️ **ĐẦY!**' if _su >= _sc else ''}\n"
+        f"• Prestige {player.get('prestige', 0)} + {player.get('storage_buys', 0)} lần nâng cấp shop\n"
+        f"• Dùng `/sac` để đổi thẻ thừa ra {XU_EMOJI} Xu, `/shop` để mua thêm slot."
+    )
+
+    if section == "t":
+        shards_dict = player.get("shards", {}) or {}
+        items_dict = player.get("items", {}) or {}
+        t_entries = []
+        t_owned = 0
+        t_total = 0
+        for t_cid in COLLECTION_T_ORDER:
+            if t_cid not in CARDS_DATA:
+                continue
+            t_total += 1
+            t_card = CARDS_DATA[t_cid]
+            t_cnt = player.get("inventory", {}).get(t_cid, 0)
+            t_unlocked = is_card_unlocked(player, t_cid)
+            t_ace_mark = " ⭐⭐ [Ace 2]" if is_card_ace2(player, t_cid) else ""
+            if t_cnt > 0 or t_unlocked:
+                t_owned += 1
+                t_status = f"✅ **{format_card_id(t_card['id'])} [{t_card['rank']}] {t_card['name']}** ×{t_cnt}{t_ace_mark}"
+            else:
+                t_status = f"🔒 `{format_card_id(t_card['id'])}` [{t_card['rank']}] {t_card['name']} *(Chưa sở hữu)*"
+
+            t_shard_info = ""
+            if t_cid == "t1":
+                s_v = shards_dict.get("seiki", 0)
+                t_shard_info = f"   └ 💎 **Mảnh Seiki:** `{s_v}/10` mảnh" + (" ✨ *(Đủ đổi: `/t translate`)*" if s_v >= 10 else "")
+            elif t_cid == "t2":
+                s_v = shards_dict.get("mahoraga", 0)
+                t_shard_info = f"   └ 🔱 **Mảnh Mahoraga:** `{s_v}/10` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:mahoraga`)*" if s_v >= 10 else "")
+            elif t_cid == "t3":
+                s_v = shards_dict.get("kizuna", 0)
+                tl = max(shards_dict.get("thanh_loi", 0), items_dict.get("thanh_loi", 0))
+                t_shard_info = f"   └ 🩸 **Mảnh Kizuna:** `{s_v}/15` | 👑 **Thánh Lõi:** `{tl}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:kizuna`)*" if s_v >= 15 else "")
+            elif t_cid == "t4":
+                s_v = shards_dict.get("fateria", 0)
+                t_shard_info = f"   └ ⏳ **Mảnh Fateria:** `{s_v}/20` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:fateria`)*" if s_v >= 20 else "")
+            elif t_cid == "t5":
+                s_v = shards_dict.get("jotaro", 0)
+                t_shard_info = f"   └ ⏱️ **Jotaro Shards:** `{s_v}/15` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:jotaro`)*" if s_v >= 15 else "")
+            elif t_cid == "t6":
+                s_v = shards_dict.get("kanae", 0)
+                t_shard_info = f"   └ 🌸 **Kanae Shards:** `{s_v}/10` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:kanae`)*" if s_v >= 10 else "")
+            elif t_cid == "t7":
+                s_v = shards_dict.get("kisami", 0)
+                t_shard_info = f"   └ ☠️ **Kisami Shards:** `{s_v}/{KISAMI_SHARDS_UNLOCK}` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:kisami`)*" if s_v >= KISAMI_SHARDS_UNLOCK else "")
+            elif t_cid == "t8":
+                s_v = shards_dict.get("sukuna", 0)
+                t_shard_info = f"   └ 🫳 **Sukuna Finger:** `{s_v}/{T8_SHARDS_UNLOCK}` ngón" + (" ✨ *(Đủ đổi: `/t translate loai_shard:sukuna`)*" if s_v >= T8_SHARDS_UNLOCK else "")
+            elif t_cid == "t9":
+                s_v = shards_dict.get("chariot", 0)
+                arr = items_dict.get("requiem_arrow", 0)
+                t_shard_info = f"   └ 🗡️ **Chariot Shards:** `{s_v}/{T9_SHARDS_UNLOCK}` | 🏹 **Requiem Arrow:** `{arr}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:chariot`)*" if s_v >= T9_SHARDS_UNLOCK else "")
+            elif t_cid == "t10":
+                s_v = shards_dict.get("yuta", 0)
+                t_shard_info = f"   └ 💍 **Yuta Shards:** `{s_v}/{T10_SHARDS_UNLOCK}` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:yuta`)*" if s_v >= T10_SHARDS_UNLOCK else "")
+            elif t_cid == "t11":
+                s_v = shards_dict.get("allain", 0)
+                t_shard_info = f"   └ ⚔️ **Allain Shards:** `{s_v}/{T11_SHARDS_UNLOCK}` mảnh" + (" ✨ *(Đủ đổi: `/t translate loai_shard:allain`)*" if s_v >= T11_SHARDS_UNLOCK else "")
+            elif t_cid == "t12":
+                s_v = shards_dict.get("hero_of_ice", 0)
+                pb = items_dict.get("picture_book", 0)
+                t_shard_info = f"   └ ❄️ **Ice of Hero Shards:** `{s_v}/{T12_SHARDS_UNLOCK}` | 📖 **Picture Book:** `{pb}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:hero_of_ice`)*" if s_v >= T12_SHARDS_UNLOCK else "")
+            elif t_cid == "t14":
+                s_v = shards_dict.get("unit01", 0)
+                lg = items_dict.get("thuong_longinus", 0)
+                t_shard_info = f"   └ 🤖 **Unit 01 Shards:** `{s_v}/{T14_SHARDS_UNLOCK}` | 🔱 **Thương Longinus:** `{lg}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:unit01`)*" if s_v >= T14_SHARDS_UNLOCK else "")
+            elif t_cid == "t15":
+                s_v = shards_dict.get("elisabeth", 0)
+                rm = items_dict.get("ring_of_iron_maiden", 0)
+                t_shard_info = f"   └ 🥀 **Elisabeth Shards:** `{s_v}/{T15_SHARDS_UNLOCK}` | 💍 **Ring of Iron Maiden:** `{rm}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:elisabeth`)*" if s_v >= T15_SHARDS_UNLOCK else "")
+            t_entries.append(f"{t_status}\n{t_shard_info}")
+
+        pages = []
+        total_p = max(1, (len(t_entries) + COLLECTION_T_PER_PAGE - 1) // COLLECTION_T_PER_PAGE)
+        for pi in range(total_p):
+            chunk = t_entries[pi * COLLECTION_T_PER_PAGE:(pi + 1) * COLLECTION_T_PER_PAGE]
+            emb = discord.Embed(
+                title=f"🔮 BỘ SƯU TẬP THẺ ĐẶC BIỆT — NHÓM T ({t_owned}/{t_total})",
+                description="\n".join(chunk) or "Chưa có dữ liệu thẻ T!",
+                color=0xEC4899,
+            )
+            emb.add_field(name="📦 KHO CHỨA (STORAGE):", value=storage_val, inline=False)
+            emb.set_footer(text=f"Khu Thẻ T • Trang {pi + 1}/{total_p} • Dùng ◀ ▶ để lật trang hoặc đổi sang Bảng Thẻ Thường")
+            pages.append(emb)
+        return pages
+
+    # Khu Thẻ Thường
     owned = 0
     lines = []
     for cid in CARD_ORDER:
         if cid not in CARDS_DATA:
             continue
         card = CARDS_DATA[cid]
-        cnt = player["inventory"].get(str(cid), 0)
+        cnt = player.get("inventory", {}).get(str(cid), 0)
         unlocked = is_card_unlocked(player, cid)
         locked = is_card_locked(player, cid)
-
         if locked:
             lines.append(f"🔒 **{format_card_id(card['id'])} [{card['rank']}] {card['name']}** ×{cnt} `[BỊ ADMIN KHÓA - Cần pull ra để mở]`")
         elif cnt > 0 or unlocked:
@@ -9914,115 +10019,145 @@ async def handle_collection(ctx_or_interaction):
         else:
             lines.append(f"🔒 `{format_card_id(card['id'])}` [{card['rank']}] {card['name']} *(Chưa có)*")
 
-    t_lines = []
-    shards_cnt = player.get("shards", {}).get("seiki", 0)
-    for t_cid in ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t14"]:
-        if t_cid in CARDS_DATA:
-            t_card = CARDS_DATA[t_cid]
-            t_cnt = player["inventory"].get(t_cid, 0)
-            t_unlocked = is_card_unlocked(player, t_cid)
-            t_ace_mark = " ⭐⭐ [Ace 2]" if is_card_ace2(player, t_cid) else ""
-            if t_cnt > 0 or t_unlocked:
-                t_status = f"✅ **{format_card_id(t_card['id'])} [{t_card['rank']}] {t_card['name']}** ×{t_cnt}{t_ace_mark}"
-            else:
-                t_status = f"🔒 `{format_card_id(t_card['id'])}` [{t_card['rank']}] {t_card['name']} *(Chưa sở hữu)*"
-            if t_cid == "t1":
-                t_shard_info = f"   └ 💎 **Mảnh Seiki:** `{shards_cnt}/10` mảnh"
-                if shards_cnt >= 10:
-                    t_shard_info += " ✨ *(Đủ 10 mảnh! Dùng `/t translate` để đổi ngay!)*"
-            elif t_cid == "t2":
-                mahoraga_shards = player.get("shards", {}).get("mahoraga", 0)
-                t_shard_info = f"   └ 🔱 **Mảnh Mahoraga:** `{mahoraga_shards}/10` mảnh"
-                if mahoraga_shards >= 10:
-                    t_shard_info += " ✨ *(Đủ 10 mảnh! Dùng `/t translate loai_shard:mahoraga` để đổi ngay!)*"
-            elif t_cid == "t3":
-                kizuna_shards = player.get("shards", {}).get("kizuna", 0)
-                thanh_loi_shards = player.get("shards", {}).get("thanh_loi", 0)
-                t_shard_info = f"   └ 🩸 **Mảnh Kizuna:** `{kizuna_shards}/15` | 👑 **Thánh Lõi:** `{thanh_loi_shards}/1`"
-                if kizuna_shards >= 15:
-                    t_shard_info += " ✨ *(Đủ 15 mảnh! Dùng `/t translate loai_shard:kizuna` để đổi ngay!)*"
-            elif t_cid == "t5":
-                j_shards = player.get("shards", {}).get("jotaro", 0)
-                t_shard_info = f"   └ ⏱️ **Jotaro Shards:** `{j_shards}/15` mảnh"
-                if j_shards >= 15:
-                    t_shard_info += " ✨ *(Đủ 15 mảnh! Dùng `/t translate loai_shard:jotaro` để đổi ngay!)*"       
-            elif t_cid == "t6":
-                k_shards = player.get("shards", {}).get("kanae", 0)
-                t_shard_info = f"   └ 🌸 **Kanae Shards:** `{k_shards}/10` mảnh"
-                if k_shards >= 10:
-                    t_shard_info += " ✨ *(Đủ 10 mảnh! Dùng `/t translate loai_shard:kanae` để đổi ngay!)*"
-            elif t_cid == "t7":
-                _ks = player.get("shards", {}).get("kisami", 0)
-                t_shard_info = f"   └ ☠️ **Kisami Shards:** `{_ks}/{KISAMI_SHARDS_UNLOCK}` mảnh"
-                if _ks >= KISAMI_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:kisami` để đổi ngay!)*"
-            elif t_cid == "t8":
-                _sf = player.get("shards", {}).get("sukuna", 0)
-                t_shard_info = f"   └ 🫳 **Sukuna Finger:** `{_sf}/{T8_SHARDS_UNLOCK}` ngón tay"
-                if _sf >= T8_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ ngón! Dùng `/t translate loai_shard:sukuna` để đổi ngay!)*"
-            elif t_cid == "t9":
-                _cs = player.get("shards", {}).get("chariot", 0)
-                _arrow = player.get("items", {}).get("requiem_arrow", 0)
-                t_shard_info = f"   └ 🗡️ **Chariot Shards:** `{_cs}/{T9_SHARDS_UNLOCK}` mảnh | 🏹 **Requiem Arrow:** `{_arrow}/1`"
-                if _cs >= T9_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:chariot` để đổi ngay!)*"
-            elif t_cid == "t10":
-                _ys = player.get("shards", {}).get("yuta", 0)
-                t_shard_info = f"   └ 💍 **Yuta Shards:** `{_ys}/{T10_SHARDS_UNLOCK}` mảnh"
-                if _ys >= T10_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:yuta` để đổi ngay!)*"
-            elif t_cid == "t11":
-                _as = player.get("shards", {}).get("allain", 0)
-                t_shard_info = f"   └ ⚔️ **Allain Shards:** `{_as}/{T11_SHARDS_UNLOCK}` mảnh"
-                if _as >= T11_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:allain` để đổi ngay!)*"
-            elif t_cid == "t12":
-                _hs = player.get("shards", {}).get("hero_of_ice", 0)
-                _pb = player.get("items", {}).get("picture_book", 0)
-                t_shard_info = f"   └ ❄️ **Ice of Hero Shards:** `{_hs}/{T12_SHARDS_UNLOCK}` mảnh | 📖 **Picture Book:** `{_pb}/1`"
-                if _hs >= T12_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:hero_of_ice` để đổi ngay!)*"
-            elif t_cid == "t14":
-                _u01 = player.get("shards", {}).get("unit01", 0)
-                _lg = player.get("items", {}).get("thuong_longinus", 0)
-                t_shard_info = f"   └ 🤖 **Unit 01 Shards:** `{_u01}/{T14_SHARDS_UNLOCK}` mảnh | 🔱 **Thương Longinus:** `{_lg}/1`"
-                if _u01 >= T14_SHARDS_UNLOCK:
-                    t_shard_info += " ✨ *(Đủ mảnh! Dùng `/t translate loai_shard:unit01` để đổi ngay!)*"
-            elif t_cid == "t4":
-                fateria_shards = player.get("shards", {}).get("fateria", 0)
-                t_shard_info = f"   └ ⏳ **Mảnh Fateria:** `{fateria_shards}/20` mảnh"
-                if fateria_shards >= 20:
-                    t_shard_info += " ✨ *(Đủ 20 mảnh! Dùng `/t translate loai_shard:fateria` để đổi ngay!)*"
-            t_lines.append(f"{t_status}\n{t_shard_info}")
+    pages = []
+    total_p = max(1, (len(lines) + COLLECTION_NORMAL_PER_PAGE - 1) // COLLECTION_NORMAL_PER_PAGE)
+    for pi in range(total_p):
+        chunk = lines[pi * COLLECTION_NORMAL_PER_PAGE:(pi + 1) * COLLECTION_NORMAL_PER_PAGE]
+        emb = discord.Embed(
+            title=f"🎴 BỘ SƯU TẬP THẺ THƯỜNG ({owned}/{TOTAL_STD_CARDS})",
+            description="\n".join(chunk) or "Chưa có dữ liệu!",
+            color=0x8B5CF6,
+        )
+        emb.add_field(name="📦 KHO CHỨA (STORAGE):", value=storage_val, inline=False)
+        if tut_field and pi == 0:
+            emb.add_field(name=tut_field[0], value=tut_field[1], inline=False)
+        emb.set_footer(text=f"Khu Thẻ Thường • Trang {pi + 1}/{total_p} • Dùng ◀ ▶ lật trang hoặc bấm nút sang Bảng Thẻ T")
+        pages.append(emb)
+    return pages
 
-    desc_text = "\n".join(lines)
-    if t_lines:
-        desc_text += "\n\n🔮 **THẺ ĐẶC BIỆT (NHÓM T - ĐỔI TỪ MẢNH SHARDS):**\n" + "\n".join(t_lines)
 
-    embed = discord.Embed(title=f"📖 BỘ SƯU TẬP THẺ TOUHOU ({owned}/{TOTAL_STD_CARDS})", description=desc_text, color=0x8B5CF6)
-    _su, _sc = get_storage_used(player), get_storage_cap(player)
-    embed.add_field(
-        name="📦 KHO CHỨA (STORAGE):",
-        value=(
-            f"`{get_hp_bar(min(_su, _sc), _sc)}` **{_su}/{_sc}** slot "
-            f"{'⚠️ **ĐẦY!**' if _su >= _sc else ''}\n"
-            f"• Prestige {player.get('prestige', 0)} + {player.get('storage_buys', 0)} lần nâng cấp shop\n"
-            f"• Dùng `/sac` để đổi thẻ thừa ra {XU_EMOJI} Xu, `/shop` để mua thêm slot."
-        ),
-        inline=False
-    )
+class CollectionSplitView(discord.ui.View):
+    """Bộ sưu tập chia 2 khu vực (Thẻ Thường / Thẻ Đặc Biệt T), cả 2 khu đều có mũi tên ◀ ▶ phân trang."""
+    def __init__(self, user, section: str = "normal", tut_field=None):
+        super().__init__(timeout=180)
+        self.user = user
+        self.user_id = user.id
+        self.section = "t" if section == "t" else "normal"
+        self.tut_field = tut_field
+        self.page = 0
+        self.pages = []
+        self._reload_pages()
+        self._build_items()
 
+    def _reload_pages(self):
+        p = get_player(self.user_id, getattr(self.user, "display_name", str(self.user)))
+        self.pages = _build_collection_pages(p, self.user, self.section, tut_field=self.tut_field)
+        self.page = max(0, min(self.page, len(self.pages) - 1))
+
+    def current_embed(self) -> discord.Embed:
+        return self.pages[self.page]
+
+    def _build_items(self):
+        self.clear_items()
+        tot = len(self.pages)
+        b_prev = discord.ui.Button(label="◀", style=discord.ButtonStyle.primary, disabled=(self.page <= 0), row=0)
+        b_prev.callback = self.on_prev
+        self.add_item(b_prev)
+
+        b_cnt = discord.ui.Button(label=f"Trang {self.page + 1}/{tot}", style=discord.ButtonStyle.secondary, disabled=True, row=0)
+        self.add_item(b_cnt)
+
+        b_next = discord.ui.Button(label="▶", style=discord.ButtonStyle.primary, disabled=(self.page >= tot - 1), row=0)
+        b_next.callback = self.on_next
+        self.add_item(b_next)
+
+        b_norm = discord.ui.Button(
+            label="🎴 Bảng Thẻ Thường",
+            style=discord.ButtonStyle.success if self.section == "normal" else discord.ButtonStyle.secondary,
+            disabled=(self.section == "normal"),
+            row=1,
+        )
+        b_norm.callback = self.on_normal
+        self.add_item(b_norm)
+
+        b_t = discord.ui.Button(
+            label="🔮 Bảng Thẻ Đặc Biệt (T)",
+            style=discord.ButtonStyle.success if self.section == "t" else discord.ButtonStyle.secondary,
+            disabled=(self.section == "t"),
+            row=1,
+        )
+        b_t.callback = self.on_t
+        self.add_item(b_t)
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bộ sưu tập của bạn! Hãy tự gõ `/collection`.", ephemeral=True)
+            return False
+        return True
+
+    async def _refresh(self, interaction: discord.Interaction):
+        self._reload_pages()
+        self._build_items()
+        await interaction.response.edit_message(embed=self.current_embed(), view=self)
+
+    async def on_prev(self, interaction: discord.Interaction):
+        self.page = max(0, self.page - 1)
+        await self._refresh(interaction)
+
+    async def on_next(self, interaction: discord.Interaction):
+        self.page = min(len(self.pages) - 1, self.page + 1)
+        await self._refresh(interaction)
+
+    async def on_normal(self, interaction: discord.Interaction):
+        self.section = "normal"
+        self.page = 0
+        await self._refresh(interaction)
+
+    async def on_t(self, interaction: discord.Interaction):
+        self.section = "t"
+        self.page = 0
+        await self._refresh(interaction)
+
+
+class CollectionPickerView(discord.ui.View):
+    """Bảng chọn nhanh 2 khu vực Bộ Sưu Tập khi người chơi không truyền lựa chọn sẵn."""
+    def __init__(self, user, tut_field=None):
+        super().__init__(timeout=120)
+        self.user = user
+        self.user_id = user.id
+        self.tut_field = tut_field
+
+    async def interaction_check(self, interaction: discord.Interaction) -> bool:
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bảng của bạn! Hãy tự gõ `/collection`.", ephemeral=True)
+            return False
+        return True
+
+    @discord.ui.button(label="🎴 Bảng Thẻ Thường", style=discord.ButtonStyle.primary, row=0)
+    async def pick_normal(self, interaction: discord.Interaction, button: discord.ui.Button):
+        v = CollectionSplitView(self.user, section="normal", tut_field=self.tut_field)
+        await interaction.response.edit_message(embed=v.current_embed(), view=v)
+
+    @discord.ui.button(label="🔮 Bảng Thẻ Đặc Biệt (Nhóm T)", style=discord.ButtonStyle.danger, row=0)
+    async def pick_t(self, interaction: discord.Interaction, button: discord.ui.Button):
+        v = CollectionSplitView(self.user, section="t", tut_field=self.tut_field)
+        await interaction.response.edit_message(embed=v.current_embed(), view=v)
+
+
+async def handle_collection(ctx_or_interaction, bang: str = None):
+    user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+
+    tut_field = None
     tut = player.get("tutorial", {})
     if tut.get("active") and tut.get("step") == "collection":
         team_now = [c for c in player.get("team", []) if c in CARDS_DATA]
         if len(team_now) >= 3:
             tut["step"] = "battle"
             save_player(player)
-            embed.add_field(
-                name="⛩️ BƯỚC TIẾP THEO:",
-                value=f"🔔 {user.mention} **Reimu:** *\"Đội hình đã đủ 3 thẻ rồi, giờ hãy thử `/battle` đi\"*",
-                inline=False
+            tut_field = (
+                "⛩️ BƯỚC TIẾP THEO:",
+                f"🔔 {user.mention} **Reimu:** *\"Đội hình đã đủ 3 thẻ rồi, giờ hãy thử `/battle` đi\"*",
             )
         else:
             tut["step"] = "team"
@@ -10030,24 +10165,66 @@ async def handle_collection(ctx_or_interaction):
             suggest = get_owned_card_ids(player)
             suggest.sort(key=lambda c: CARDS_DATA[c]["power"], reverse=True)
             cmds = "\n".join(f"• `/team add id_the:{disp_id(c)}` → **{CARDS_DATA[c]['name']}**" for c in suggest[:3])
-            embed.add_field(
-                name="⛩️ BƯỚC TIẾP THEO - XẾP ĐỘI HÌNH:",
-                value=(f"🔔 {user.mention} **Reimu:** *\"Nhìn ID của họ rồi `/team hanh_dong:add id_the:<ID>` đủ 3 lần nhé\"*\n"
-                       f"📌 **Gõ lần lượt 3 lệnh sau:**\n{cmds}\n"
-                       f"*(Số sau `id_the:` chính là ID `#..` hiển thị trong danh sách trên)*"),
-                inline=False
+            tut_field = (
+                "⛩️ BƯỚC TIẾP THEO - XẾP ĐỘI HÌNH:",
+                f"🔔 {user.mention} **Reimu:** *\"Nhìn ID của họ rồi `/team hanh_dong:add id_the:<ID>` đủ 3 lần nhé\"*\n"
+                f"📌 **Gõ lần lượt 3 lệnh sau:**\n{cmds}\n"
+                f"*(Số sau `id_the:` chính là ID `#..` hiển thị trong danh sách trên)*",
             )
 
-    embed.set_footer(text="Quay thêm thẻ bằng lệnh /pull • Thẻ quay được sẽ mở khóa vĩnh viễn")
-    await send_collection_paged(ctx_or_interaction, embed, user.id)
+    sec = str(bang or "").strip().lower()
+    if sec in ("normal", "thuong", "thường", "std", "1"):
+        sec = "normal"
+    elif sec in ("t", "special", "dacbiet", "đặcbiệt", "2"):
+        sec = "t"
+    elif tut_field:
+        sec = "normal"
+    else:
+        sec = None
 
-@bot.tree.command(name="collection", description="Kiểm tra bộ sưu tập 28 nhân vật Touhou đã sở hữu")
-async def slash_collection(interaction: discord.Interaction):
-    await handle_collection(interaction)
+    if sec in ("normal", "t"):
+        view = CollectionSplitView(user, section=sec, tut_field=tut_field)
+        embed = view.current_embed()
+    else:
+        std_owned = sum(
+            1 for cid in CARD_ORDER
+            if cid in CARDS_DATA and not is_card_locked(player, cid)
+            and (player.get("inventory", {}).get(str(cid), 0) > 0 or is_card_unlocked(player, cid))
+        )
+        t_list = [c for c in COLLECTION_T_ORDER if c in CARDS_DATA]
+        t_owned = sum(
+            1 for cid in t_list
+            if player.get("inventory", {}).get(cid, 0) > 0 or is_card_unlocked(player, cid)
+        )
+        embed = discord.Embed(
+            title=f"📖 BỘ SƯU TẬP THẺ BÀI — {user.display_name.upper()}",
+            description=(
+                "Hãy chọn **bảng bộ sưu tập** bạn muốn xem bên dưới:\n\n"
+                f"🎴 **Bảng Thẻ Thường:** **`{std_owned}/{TOTAL_STD_CARDS}`** thẻ *(SS → C)*\n"
+                f"🔮 **Bảng Thẻ Đặc Biệt (Nhóm T):** **`{t_owned}/{len(t_list)}`** thẻ *(Đổi từ Shards • có nút ◀ ▶ lật trang)*"
+            ),
+            color=0x8B5CF6,
+        )
+        embed.set_footer(text="Chọn trực tiếp bằng /collection bang:<Thẻ Thường | Thẻ T> hoặc bấm nút bên dưới!")
+        view = CollectionPickerView(user, tut_field=tut_field)
 
-@bot.command(name="collection")
-async def prefix_collection(ctx):
-    await handle_collection(ctx)
+    if isinstance(ctx_or_interaction, discord.Interaction):
+        await ctx_or_interaction.response.send_message(embed=embed, view=view)
+    else:
+        await ctx_or_interaction.send(embed=embed, view=view)
+
+@bot.tree.command(name="collection", description="Xem bộ sưu tập thẻ bài (chọn bảng Thẻ Thường hoặc Thẻ Đặc Biệt T)")
+@app_commands.describe(bang="Chọn bảng bộ sưu tập muốn xem (Thẻ Thường hoặc Thẻ T)")
+@app_commands.choices(bang=[
+    app_commands.Choice(name="🎴 Thẻ Thường (SS - C)", value="normal"),
+    app_commands.Choice(name="🔮 Thẻ Đặc Biệt (Nhóm T)", value="t"),
+])
+async def slash_collection(interaction: discord.Interaction, bang: Optional[str] = None):
+    await handle_collection(interaction, bang=bang)
+
+@bot.command(name="collection", aliases=["col", "bosuutap"])
+async def prefix_collection(ctx, bang: str = None):
+    await handle_collection(ctx, bang=bang)
 
 # ==============================================================================
 # HỆ THỐNG KHO MẢNH (SHARDS) & LỆNH /T TRANSLATE (QUY ĐỔI MẢNH SANG THẺ T)
@@ -10381,14 +10558,18 @@ async def handle_view_shards(ctx_or_interaction):
     pbook_cnt = player.get("items", {}).get("picture_book", 0)
     u01_shards = shards_dict.get("unit01", 0)
     longinus_cnt = player.get("items", {}).get("thuong_longinus", 0)
+    eli_shards = shards_dict.get("elisabeth", 0)
+    ring_cnt = player.get("items", {}).get("ring_of_iron_maiden", 0)
     embed.add_field(
-        name="⚔️ Allain • ❄️ Ice of Hero • 🤖 Unit 01:",
+        name="⚔️ Allain • ❄️ Ice of Hero • 🤖 Unit 01 • 🥀 Elisabeth:",
         value=(
             f"• ⚔️ **Allain Shards:** **`{allain_shards}/{T11_SHARDS_UNLOCK}`** (Kho #t11: {player['inventory'].get('t11', 0)} lá) — `/t translate loai_shard:allain`\n"
             f"• ❄️ **Ice of Hero Shards:** **`{hoi_shards}/{T12_SHARDS_UNLOCK}`** (Kho #t12: {player['inventory'].get('t12', 0)} lá) | 📖 **Picture Book:** `{pbook_cnt}`\n"
             f"  └ Đổi Ace 1: `/t translate loai_shard:hero_of_ice` ({T12_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t12` ({T12_SHARDS_ACE2} mảnh + 1 Picture Book)\n"
             f"• 🤖 **Unit 01 Shards:** **`{u01_shards}/{T14_SHARDS_UNLOCK}`** (Kho #t14: {player['inventory'].get('t14', 0)} lá) | 🔱 **Thương Longinus:** `{longinus_cnt}`\n"
-            f"  └ Đổi Ace 1: `/t translate loai_shard:unit01` ({T14_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t14` (P3 + {T14_SHARDS_ACE2} mảnh + 1 Thương Longinus)"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:unit01` ({T14_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t14` (P3 + {T14_SHARDS_ACE2} mảnh + 1 Thương Longinus)\n"
+            f"• 🥀 **Elisabeth Shards:** **`{eli_shards}/{T15_SHARDS_UNLOCK}`** (Kho #t15: {player['inventory'].get('t15', 0)} lá) | 💍 **Ring of Iron Maiden:** `{ring_cnt}`\n"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:elisabeth` ({T15_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t15` (P3 + {T15_SHARDS_ACE2} mảnh + 1 Ring of Iron Maiden)"
         ),
         inline=False
     )
@@ -10414,7 +10595,8 @@ class ShardGroup(app_commands.Group, name="t", description="Quản lý kho mản
         app_commands.Choice(name="Yuta Shards (5 mảnh -> Thẻ [T] #t10 Yuta)", value="yuta"),
         app_commands.Choice(name="Allain Shards (10 mảnh -> Thẻ [T] #t11 Allain)", value="allain"),
         app_commands.Choice(name="Ice of Hero Shards (15 mảnh -> Thẻ [T] #t12 Hero of Ice)", value="hero_of_ice"),
-        app_commands.Choice(name="Unit 01 Shards (13 mảnh -> Thẻ [T] #t14 Evangelion – Unit 01)", value="unit01")
+        app_commands.Choice(name="Unit 01 Shards (13 mảnh -> Thẻ [T] #t14 Evangelion – Unit 01)", value="unit01"),
+        app_commands.Choice(name="Elisabeth Shards (15 mảnh -> Thẻ [T] #t15 Soul Lady Elisabeth)", value="elisabeth")
     ])
     async def slash_t_translate(self, interaction: discord.Interaction, loai_shard: str = "seiki"):
         await handle_translate_shard(interaction, loai_shard)
@@ -13786,6 +13968,8 @@ async def prefix_boss_status(ctx, *args):
                 b_type = "allain"
             elif "unit01" in sub or "unit_01" in sub or "eva" in sub:
                 b_type = "unit01"
+            elif "mary" in sub or "demonbeast" in sub or "sue" in sub:
+                b_type = "mary_sue"
             await admin_spawn_boss(ctx.channel, ctx.author, boss_type=b_type)
             return
         elif sub in ["admin reset", "reset"]:
@@ -13824,6 +14008,7 @@ async def prefix_boss_status(ctx, *args):
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 9k DMG)", value="allain"),
     app_commands.Choice(name="Evangelion – Unit 01 (2 Phase • Lõi S2)", value="unit01"),
+    app_commands.Choice(name="Demonbeast Mary Sue (2 Phase • God Of Creation)", value="mary_sue"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_boss: str = "random"):
@@ -13850,6 +14035,7 @@ async def slash_boss_admin(interaction: discord.Interaction, action: str, loai_b
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase)", value="kenjaku"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm (100k HP / 9k DMG)", value="allain"),
     app_commands.Choice(name="Evangelion – Unit 01 (2 Phase • Lõi S2)", value="unit01"),
+    app_commands.Choice(name="Demonbeast Mary Sue (2 Phase • God Of Creation)", value="mary_sue"),
     app_commands.Choice(name="Ngẫu nhiên tỉ lệ 1/4 giữa 4 Boss", value="random")
 ])
 async def slash_admin_boss_spawn(interaction: discord.Interaction, loai_boss: str = "random"):
@@ -15723,6 +15909,7 @@ async def handle_item_trade(ctx_or_interaction, user: discord.Member, vat_pham: 
     elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
     elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
     elif clean_vp in ["thuong_longinus", "thuonglonginus", "longinus", "longnius", "thuong_longnius", "spear"]: clean_vp = "thuong_longinus"
+    elif clean_vp in ["ring_of_iron_maiden", "ringofironmaiden", "ring_of_maiden", "ringofmaiden", "iron_maiden", "ironmaiden", "ring"]: clean_vp = "ring_of_iron_maiden"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)   # fenrir/nanh -> nanh_fenrir, gaia/giap -> giap_gaia
 
     if clean_vp not in ITEMS_DATABASE:
@@ -15818,6 +16005,7 @@ class ItemGroup(app_commands.Group, name="item", description="Quản lý kho v�
         app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
         app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
         app_commands.Choice(name="Thương Longinus 🔱 (thuong_longinus)", value="thuong_longinus"),
+        app_commands.Choice(name="Ring of Iron Maiden 💍 (ring_of_iron_maiden)", value="ring_of_iron_maiden"),
         app_commands.Choice(name="Thánh Lõi", value="thanh_loi"),
         app_commands.Choice(name="Kẹo Halloween", value="keo_halloween"),
         app_commands.Choice(name="Rương Halloween [E]", value="ruong_halloween_e"),
@@ -15913,6 +16101,7 @@ async def prefix_item_trade(ctx, user: discord.Member = None, vat_pham: str = "k
 # ==============================================================================
 ADMIN_ALL_ITEM_CHOICES = [
     app_commands.Choice(name="Thương Longinus 🔱 (thuong_longinus)", value="thuong_longinus"),
+    app_commands.Choice(name="Ring of Iron Maiden 💍 (ring_of_iron_maiden)", value="ring_of_iron_maiden"),
     app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
     app_commands.Choice(name="Picture Book 📖 (picture_book)", value="picture_book"),
     app_commands.Choice(name="Cirno Fumo ❄️ (cirno_fumo)", value="cirno_fumo"),
@@ -15934,6 +16123,7 @@ ADMIN_ALL_ITEM_CHOICES = [
 ]
 
 ADMIN_ALL_SHARD_CHOICES = [
+    app_commands.Choice(name="Elisabeth Shards (#t15 • elisabeth)", value="elisabeth"),
     app_commands.Choice(name="Unit 01 Shards (#t14 • unit01)", value="unit01"),
     app_commands.Choice(name="Ice of Hero Shards (#t12 • hero_of_ice)", value="hero_of_ice"),
     app_commands.Choice(name="Allain Shards (#t11 • allain)", value="allain"),
@@ -15983,6 +16173,9 @@ def _resolve_admin_item_key(raw: str) -> Optional[str]:
         "thuonglonginus": "thuong_longinus", "longinus": "thuong_longinus", "longnius": "thuong_longinus",
         "thuonglongnius": "thuong_longinus", "thươnglonginus": "thuong_longinus", "thươnglongnius": "thuong_longinus",
         "spear": "thuong_longinus", "thuong": "thuong_longinus",
+        "ringofironmaiden": "ring_of_iron_maiden", "ringofmaiden": "ring_of_iron_maiden",
+        "ironmaiden": "ring_of_iron_maiden", "maidenring": "ring_of_iron_maiden",
+        "ring": "ring_of_iron_maiden", "nhan": "ring_of_iron_maiden",
     }
     if c in alias_map:
         return alias_map[c]
@@ -16307,6 +16500,7 @@ async def prefix_admin_give_item(ctx, vat_pham: str = "thuong_longinus", so_luon
     elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
     elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
     elif clean_vp in ["thuong_longinus", "thuonglonginus", "longinus", "longnius", "thuong_longnius", "spear"]: clean_vp = "thuong_longinus"
+    elif clean_vp in ["ring_of_iron_maiden", "ringofironmaiden", "ring_of_maiden", "ringofmaiden", "iron_maiden", "ironmaiden", "ring"]: clean_vp = "ring_of_iron_maiden"
     else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)
 
     if clean_vp not in ITEMS_DATABASE:
@@ -17919,6 +18113,7 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
     app_commands.Choice(name="Kenjaku - Xác Gojo (2 Phase • 10k Xu)", value="kenjaku"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm (8k Xu)", value="allain"),
     app_commands.Choice(name="Evangelion – Unit 01 (2 Phase • 5k Xu • Max 8)", value="unit01"),
+    app_commands.Choice(name="Demonbeast Mary Sue (2 Phase • 5k Xu • Max 8)", value="mary_sue"),
 ])
 async def slash_raid(interaction: discord.Interaction, boss: Optional[str] = None):
     if boss is None:
@@ -19762,10 +19957,10 @@ async def prefix_weapond(ctx, vu_khi: str = None):
 # ==============================================================================
 # [UPDATE SHARD TRADE] /shard trade your: their:  (TRAO ĐỔI MẢNH GIỮA 2 NGƯỜI CHƠI)
 # ==============================================================================
-SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "chariot", "yuta", "allain", "hero_of_ice", "unit01", "thanh_loi"]
+SHARD_TRADE_KEYS = ["seiki", "mahoraga", "kizuna", "fateria", "jotaro", "kanae", "kisami", "sukuna", "chariot", "yuta", "allain", "hero_of_ice", "unit01", "elisabeth", "thanh_loi"]
 SHARD_EMOJIS = {
     "seiki": "🔮", "mahoraga": "🔱", "kizuna": "🩸", "fateria": "⏳",
-    "hero_of_ice": "❄️", "unit01": "🤖",
+    "hero_of_ice": "❄️", "unit01": "🤖", "elisabeth": "🥀",
     "jotaro": "⏱️", "kanae": "🌸", "kisami": "☠️", "sukuna": "🫳",
     "chariot": "🗡️", "yuta": "💍", "allain": "⚔️", "thanh_loi": "👑"
 }
@@ -28995,6 +29190,7 @@ TRAIN_BOSSES = {
     "nightmare_miko": ("Nightmare Miko - Vu Nữ Ác Mộng (Event)", 10, "NIGHTMARE_MIKO_P1_CONFIG"),
     "allain":         ("Allain - Á Liên Song Kiếm", 6, "ALLAIN_BOSS_CONFIG"),
     "unit01":         ("Evangelion – Unit 01", 8, "UNIT01_BOSS_CONFIG"),
+    "mary_sue":       ("Demonbeast Mary Sue", 8, "MARYSUE_BOSS_CONFIG"),
 }
 TRAIN_ALIASES = {
     "reimu": "reimu", "reimudihinh": "reimu", "seiki": "seiki", "seikidihinh": "seiki",
@@ -29007,6 +29203,7 @@ TRAIN_ALIASES = {
     "event": "nightmare_miko", "eventboss": "nightmare_miko",
     "allain": "allain", "alien": "allain", "aliên": "allain", "songkiem": "allain", "aliensongkiem": "allain",
     "unit01": "unit01", "unit1": "unit01", "eva": "unit01", "eva01": "unit01", "evangelion": "unit01", "evangelionunit01": "unit01",
+    "marysue": "mary_sue", "mary": "mary_sue", "demonbeast": "mary_sue", "godofcreation": "mary_sue", "demonbeastmarysue": "mary_sue",
 }
 
 def _train_norm_boss(raw):
@@ -29329,6 +29526,7 @@ async def handle_train(ctx_or_interaction, boss="reimu", level=1):
     app_commands.Choice(name="Nightmare Miko - Vu Nữ Ác Mộng (Event)", value="nightmare_miko"),
     app_commands.Choice(name="Allain - Á Liên Song Kiếm", value="allain"),
     app_commands.Choice(name="Evangelion – Unit 01", value="unit01"),
+    app_commands.Choice(name="Demonbeast Mary Sue (2 Phase)", value="mary_sue"),
 ])
 async def slash_train(interaction: discord.Interaction, boss: str, level: int = 1):
     await handle_train(interaction, boss, level)
@@ -29376,6 +29574,7 @@ async def handle_cooldown(ctx_or_interaction):
     is_adm = is_authorized_admin(user.id)
 
     raid_rem = raid_cd_remaining(player, user.id)
+    battle_rem = max(0, int(90 - (now - player.get("last_battle_time", 0.0))))
     daily_rem = get_seconds_until_midnight_vn() if player.get("last_daily_date") == get_today_vn() else 0
     ev_rem = 0 if is_adm else max(0, int(3600 - (now - player.get("last_event_raid_time", 0.0))))
     loot_rem = max(0, int(LOOT_COOLDOWN - (now - player.get("last_loot_time", 0.0))))
@@ -29389,7 +29588,8 @@ async def handle_cooldown(ctx_or_interaction):
     embed = discord.Embed(
         title=f"⏱️ THỜI GIAN HỒI CHIÊU - {user.display_name.upper()}",
         description=(
-            f"⚔️ **/raid** *(mở hoặc tham gia đều tính hồi 15 phút)*\n   └ {_nb_cd_text(raid_rem)}\n\n"
+            f"⚔️ **/battle** *(hồi 1 phút 30 giây)*\n   └ {_nb_cd_text(battle_rem)}\n\n"
+            f"👹 **/raid** *(mở hoặc tham gia đều tính hồi 15 phút)*\n   └ {_nb_cd_text(raid_rem)}\n\n"
             f"🎁 **/daily** *(reset 00:00 giờ VN)*\n   └ " + ("✅ **Sẵn sàng!**" if daily_rem <= 0 else f"✔️ Đã nhận hôm nay • reset sau {_nb_cd_text(daily_rem)}") + "\n\n"
             f"🎃 **/event raid** *(hồi 1 tiếng)*\n   └ {_nb_cd_text(ev_rem)}{ev_note}\n\n"
             f"🎒 **/loot** *(hồi 5 phút)*\n   └ {_nb_cd_text(loot_rem)}\n\n"
@@ -33063,6 +33263,7 @@ T_CARD_BUTTONS = [
     ("t11", "#t11 Allain",   "⚔️", "AllainCardView"),
     ("t12", "#t12 Hero of Ice", "❄️", "HeroOfIceCardView"),
     ("t14", "#t14 Unit 01",  "🤖", "Unit01CardView"),
+    ("t15", "#t15 Elisabeth", "🥀", "ElisabethCardView"),
 ]
 T_CARD_PER_PAGE = 5      # 5 thẻ T / trang (tối đa 6, đừng đặt lớn hơn vì Discord chỉ cho 5 nút / hàng)
 
@@ -43318,6 +43519,7 @@ RAID_PICKER_OPTIONS = [
     ("fateria",   "⏳", "Fateria - Thao Túng Số Phận",        "2 Phase • Phí 8,000 Xu • Tối đa 6 người"),
     ("allain",    "⚔️", "Allain - Á Liên Song Kiếm",          "1 Phase • Phí 8,000 Xu • Tối đa 6 người"),
     ("unit01",    "🤖", "Evangelion – Unit 01",               "2 Phase (Lõi S2) • Phí 5,000 Xu • Tối đa 8 người"),
+    ("mary_sue",  "👁️", "Demonbeast Mary Sue",                "2 Phase (God Of Creation) • Phí 5,000 Xu • Tối đa 8 người"),
     ("han_seiki", "⚖️", "Han Seiki the Prime One",            "2 Phase • Phí 10,000 Xu • Lv.50+ • Tối đa 10 người"),
     ("giorno",    "🐞", "Giorno Giovanna - Trùm Mafia",       "2 Phase • Phí 10,000 Xu • Tối đa 6 người"),
     ("kenjaku",   "🧠", "Kenjaku - Xác Gojo",                 "2 Phase • Phí 10,000 Xu • Tối đa 6 người"),
@@ -45713,6 +45915,1714 @@ def get_player(user_id, username="Visitor"):
     return data
 
 # ===================== HẾT KHỐI THẺ #t14 EVANGELION – UNIT 01 =====================
+
+# ==============================================================================
+# [UPDATE] THẺ ĐẶC BIỆT #t15: SOUL LADY ELISABETH (ACE 1 & ACE 2)
+#   - Quy đổi Ace 1: 15 Elisabeth Shards (/t translate loai_shard:elisabeth)
+#   - Ace 1: 7,200 HP | 700 ATK | 425 SPD | Rank T
+#       • Passive Drain Life: Đánh thường hút 15% ST, Skill hút 10% ST
+#       • Phase 2 (Rage <=50% HP): Buff base ATK lên 760 (+60 ATK)
+#       • Skill 1: Curseblood Vortex (30%, max 2) — x1.2 ATK + Bleeding 3% (2 turn)
+#       • Skill 2: Herald of Ruin (20%, max 2, nghỉ tới turn thứ 4 sau lần 1) — 0 DMG, 2/3 trạng thái: Ngủ (2t), Độc (3t: 6%/10%/5%), Mù (1t: -50% chính xác) [không ngủ chung với câm lặng]
+#       • Skill 3: Bloody Needle (25%, max 2) — đâm 2 phát: phát 1 x1.5 + Bleed 1t, phát 2 (20% hụt) x2.0 + Bleed 1t
+#   - Ace 2: Ring of Iron Maiden + Prestige 3 + 5 Elisabeth Shards
+#       • Chỉ số: 7,400+300 HP (7,700) | 710+300 ATK (1,010) | 425+300 SPD (725)
+#       • Skill 4: Silencing Shriek (15%, max 2) — x3.0 ATK + 50% Câm Lặng (Silence 2 turn)
+#       • Passive mới: Ring of Iron Maiden (kích hoạt Turn 2) — +1,000 HP, +10% ATK, +10% Kháng ST, +5% SPD; giảm 5% hút máu & mất 3% HP tối đa mỗi lượt
+# ==============================================================================
+import random as _t15_rand
+import sys as _t15_sys
+
+T15_BASE_HP       = 7200
+T15_BASE_ATK      = 700
+T15_RAGE_ATK_ADD  = 60        # 700 -> 760 khi <= 50% HP
+T15_BASE_SPEED    = 425
+T15_A2_EXTRA_HP   = 200       # 7200 + ACE_HP_BUFF(300) + 200 = 7400 + 300 = 7700
+T15_A2_EXTRA_ATK  = 10        # 700 + ACE_POWER_BUFF(300) + 10 = 710 + 300 = 1010
+T15_A2_EXTRA_SPD  = 200       # 425 + SPEED_ACE2_BONUS(100) + 200 = 425 + 300 = 725
+T15_SHARDS_UNLOCK = 15
+T15_SHARDS_ACE2   = 5
+T15_ACE2_PRESTIGE = 3
+
+T15_CARD_IMG   = "https://media.discordapp.net/attachments/1582980030592454837/1582980386269438162/sample-a9779fa0446bbae7fbf5cff9ca9c8662.png?ex=6b275bde&is=6b260a5e&hm=5d4986b427884b2a7395a7f21020326448c9cc548ccea6f6c73724c26ed73f08&format=webp&quality=lossless"
+T15_EVOL_GIF   = "https://static2.klipy.com/ii/ce286d05b8e1a47cd4f32b0e1b6dec0e/9b/09/SunQ9KLT.gif"
+T15_NEEDLE_URL = "https://static2.klipy.com/ii/f2418c18bcce1850365b13c6a1a83808/43/9a/iZ7GexZaN4NMCKuKdySG.mp4"
+
+T15_SHARD_ALIASES = {"elisabeth", "elizabeth", "soullady", "soulladyelisabeth", "soulladyelizabeth", "t15"}
+
+ITEMS_DATABASE["ring_of_iron_maiden"] = {
+    "id": "ring_of_iron_maiden",
+    "name": "Ring of Iron Maiden 💍",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Vật phẩm tiến hóa (Evol) Ace 2 cho thẻ **[T] #t15 Soul Lady Elisabeth** (rơi từ Boss **Demonbeast Mary Sue** P1: 1% | P2: 2.5%).",
+}
+
+CARDS_DATA["t15"] = {
+    "id": "t15",
+    "name": "Soul Lady Elisabeth",
+    "rank": "T",
+    "power": T15_BASE_ATK,
+    "hp": T15_BASE_HP,
+    "image": T15_CARD_IMG,
+    "desc": "Thẻ Đặc Biệt [T] — Quy đổi từ 15 Elisabeth Shards (/t translate loai_shard:elisabeth). Hút máu Drain Life, Rage & hàng loạt hiệu ứng Độc / Ngủ / Mù / Câm Lặng!",
+}
+CARD_SPEED["t15"] = T15_BASE_SPEED
+CARD_SPEED["T15"] = T15_BASE_SPEED
+EVOL_T_SHARD["t15"] = ("elisabeth", T15_SHARDS_UNLOCK)
+T_ACE2_PRESTIGE_REQ["t15"] = T15_ACE2_PRESTIGE
+
+EVOL_CONFIG["t15"] = {
+    "id": "t15",
+    "name": "Soul Lady Elisabeth",
+    "ace_level": "Ace 2 ⭐⭐",
+    "required_cards": 0,
+    "evol_gif": T15_EVOL_GIF,
+    "skill_name": "Silencing Shriek & Ring of Iron Maiden (Ace 2)",
+    "skill_desc": (
+        "HP 7,400+300 | ATK 710+300 | SPD 425+300 • "
+        "Skill 4 Silencing Shriek (15%, max 2: ×3 ATK + 50% Câm Lặng 2 turn) • "
+        "Passive Ring of Iron Maiden (Turn 2): +1,000 HP, +10% ATK, +10% Kháng ST, +5% SPD (giảm 5% hút máu & -3% Max HP/lượt)"
+    ),
+}
+if "t15" not in EVOL_ORDER:
+    EVOL_ORDER.append("t15")
+
+CHARACTER_DETAILS["t15"] = {
+    "name": "Soul Lady Elisabeth",
+    "rank": "T",
+    "image": T15_CARD_IMG,
+    "skill_name": "Drain Life • Curseblood Vortex • Herald of Ruin • Bloody Needle • Silencing Shriek",
+    "skill_desc": (
+        "Drain Life (hút 15% ST thường / 10% skill) • Rage (<=50% HP: base ATK lên 760) • "
+        "Curseblood Vortex (30%, max 2: ×1.2 + Bleed 3% 2t) • Herald of Ruin (20%, max 2, hồi 4t: 2/3 hiệu ứng Ngủ/Độc/Mù) • "
+        "Bloody Needle (25%, max 2: đâm 2 phát ×1.5 & ×2.0 [20% hụt] + Bleed)."
+    ),
+    "quote": "Hãy để tiếng thét của Trinh Nữ Sắt nhấn chìm linh hồn ngươi!",
+}
+for _al_t15 in ("t15", "elisabeth", "elizabeth", "soullady", "soulladyelisabeth"):
+    CARD_ALIASES[_al_t15] = "t15"
+
+
+def _t15_is(card) -> bool:
+    return isinstance(card, dict) and str(card.get("cid", "")).lower() == "t15"
+
+
+# Override get_card_speed để #t15 Ace 2 nhận đúng 425 + 300 = 725 SPD gốc
+_T15_PREV_CARD_SPD = get_card_speed
+def get_card_speed(cid, level: int = 1, evo_level: int = 0) -> int:
+    spd = _T15_PREV_CARD_SPD(cid, level, evo_level)
+    if str(cid).lower() == "t15" and evo_level >= 2:
+        spd += T15_A2_EXTRA_SPD
+    return spd
+
+
+# Áp chỉ số Ace 2 chuẩn (7400+300 HP, 710+300 ATK) cho #t15 trong mọi chế độ
+_T15_PREV_APPLY_EQ = apply_equipment_to_cards
+def apply_equipment_to_cards(player: dict, cards: list):
+    _T15_PREV_APPLY_EQ(player, cards)
+    for k in (cards or []):
+        if _t15_is(k) and k.get("is_ace2") and not k.get("_t15_a2_applied"):
+            k["_t15_a2_applied"] = True
+            k["power"] = int(k.get("power", T15_BASE_ATK)) + T15_A2_EXTRA_ATK
+            k["max_hp"] = int(k.get("max_hp", k.get("hp", T15_BASE_HP))) + T15_A2_EXTRA_HP
+            k["hp"] = k["max_hp"]
+            k["current_hp"] = int(k.get("current_hp", k["max_hp"])) + T15_A2_EXTRA_HP
+
+
+def _t15_get_state(card: dict) -> dict:
+    st = card.get("t15_state")
+    if not isinstance(st, dict):
+        st = {
+            "ace2": bool(card.get("is_ace2")),
+            "turns": 0,
+            "rage": False,
+            "ring_active": False,
+            "vortex_used": 0,
+            "herald_used": 0,
+            "last_herald_turn": -99,
+            "needle_used": 0,
+            "shriek_used": 0,
+            # Debuff tracking lên mục tiêu
+            "bleed_turns": 0,
+            "poison_stage": 0,     # 1->6%, 2->10%, 3->5%
+            "sleep_turns": 0,      # 2 turn lảo đảo (20% ngủ / 20% tỉnh dậy)
+            "is_asleep": False,
+            "blind_turns": 0,      # 1 turn giảm 50% chính xác
+            "silence_turns": 0,    # 2 turn câm lặng
+        }
+        card["t15_state"] = st
+    return st
+
+
+def _t15_check_rage(card: dict, logs: list):
+    st = _t15_get_state(card)
+    if st.get("rage") or card.get("erased_skill") == "t15_rage":
+        return
+    mx = int(card.get("max_hp") or card.get("hp") or T15_BASE_HP)
+    cur = int(card.get("current_hp", mx) or 0)
+    if cur > 0 and cur <= int(mx * 0.50):
+        st["rage"] = True
+        card["power"] = int(card.get("power", T15_BASE_ATK)) + T15_RAGE_ATK_ADD
+        logs.append(
+            f"🔥🥀 **[#t15 Soul Lady Elisabeth — RAGE!]** Máu xuống `<= 50%`! "
+            f"Tăng **+{T15_RAGE_ATK_ADD} Base ATK** *(ATK gốc lên 760)*!"
+        )
+
+
+def _t15_tick_sleep(st: dict, target_name: str, logs: list) -> bool:
+    """Xử lý trạng thái Ngủ (2 turn): mỗi turn 20% ngủ; nếu đang ngủ 20% tỉnh dậy. Hết 2 turn tự tỉnh."""
+    if st.get("sleep_turns", 0) <= 0:
+        st["is_asleep"] = False
+        return False
+    st["sleep_turns"] -= 1
+    if st.get("is_asleep"):
+        if _t15_rand.random() < 0.20:
+            st["is_asleep"] = False
+            logs.append(f"🌅 **[Ngủ - #t15 Elisabeth]** {target_name} đã **tỉnh giấc** (20%)!")
+            return False
+        logs.append(f"💤 **[Ngủ - #t15 Elisabeth]** {target_name} vẫn đang **ngủ say** — mất lượt hành động!")
+        if st["sleep_turns"] <= 0:
+            st["is_asleep"] = False
+        return True
+    else:
+        if _t15_rand.random() < 0.20:
+            st["is_asleep"] = True
+            logs.append(f"💤 **[Ngủ - #t15 Elisabeth]** {target_name} lảo đảo và **rơi vào giấc ngủ (20%)** — mất lượt hành động!")
+            if st["sleep_turns"] <= 0:
+                st["is_asleep"] = False
+            return True
+        logs.append(f"😵 **[Ngủ - #t15 Elisabeth]** {target_name} lảo đảo *(còn {st['sleep_turns']} lượt)* nhưng vẫn giữ được tỉnh táo!")
+        return False
+
+
+def t15_combat_turn(card: dict, target_max_hp: int, target_name: str = "Mục tiêu", cap_fn=None) -> dict:
+    """
+    Xử lý 1 lượt của [#t15] Soul Lady Elisabeth (Ace 1 & Ace 2).
+    Trả về dict: {multiplier, bonus_dmg, dot_dmg, skip_attack, apply_silence, apply_blind, apply_sleep, gif, logs}
+    """
+    st = _t15_get_state(card)
+    ace2 = bool(st["ace2"])
+    erased = card.get("erased_skill")
+    cap = cap_fn or (lambda amt, lbl: int(amt))
+    res = {
+        "multiplier": 1.0,
+        "bonus_dmg": 0,
+        "dot_dmg": 0,
+        "skip_attack": False,
+        "apply_silence": 0,
+        "apply_blind": 0,
+        "apply_sleep": 0,
+        "gif": None,
+        "logs": [],
+    }
+    st["turns"] += 1
+
+    # 1. Ace 2 Passive: Ring of Iron Maiden — kích hoạt vào Turn 2 khi ra sân!
+    if ace2 and st["turns"] >= 2 and not st["ring_active"] and erased != "t15_ring":
+        st["ring_active"] = True
+        card["max_hp"] = int(card.get("max_hp") or card.get("hp") or 7700) + 1000
+        card["hp"] = card["max_hp"]
+        card["current_hp"] = min(card["max_hp"], int(card.get("current_hp", 0)) + 1000)
+        res["logs"].append(
+            "💍🩸 **[#t15 Ace 2 — Ring of Iron Maiden]** Kích hoạt Turn 2! "
+            "**+1,000 HP**, **+10% ATK**, **+10% Kháng sát thương chung**, **+5% SPD** "
+            "*(giảm 5% hút máu & mỗi lượt tự mất 3% HP tối đa)*!"
+        )
+
+    # 2. Kiểm tra Phase 2: Rage (<= 50% HP -> +60 Base ATK)
+    _t15_check_rage(card, res["logs"])
+
+    # 3. Xử lý sát thương theo lượt (Bleeding 3% & Poison 6% -> 10% -> 5%)
+    if st.get("bleed_turns", 0) > 0:
+        st["bleed_turns"] -= 1
+        b_dmg = cap(max(1, int(target_max_hp * 0.03)), "Bleeding (#t15 Elisabeth)")
+        if b_dmg > 0:
+            res["dot_dmg"] += b_dmg
+            res["logs"].append(f"🩸 **[Bleeding - #t15 Elisabeth]** {target_name} chảy máu mất **{b_dmg:,} HP** *(3% • còn {st['bleed_turns']} lượt)*!")
+
+    if st.get("poison_stage", 0) in (1, 2, 3):
+        p_stage = st["poison_stage"]
+        p_pct = {1: 0.06, 2: 0.10, 3: 0.05}[p_stage]
+        p_dmg = cap(max(1, int(target_max_hp * p_pct)), "Trúng Độc (#t15 Elisabeth)")
+        st["poison_stage"] = (p_stage + 1) if p_stage < 3 else 0
+        if p_dmg > 0:
+            res["dot_dmg"] += p_dmg
+            res["logs"].append(f"☠️ **[Trúng Độc Turn {p_stage}/3 - #t15 Elisabeth]** {target_name} trúng độc mất **{p_dmg:,} HP** ({int(p_pct * 100)}%)!")
+
+    # 4. Roll kỹ năng chủ động
+    atk_mult = 1.10 if st.get("ring_active") else 1.0
+    base_p = max(1, int(card.get("power", T15_BASE_ATK) or T15_BASE_ATK))
+    pool = []
+    if st["vortex_used"] < 2 and erased != "t15_vortex":
+        pool.append(("vortex", 0.30))
+    if st["herald_used"] < 2 and erased != "t15_herald" and (st["turns"] - st["last_herald_turn"] >= 4):
+        pool.append(("herald", 0.20))
+    if st["needle_used"] < 2 and erased != "t15_needle":
+        pool.append(("needle", 0.25))
+    if ace2 and st["shriek_used"] < 2 and erased != "t15_shriek":
+        pool.append(("shriek", 0.15))
+    _t15_rand.shuffle(pool)
+
+    chosen = None
+    for sk_k, sk_r in pool:
+        if _t15_rand.random() < sk_r:
+            chosen = sk_k
+            break
+
+    used_skill = chosen is not None
+    if chosen == "vortex":
+        st["vortex_used"] += 1
+        st["bleed_turns"] += 2
+        res["multiplier"] = 1.2 * atk_mult
+        res["logs"].append(
+            f"🌀🩸 **[#t15 Elisabeth — Curseblood Vortex (30%)]** Gây **×1.2 ATK** & **Bleeding 3% (2 turn)**! ({st['vortex_used']}/2)"
+        )
+
+    elif chosen == "herald":
+        st["herald_used"] += 1
+        st["last_herald_turn"] = st["turns"]
+        res["skip_attack"] = True
+        res["multiplier"] = 0.0
+        # Chọn 2 trạng thái trong 3 (Ngủ 2t, Độc 3t, Mù 1t) — không thể dính Ngủ cùng lúc với Câm Lặng!
+        cand = ["poison", "blind"]
+        if st.get("silence_turns", 0) <= 0:
+            cand.append("sleep")
+        picked = _t15_rand.sample(cand, 2)
+        p_labels = []
+        for eff in picked:
+            if eff == "sleep":
+                st["sleep_turns"] = 2
+                st["is_asleep"] = False
+                res["apply_sleep"] = 2
+                p_labels.append("💤 **Ngủ (2 turn)**")
+            elif eff == "poison":
+                st["poison_stage"] = 1
+                p_labels.append("☠️ **Trúng Độc (3 turn: 6%/10%/5%)**")
+            elif eff == "blind":
+                st["blind_turns"] = 1
+                res["apply_blind"] = 1
+                p_labels.append("👁️‍🗨️ **Mù (1 turn: -50% chính xác)**")
+        res["logs"].append(
+            f"🥀🕯️ **[#t15 Elisabeth — Herald of Ruin (20%)]** *(0 DMG)* Gieo rắc 2 tai ương: {' + '.join(p_labels)}! ({st['herald_used']}/2)"
+        )
+
+    elif chosen == "needle":
+        st["needle_used"] += 1
+        st["bleed_turns"] += 1
+        hit2 = (_t15_rand.random() >= 0.20)   # lần 2 có tỉ lệ hụt 20%
+        if hit2:
+            st["bleed_turns"] += 1
+            res["multiplier"] = (1.5 + 2.0) * atk_mult
+            hit2_txt = "Phát 2 **TRÚNG** (**×2.0 ATK** + Bleed 1t) → Tổng **×3.5 ATK & 2 turn Bleeding**!"
+        else:
+            res["multiplier"] = 1.5 * atk_mult
+            hit2_txt = "Phát 2 **BỊ HỤT (20%)**!"
+        res["logs"].append(
+            f"🪡🩸 **[#t15 Elisabeth — Bloody Needle (25%)]** Phát 1 **×1.5 ATK** (+Bleed 1t) • {hit2_txt} ({st['needle_used']}/2)"
+        )
+
+    elif chosen == "shriek":
+        st["shriek_used"] += 1
+        res["multiplier"] = 3.0 * atk_mult
+        sil_txt = ""
+        # Không thể dính Câm Lặng cùng lúc với Ngủ!
+        if st.get("sleep_turns", 0) <= 0 and not st.get("is_asleep") and _t15_rand.random() < 0.50:
+            st["silence_turns"] = 2
+            res["apply_silence"] = 2
+            sil_txt = " • 🔇 **Câm Lặng (Silence — 2 turn, 50%)**!"
+        res["logs"].append(
+            f"🔊🥀 **[#t15 Ace 2 — Silencing Shriek (15%)]** Gây **×3.0 ATK**! ({st['shriek_used']}/2){sil_txt}"
+        )
+
+    else:
+        res["multiplier"] = atk_mult
+
+    # 5. Passive: Drain Life (đánh thường hút 15%, skill hút 10%; giảm 5% nếu Ring of Iron Maiden đang bật)
+    if erased != "t15_drain" and not res["skip_attack"] and card.get("current_hp", 0) > 0:
+        est_dmg = int(base_p * res["multiplier"])
+        ls_base = 0.10 if used_skill else 0.15
+        ls_rate = max(0.0, ls_base - (0.05 if st.get("ring_active") else 0.0))
+        heal_v = int(est_dmg * ls_rate)
+        if heal_v > 0:
+            mx = int(card.get("max_hp") or card.get("hp") or T15_BASE_HP)
+            before = int(card.get("current_hp", 0))
+            card["current_hp"] = min(mx, before + heal_v)
+            gained = card["current_hp"] - before
+            if gained > 0:
+                res["logs"].append(
+                    f"🩸💚 **[#t15 Elisabeth — Drain Life ({int(round(ls_rate * 100))}%)]** Hút máu hồi **+{gained:,} HP**!"
+                )
+
+    # 6. Ring of Iron Maiden: mỗi lượt tự mất 3% HP tối đa sau khi kích hoạt
+    if st.get("ring_active") and card.get("current_hp", 0) > 0:
+        mx = int(card.get("max_hp") or card.get("hp") or 8700)
+        drain3 = max(1, int(mx * 0.03))
+        card["current_hp"] = max(1, int(card["current_hp"]) - drain3)
+        res["logs"].append(
+            f"💍⚠️ **[Ring of Iron Maiden]** Rút sinh lực **-{drain3:,} HP** (3% Max HP • còn {card['current_hp']:,}/{mx:,})"
+        )
+        _t15_check_rage(card, res["logs"])
+
+    return res
+
+
+# ---------------- HOOK TỐC ĐỘ (#t15 Ace 2 Ring +5% SPD & Boss Mary Sue slow debuff) ----------------
+_T15_PREV_EFF_SPD = get_effective_card_speed
+def get_effective_card_speed(card: dict, level: int = 1) -> int:
+    spd = _T15_PREV_EFF_SPD(card, level)
+    if _t15_is(card):
+        st = card.get("t15_state") or {}
+        if st.get("ring_active"):
+            spd = max(1, _spd_round_half_up(spd * 1.05))
+    return spd
+
+
+# ---------------- HOOK RAID TURN ORDER, MARK HP, ATTACK, AFTER BOSS ----------------
+_T15_PREV_TURN_ORDER = _raid_turn_order
+def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
+    res = _T15_PREV_TURN_ORDER(active, boss_type, boss_name, phase, rnd, L=L, B=B)
+    try:
+        ctx = res["ctx"]
+        cc_imm = bool(B and B.get("ta_kiem_cc_immune"))
+        # Kiểm tra hiệu ứng Ngủ / Câm Lặng từ #t15 Elisabeth lên Boss
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx < len(cards) and _t15_is(cards[idx]):
+                st = cards[idx].get("t15_state")
+                if isinstance(st, dict):
+                    if st.get("sleep_turns", 0) > 0:
+                        if cc_imm:
+                            st["sleep_turns"] = max(0, st["sleep_turns"] - 1)
+                            res["notes"].append("⚔️🛡️ **[Tà Kiếm - Miễn Khống]** Boss Allain miễn nhiễm Ngủ từ Elisabeth!")
+                        elif _t15_tick_sleep(st, boss_name, res["notes"]) and not res["pre_stun"]:
+                            res["pre_stun"] = True
+                    if st.get("silence_turns", 0) > 0:
+                        st["silence_turns"] -= 1
+                        if B is not None:
+                            B["locked_now"] = True
+                        if L is not None:
+                            L["boss_fate_locked_now"] = True
+                        res["notes"].append(
+                            f"🔇 **[Câm Lặng (Silence) - #t15 Elisabeth]** Khóa toàn bộ kỹ năng của {boss_name} trong hiệp này! *(Còn {st['silence_turns']} lượt)*"
+                        )
+                    if st.get("blind_turns", 0) > 0:
+                        st["blind_turns"] -= 1
+                        ctx["t15_blind_rnd"] = rnd
+                        res["notes"].append(f"👁️‍🗨️ **[Mù (Blind) - #t15 Elisabeth]** {boss_name} bị giảm **50% độ chính xác** trong hiệp này!")
+    except Exception as e:
+        print(f"[T15] lỗi turn_order: {e}", flush=True)
+    return res
+
+_T15_PREV_MARK_HP = _raid_mark_hp_for_boss
+def _raid_mark_hp_for_boss(active):
+    _T15_PREV_MARK_HP(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards):
+            cards[idx]["t15_hp_mark"] = cards[idx].get("current_hp", 0)
+
+_T15_PREV_RAID_ATK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _T15_PREV_RAID_ATK(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L)
+    try:
+        if _t15_is(ac):
+            tmax = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
+            cap_total = int(tmax * 0.50)
+            def cap_fn(amt, lbl):
+                used = int(L.get("t15_true_used", 0) or 0)
+                ok = max(0, min(int(amt), cap_total - used))
+                L["t15_true_used"] = used + ok
+                return ok
+            r = t15_combat_turn(ac, tmax, "Boss", cap_fn=cap_fn)
+            if r["skip_attack"]:
+                card_dmg = r["dot_dmg"]
+            else:
+                card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"] + r["dot_dmg"]
+            if r["apply_silence"] > 0:
+                L["boss_fate_locked_now"] = True
+            if r["gif"] and not turn_image:
+                turn_image = r["gif"]
+            if r["logs"]:
+                txt = "\n".join(f"({c['username']}) {l}" for l in r["logs"])
+                notif = (notif + "\n" if notif else "") + txt
+            ac["t15_hp_mark"] = ac.get("current_hp", 0)
+    except Exception as e:
+        print(f"[T15] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+_T15_PREV_JT_ATK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _T15_PREV_JT_ATK(c, ac, dmg, B, notes)
+    try:
+        if _t15_is(ac):
+            tmax = int(B.get("max_hp", 100000) or 100000)
+            def cap_fn(amt, lbl):
+                applied, B["true_accum"], _ = apply_raid_true_damage(int(amt), B.get("true_accum", 0), B.get("true_cap", int(tmax * 0.5)), lbl)
+                return applied
+            r = t15_combat_turn(ac, tmax, "Boss", cap_fn=cap_fn)
+            if r["skip_attack"]:
+                dmg = r["dot_dmg"]
+            else:
+                dmg = int(dmg * r["multiplier"]) + r["bonus_dmg"] + r["dot_dmg"]
+            if r["apply_silence"] > 0:
+                B["locked_now"] = True
+            if r["gif"] and not B.get("gif"):
+                B["gif"] = r["gif"]
+            notes.extend(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t15_hp_mark"] = ac.get("current_hp", 0)
+    except Exception as e:
+        print(f"[T15] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+_T15_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _T15_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        ctx = _raid_spd_get_ctx(active)
+        is_blind_now = (ctx.get("t15_blind_rnd") == ctx.get("last_rnd", -99))
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            mark = ac.pop("t15_hp_mark", None)
+            if mark is None or ac.get("current_hp", mark) >= mark:
+                continue
+            lost = mark - ac["current_hp"]
+            if is_blind_now and _t15_rand.random() < 0.50:
+                ac["current_hp"] = mark
+                extra.append(f"👁️‍🗨️ **[Mù -50% Chính Xác (#t15 Elisabeth)]** Boss đánh HỤT **{ac['name']}** ({c['username']})!")
+                continue
+            if _t15_is(ac):
+                st = ac.get("t15_state") or {}
+                if st.get("ring_active"):
+                    saved = max(1, int(lost * 0.10))
+                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + saved)
+                    extra.append(f"💍🛡️ **[Ring of Iron Maiden +10% Kháng ST]** ({c['username']}) giảm **-{saved:,} DMG**!")
+                _t15_check_rage(ac, extra)
+    except Exception as e:
+        print(f"[T15] lỗi after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+# Hook Story
+_T15_PREV_STORY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _T15_PREV_STORY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if _t15_is(pc):
+            st = _t15_get_state(pc)
+            if st.get("sleep_turns", 0) > 0 and _t15_tick_sleep(st, "Boss", logs):
+                stun = True
+            if st.get("blind_turns", 0) > 0:
+                st["blind_turns"] -= 1
+                if _t15_rand.random() < 0.50:
+                    guard = True
+                    logs.append("👁️‍🗨️ **[Mù -50% Chính Xác (#t15 Elisabeth)]** Boss đánh hụt trong lượt này!")
+            r = t15_combat_turn(pc, boss_max_hp, "Boss")
+            if r["skip_attack"]:
+                card_dmg = r["dot_dmg"]
+            else:
+                card_dmg = int(card_dmg * r["multiplier"]) + r["bonus_dmg"] + r["dot_dmg"]
+            gif = gif or r["gif"]
+            logs.extend(r["logs"])
+    except Exception as e:
+        print(f"[T15] lỗi story_apply: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+_T15_PREV_TAKE_DMG = eq_take_damage
+def eq_take_damage(card, dmg, logs=None, skill=False):
+    try:
+        if _t15_is(card) and int(dmg) > 0:
+            st = card.get("t15_state") or {}
+            if st.get("ring_active"):
+                dmg = max(1, int(int(dmg) * 0.90))
+    except Exception as e:
+        print(f"[T15] lỗi take_dmg: {e}", flush=True)
+    return _T15_PREV_TAKE_DMG(card, dmg, logs, skill)
+
+# Hook Battle & PvP
+def _t15_duel_hook(card, actions, fr):
+    name = fr.f_code.co_name
+    loc = fr.f_locals
+    enemy, own_stun = None, False
+    if name == "handle_battle" and loc.get("pc") is card:
+        enemy = loc.get("oc")
+        own_stun = bool(loc.get("stunned_pc"))
+    elif name == "run_pvp_match":
+        if loc.get("cc") is card:
+            enemy = loc.get("tc")
+            own_stun = bool(loc.get("c_stunned"))
+        elif loc.get("tc") is card:
+            enemy = loc.get("cc")
+            own_stun = bool(loc.get("t_stunned"))
+    if enemy is None or own_stun:
+        return
+    if not _t15_is(card):
+        return
+    st = _t15_get_state(card)
+    tmax = int(enemy.get("max_hp") or enemy.get("hp") or 5000)
+    r = t15_combat_turn(card, tmax, f"**{enemy['name']}**")
+    actions.extend(r["logs"])
+    if r["skip_attack"]:
+        enemy["current_hp"] = min(tmax, enemy.get("current_hp", 0) + card.get("power", 0))
+        if r["dot_dmg"] > 0:
+            enemy["current_hp"] = max(0, enemy["current_hp"] - r["dot_dmg"])
+    else:
+        extra = int(card.get("power", 0) * (r["multiplier"] - 1.0)) + r["bonus_dmg"] + r["dot_dmg"]
+        if extra > 0 and enemy.get("current_hp", 0) > 0:
+            enemy["current_hp"] = max(0, enemy["current_hp"] - extra)
+    if st.get("sleep_turns", 0) > 0 and _t15_tick_sleep(st, f"**{enemy['name']}**", actions):
+        enemy["t14_immobilize_turns"] = max(enemy.get("t14_immobilize_turns", 0), 1)
+    if st.get("blind_turns", 0) > 0:
+        enemy["t15_blind_on"] = True
+        card["t15_incoming_blind"] = True
+        st["blind_turns"] -= 1
+
+_T15_PREV_DUEL_DEF = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    out = _T15_PREV_DUEL_DEF(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if _t15_is(front):
+            fr = _t15_sys._getframe(1)
+            try:
+                _t15_duel_hook(front, actions, fr)
+            finally:
+                del fr
+    except Exception as e:
+        print(f"[T15] lỗi duel_defend: {e}", flush=True)
+    return out
+
+_T15_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    try:
+        if _t15_is(card) and mark is not None and card.get("current_hp", mark) < mark:
+            if card.pop("t15_incoming_blind", False) and _t15_rand.random() < 0.50:
+                card["current_hp"] = mark
+                if isinstance(logs, list):
+                    logs.append(f"👁️‍🗨️ **[Mù -50% Chính Xác (#t15 Elisabeth)]** Đối thủ đánh HỤT **{card['name']}**!")
+                return _T15_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+            lost = mark - card["current_hp"]
+            st = card.get("t15_state") or {}
+            if st.get("ring_active"):
+                saved = max(1, int(lost * 0.10))
+                card["current_hp"] = min(card.get("max_hp", card.get("hp", 999999)), card["current_hp"] + saved)
+            _t15_check_rage(card, logs)
+    except Exception as e:
+        print(f"[T15] lỗi gaia_post: {e}", flush=True)
+    return _T15_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+
+_T15_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _T15_PREV_RESET(c)
+    for card in c.get("team_cards", []):
+        for k in ("t15_state", "t15_hp_mark", "t15_blind_on"):
+            card.pop(k, None)
+
+_T15_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t15_is(target_card) and not target_card.get("erased_skill"):
+        pool = [("t15_drain", "Drain Life"), ("t15_rage", "Rage"),
+                ("t15_vortex", "Curseblood Vortex"), ("t15_herald", "Herald of Ruin"), ("t15_needle", "Bloody Needle")]
+        if target_card.get("is_ace2"):
+            pool += [("t15_shriek", "Silencing Shriek"), ("t15_ring", "Ring of Iron Maiden")]
+        key, name = _t15_rand.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _T15_PREV_ERASE(target_card)
+
+
+# ---------------- /t translate, /evol, /check CHO #t15 SOUL LADY ELISABETH ----------------
+_T15_PREV_TRANSLATE = handle_translate_shard
+async def handle_translate_shard(ctx_or_interaction, loai_shard: str = "seiki"):
+    key = str(loai_shard or "").lower().strip().replace("#", "").replace(" ", "")
+    if key not in T15_SHARD_ALIASES:
+        return await _T15_PREV_TRANSLATE(ctx_or_interaction, loai_shard)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    shards = player.setdefault("shards", {})
+    cur = int(shards.get("elisabeth", 0) or 0)
+    card = CARDS_DATA["t15"]
+    if cur < T15_SHARDS_UNLOCK:
+        msg = f"❌ **Không đủ mảnh!** Bạn có **{cur}/{T15_SHARDS_UNLOCK} Elisabeth Shards** *(rơi từ Boss Demonbeast Mary Sue)*."
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return
+    shards["elisabeth"] = cur - T15_SHARDS_UNLOCK
+    unl = player.setdefault("unlocked_cards", [])
+    if "t15" not in unl:
+        unl.append("t15")
+    inv = player.setdefault("inventory", {})
+    inv["t15"] = inv.get("t15", 0) + 1
+    save_player(player)
+    embed = discord.Embed(
+        title="🥀 QUY ĐỔI THÀNH CÔNG: SOUL LADY ELISABETH (#t15)!",
+        description=(
+            f"✨ **Chúc mừng {user.mention}!** Bạn đã dung hợp **{T15_SHARDS_UNLOCK} Elisabeth Shards**!\n\n"
+            f"🎴 **THẺ NHẬN ĐƯỢC:** **[T] #t15 Soul Lady Elisabeth**\n"
+            f"• ⚔️ ATK **{card['power']:,}** | ❤️ HP **{card['hp']:,}** | ⚡ SPD **{T15_BASE_SPEED:,}**\n"
+            f"• 🩸 **Drain Life:** Đánh thường hút **15%**, Skill hút **10%** sát thương gây ra\n"
+            f"• 🔥 **Phase 2 (Rage `<=50% HP`):** Buff Base ATK lên **760**\n"
+            f"• 🌀 **Curseblood Vortex (30%, max 2):** ×1.2 ATK + Bleeding 3% (2 turn)\n"
+            f"• 🕯️ **Herald of Ruin (20%, max 2, hồi 4 turn):** 0 DMG, gây 2/3 trạng thái **Ngủ (2t) / Độc (3t) / Mù (1t)**\n"
+            f"• 🪡 **Bloody Needle (25%, max 2):** Đâm 2 phát ×1.5 & ×2.0 (20% hụt) + Bleeding 2t\n\n"
+            f"📦 **Mảnh còn lại:** `{shards['elisabeth']}` | 🎒 **Kho thẻ:** `{inv['t15']}` lá"
+        ),
+        color=0xBE123C,
+    )
+    embed.set_image(url=T15_CARD_IMG)
+    embed.set_footer(text="Dùng /team add id_the:t15 để xếp đội hình • /evol t15 để tiến hóa Ace 2!")
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=embed)
+    else:
+        await ctx_or_interaction.send(embed=embed)
+
+
+def execute_elisabeth_ace2(player):
+    if is_card_ace2(player, "t15"):
+        return False, "⚠️ **[#t15] Soul Lady Elisabeth** đã đạt **Ace 2 ⭐⭐** từ trước rồi!", None
+    if not is_card_unlocked(player, "t15") and player.get("inventory", {}).get("t15", 0) <= 0:
+        return False, (
+            f"❌ **Bạn chưa mở khóa thẻ [#t15] Soul Lady Elisabeth (Ace 1)!**\n"
+            f"• Thu thập **{T15_SHARDS_UNLOCK} Elisabeth Shards** rồi dùng `/t translate loai_shard:elisabeth` trước."
+        ), None
+    prestige = int(player.get("prestige", 0) or 0)
+    shards = player.setdefault("shards", {})
+    items = player.setdefault("items", {})
+    cur_s = int(shards.get("elisabeth", 0) or 0)
+    cur_rm = int(items.get("ring_of_iron_maiden", 0) or 0)
+    missing = []
+    if prestige < T15_ACE2_PRESTIGE:
+        missing.append(f"• 👑 Prestige {T15_ACE2_PRESTIGE}+ (hiện tại: `P{prestige}`)")
+    if cur_s < T15_SHARDS_ACE2:
+        missing.append(f"• 🥀 Elisabeth Shards: `{cur_s}/{T15_SHARDS_ACE2}`")
+    if cur_rm < 1:
+        missing.append(f"• 💍 Ring of Iron Maiden: `{cur_rm}/1` *(rơi từ Boss Demonbeast Mary Sue)*")
+    if missing:
+        return False, "❌ **Chưa đủ điều kiện tiến hóa [#t15] Soul Lady Elisabeth Ace 2!**\n" + "\n".join(missing), None
+    shards["elisabeth"] = cur_s - T15_SHARDS_ACE2
+    items["ring_of_iron_maiden"] = cur_rm - 1
+    player.setdefault("evolutions", {})["t15"] = 2
+    save_player(player)
+    embed = discord.Embed(
+        title="🌟 TIẾN HÓA THÀNH CÔNG: [#t15] SOUL LADY ELISABETH — ACE 2 ⭐⭐!",
+        description=(
+            "💍 **CHIẾC NHẪN TRINH NỮ SẮT THỨC TỈNH — CHỈ SỐ & KỸ NĂNG ACE 2:**\n\n"
+            "• 📊 **Chỉ số Ace 2:** ❤️ **7,400 + 300 HP (`7,700`)** | ⚔️ **710 + 300 ATK (`1,010`)** | ⚡ **425 + 300 SPD (`725`)**\n"
+            "• 🔊 **Skill 4 — Silencing Shriek (15%, max 2):** Gây **×3.0 ATK** + **50% Câm Lặng (Silence 2 turn)**!\n"
+            "• 💍 **Passive — Ring of Iron Maiden (kích hoạt Turn 2):** **+1,000 HP**, **+10% ATK**, **+10% Kháng ST chung**, **+5% SPD** *(đổi lại giảm 5% hút máu & tự mất 3% Max HP/lượt)*!\n"
+            "• *(Giữ nguyên Drain Life, Rage & 3 kỹ năng Ace 1)*\n\n"
+            f"📉 **Chi phí:** {T15_SHARDS_ACE2} Elisabeth Shards (còn `{shards['elisabeth']}`) + 1 Ring of Iron Maiden (còn `{items['ring_of_iron_maiden']}`)"
+        ),
+        color=0xE11D48,
+    )
+    embed.set_image(url=T15_EVOL_GIF)
+    embed.set_footer(text="Touhou Evolution System • Soul Lady Elisabeth Ace 2 Activated • Card ID #t15")
+    return True, "", embed
+
+
+_T15_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower().replace("#", "").replace(" ", "") in T15_SHARD_ALIASES:
+        return execute_elisabeth_ace2(player)
+    return _T15_PREV_EXEC_EVOL(player, cid)
+
+
+_T15_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t15" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        items = player.get("items", {}) or {}
+        prestige = int(player.get("prestige", 0) or 0)
+        own = is_card_unlocked(player, "t15") or inv.get("t15", 0) > 0
+        have_s = int(shards.get("elisabeth", 0) or 0)
+        have_rm = int(items.get("ring_of_iron_maiden", 0) or 0)
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t15] Soul Lady Elisabeth (Ace 1)"),
+            _rq(prestige >= T15_ACE2_PRESTIGE, f"Prestige {T15_ACE2_PRESTIGE}+ (hiện tại P{prestige})"),
+            _rq(have_s >= T15_SHARDS_ACE2, f"Elisabeth Shards: {have_s}/{T15_SHARDS_ACE2}"),
+            _rq(have_rm >= 1, f"Ring of Iron Maiden 💍: {have_rm}/1"),
+        ]
+        if _raw_ace2(player, "t15"):
+            return rows, ("done" if is_card_ace2(player, "t15") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _T15_PREV_EVOL_REQ(player, key, stage)
+
+
+class ElisabethCardView(discord.ui.View):
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.back_index = back_index
+        self.show_ace = show_ace
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        if self.show_ace:
+            toggle = discord.ui.Button(label="⭐ Xem Bản Ace 1", style=discord.ButtonStyle.secondary, emoji="🔄", row=0)
+        else:
+            toggle = discord.ui.Button(label="🌟 Xem Ace 2 (Iron Maiden)", style=discord.ButtonStyle.success, emoji="💍", row=0)
+        toggle.callback = self.on_toggle
+        self.add_item(toggle)
+        back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
+        back.callback = self.on_back
+        self.add_item(back)
+
+    def get_embed(self):
+        player = get_player(self.user_id) if self.user_id else None
+        lvl = player.get("level", 1) if player else 1
+        owned = player.get("inventory", {}).get("t15", 0) if player else 0
+        shards = player.get("shards", {}).get("elisabeth", 0) if player else 0
+        rings = player.get("items", {}).get("ring_of_iron_maiden", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = (710 + ACE_POWER_BUFF) if ace else T15_BASE_ATK
+        hp = (7400 + ACE_HP_BUFF) if ace else T15_BASE_HP
+        spd_base = get_card_speed("t15", 1, evo)
+        spd_team = get_card_speed("t15", lvl, evo)
+        embed = discord.Embed(
+            title="🌟 [Ace 2 ⭐⭐] #t15 SOUL LADY ELISABETH" if ace else "🥀 [THẺ ĐẶC BIỆT NHÓM T] #t15 SOUL LADY ELISABETH",
+            description=(
+                f"💍 **Đang xem: ACE 2 ⭐⭐** *(HP 7,400+300 | ATK 710+300 | SPD 425+300)*\n"
+                f"👑 Yêu cầu tiến hóa: **Prestige {T15_ACE2_PRESTIGE}+** + **{T15_SHARDS_ACE2} Elisabeth Shards** + **1 Ring of Iron Maiden** (`/evol t15`)"
+                if ace else
+                f"✨ Mở khóa bằng **{T15_SHARDS_UNLOCK} Elisabeth Shards** (`/t translate loai_shard:elisabeth`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐!**"
+            ),
+            color=0xE11D48 if ace else 0xBE123C,
+        )
+        embed.set_image(url=T15_EVOL_GIF if ace else T15_CARD_IMG)
+        embed.add_field(
+            name="⚔️ SỨC MẠNH & CHỈ SỐ:",
+            value=(
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_base:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_team:,}` SPD"
+            ),
+            inline=False,
+        )
+        embed.add_field(
+            name="🥀 NỘI TẠI & KỸ NĂNG (ACE 1):",
+            value=(
+                "• 🩸 **Drain Life:** Hút máu **15%** ST đánh thường & **10%** ST skill.\n"
+                "• 🔥 **Phase 2 (Rage `<=50% HP`):** Buff Base ATK lên **760**.\n"
+                "• 🌀 **Curseblood Vortex (30%, max 2):** ×1.2 ATK + Bleeding 3% (2 turn).\n"
+                "• 🕯️ **Herald of Ruin (20%, max 2, hồi 4 turn):** 0 DMG, gây 2/3 trạng thái **Ngủ (2t)**, **Độc (3t: 6%/10%/5%)**, **Mù (1t: -50% chính xác)** *(không Ngủ chung Câm Lặng)*.\n"
+                "• 🪡 **Bloody Needle (25%, max 2):** Đâm 2 phát **×1.5 ATK** & **×2.0 ATK** (20% hụt) + Bleeding 1t/phát."
+            ),
+            inline=False,
+        )
+        if ace:
+            embed.add_field(
+                name="💍 NÂNG CẤP ĐỘC QUYỀN ACE 2 ⭐⭐:",
+                value=(
+                    "• 🔊 **Skill 4 — Silencing Shriek (15%, max 2):** Gây **×3.0 ATK** + **50% Câm Lặng (Silence — 2 turn)**.\n"
+                    "• 💍 **Passive — Ring of Iron Maiden (kích hoạt Turn 2):** **+1,000 HP**, **+10% ATK**, **+10% Kháng ST chung**, **+5% SPD**; giảm **5%** hút máu & tự mất **3% HP tối đa** mỗi lượt."
+                ),
+                inline=False,
+            )
+        embed.set_footer(text=f"Sở hữu: {owned} lá • Elisabeth Shards: {shards} • Ring of Iron Maiden: {rings}")
+        return embed
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
+
+    async def on_back(self, interaction: discord.Interaction):
+        v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
+        await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
+
+
+_T15_PREV_CHECK = handle_check_character
+async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
+    s = str(nhan_vat or "").strip().lower().replace("#", "").replace(" ", "")
+    if s in T15_SHARD_ALIASES:
+        user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
+        ev = ElisabethCardView(user.id, 0)
+        if isinstance(ctx_or_interaction, discord.Interaction):
+            await ctx_or_interaction.response.send_message(embed=ev.get_embed(), view=ev)
+        else:
+            await ctx_or_interaction.send(embed=ev.get_embed(), view=ev)
+        return
+    return await _T15_PREV_CHECK(ctx_or_interaction, nhan_vat)
+
+# ===================== HẾT KHỐI THẺ #t15 SOUL LADY ELISABETH =====================
+
+# ==============================================================================
+# [UPDATE] BOSS RAID MỚI: DEMONBEAST MARY SUE (PHASE 1) -> GOD OF CREATION MARY SUE (PHASE 2)
+#   - Phí Raid: 5,000 Xu | Tối đa: 8 người
+#   - Phase 1 (Demonbeast Mary Sue): 135,000 HP | 12,000 ATK | 3,700 SPD
+#       • Passive: Return of Swallow (hút máu 10% tổng sát thương gây ra)
+#       • Skills: Gigas Guillotine (25%, x1.25 chia đều + -25% SPD), Meteor Shower (20%, x2 chia đều),
+#                 Soul Discharge (25%, bắn 4 mũi tên ngẫu nhiên [solo=1, <=3 người=số người], x1.2 ATK),
+#                 Blitz (15%, x3 chia đều), Ultimate Gungnir (40%, 1 lần khi <20% HP & còn sống, x4 chia đều)
+#       • Drops: 100% 2,500 XP | 5% Elisabeth Shard | 1% Ring of Iron Maiden
+#   - Phase 2 (God Of Creation Mary Sue): 245,000 HP | 15,000 ATK | +25% SPD (4,625)
+#       • Passive: Save Magic (mỗi 3 turn hồi 5% Max HP)
+#       • Skills: Beam Charge (20%, nạp 1 turn -> turn sau x4 chia đều + -10% SPD),
+#                 Weapon Rain (25%, x2 chia đều + -10% SPD),
+#                 Ultimate THE END (15% khi <20% HP, x4 ATK KHÔNG chia đều toàn tiền tuyến)
+#       • Drops: 100% 4,000 XP | 7% Elisabeth Shard | 2.5% Ring of Iron Maiden
+# ==============================================================================
+import random as _ms_rand
+
+MARYSUE_BOSS_IMG = "https://media.discordapp.net/attachments/1582980030592454837/1583846338020245575/image.png?ex=6b27df59&is=6b268dd9&hm=9452d2989daf261290c576c3b45d23b55643553a5f7adb71c8c8eb5d334f5d44&format=webp&quality=lossless"
+
+MARYSUE_BOSS_CONFIG = _ScaledBossCfg({
+    "id": "mary_sue",
+    "name": "Demonbeast Mary Sue",
+    "desc": "Quái thú ác mộng hút máu Return of Swallow cùng Gungnir ở Phase 1 — và thức tỉnh God Of Creation Mary Sue với THE END ở Phase 2!",
+    "reimu_quote": "À này... Carroll... Ngươi vẫn chưa hiểu ra sao? Tất cả những gì ngươi làm đều hoàn toàn vô nghĩa.",
+    "image": MARYSUE_BOSS_IMG,
+    "hp": 135000,
+    "power": 12000,
+    "speed": 3700,
+    "max_players": 8,
+    "cooldown_seconds": 15 * 60,
+})
+MARYSUE_P2_CONFIG = _ScaledBossCfg({
+    "id": "mary_sue_p2",
+    "name": "God Of Creation Mary Sue (Phase 2)",
+    "image": MARYSUE_BOSS_IMG,
+    "hp": 245000,
+    "power": 15000,
+    "speed": int(3700 * 1.25),
+    "max_players": 8,
+})
+BOSS_SPEED["mary_sue"] = 3700
+RAID_BOSS_LABELS["mary_sue"] = "Demonbeast Mary Sue"
+RAID_BOSS_ALIASES.update({
+    "mary_sue": "mary_sue", "marysue": "mary_sue", "mary": "mary_sue",
+    "demonbeast": "mary_sue", "demonbeastmarysue": "mary_sue", "godofcreation": "mary_sue",
+})
+
+MARYSUE_MAX_ROUNDS    = 50
+MARYSUE_P1_XP_FLAT    = 2500
+MARYSUE_P1_SHARD_CH   = 0.05
+MARYSUE_P1_RING_CH    = 0.01
+MARYSUE_P2_XP_FLAT    = 4000
+MARYSUE_P2_SHARD_CH   = 0.07
+MARYSUE_P2_RING_CH    = 0.025
+
+try:
+    for _fn_ms in ("execute_mary_sue_raid", "_ms_run_phase1", "_ms_run_phase2"):
+        _RG_LOOP_FUNCS.add(_fn_ms)
+        _FA_MODE_FUNCS.add(_fn_ms)
+except Exception:
+    pass
+
+
+def _ms_p1_reward(p: dict) -> list:
+    got = []
+    p["xp"] = p.get("xp", 0) + MARYSUE_P1_XP_FLAT
+    got.append(f"✨ **+{MARYSUE_P1_XP_FLAT:,} XP** (100%)")
+    if _ms_rand.random() < MARYSUE_P1_SHARD_CH:
+        sh = p.setdefault("shards", {})
+        sh["elisabeth"] = sh.get("elisabeth", 0) + 1
+        got.append(f"🥀 **+1 Elisabeth Shard** (5% • Kho: `{sh['elisabeth']}` mảnh)")
+    if _ms_rand.random() < MARYSUE_P1_RING_CH:
+        it = p.setdefault("items", {})
+        it["ring_of_iron_maiden"] = it.get("ring_of_iron_maiden", 0) + 1
+        got.append(f"💍 **+1 Ring of Iron Maiden** *(1% Siêu Hiếm • Vật phẩm Evol Ace 2 #t15 • Kho: `{it['ring_of_iron_maiden']}`)*")
+    return got
+
+
+def _ms_p2_reward(p: dict) -> list:
+    got = []
+    p["xp"] = p.get("xp", 0) + MARYSUE_P2_XP_FLAT
+    got.append(f"✨ **+{MARYSUE_P2_XP_FLAT:,} XP** (100%)")
+    if _ms_rand.random() < MARYSUE_P2_SHARD_CH:
+        sh = p.setdefault("shards", {})
+        sh["elisabeth"] = sh.get("elisabeth", 0) + 1
+        got.append(f"🥀 **+1 Elisabeth Shard** (7% • Kho: `{sh['elisabeth']}` mảnh)")
+    if _ms_rand.random() < MARYSUE_P2_RING_CH:
+        it = p.setdefault("items", {})
+        it["ring_of_iron_maiden"] = it.get("ring_of_iron_maiden", 0) + 1
+        got.append(f"💍 **+1 Ring of Iron Maiden** *(2.5% Siêu Hiếm • Vật phẩm Evol Ace 2 #t15 • Kho: `{it['ring_of_iron_maiden']}`)*")
+    return got
+
+
+def _ms_tick_raider_slow(active):
+    for c in (active or []):
+        ac = c["team_cards"][c["current_card_index"]]
+        st_sl = int(ac.get("ms_slow_turns", 0) or 0)
+        if st_sl > 0:
+            st_sl -= 1
+            ac["ms_slow_turns"] = st_sl
+            if st_sl <= 0:
+                ac["spd_debuff_pct"] = 0.0
+
+
+def _ms_apply_slow(ac: dict, pct: float, turns: int = 2):
+    ac["spd_debuff_pct"] = max(float(ac.get("spd_debuff_pct", 0.0) or 0.0), pct)
+    ac["ms_slow_turns"] = max(int(ac.get("ms_slow_turns", 0) or 0), turns)
+
+
+async def _ms_run_phase1(channel, battle_msg, combatants, all_turns):
+    cfg = MARYSUE_BOSS_CONFIG
+    max_hp = int(cfg["hp"])
+    power = int(cfg["power"])
+    gungnir_used = False
+
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
+        "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
+        "true_cap": int(max_hp * 0.50), "true_accum": 0,
+        "boss_type": "mary_sue", "boss_name": cfg["name"], "active": [],
+        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+    }
+
+    rounds = 0
+    while B["hp"] > 0 and rounds < MARYSUE_MAX_ROUNDS:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        B["stunned"] = False
+        B["gif"] = None
+        B["active"] = active
+        B["locked_now"] = B["fate"] > 0
+        if B["fate"] > 0:
+            B["fate"] -= 1
+
+        notes = []
+        boss_fx = []
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _ms_rand.random() < 0.20:
+                B["hp"] = max(0, B["hp"] - power)
+                boss_fx.append(f"🌀 **[Red Eye Mind]** Mary Sue mất kiểm soát, tự gây **{power:,} DMG** lên bản thân! (Còn {B['mind']} lượt)")
+        if B["molten"] > 0:
+            B["molten"] -= 1
+            applied, B["true_accum"], _cap = apply_raid_true_damage(int(max_hp * 0.02), B["true_accum"], B["true_cap"], "Bỏng Mặt Đất (Utsuho)")
+            if applied > 0:
+                B["hp"] = max(0, B["hp"] - applied)
+                boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Mary Sue **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** Mary Sue bị **giảm 25% SPD** hiệp này! (Còn {B['freeze']} lượt)")
+
+        _ord = _raid_turn_order(active, "mary_sue", "Demonbeast Mary Sue", 1, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
+        fast_raiders = _ord["fast"]
+        slow_raiders = _ord["slow"]
+
+        round_dmg = 0
+        turn_atk_lines = []
+
+        def _run_ms_raider(c, ac, tag):
+            nonlocal round_dmg
+            if B["hp"] <= 0 or ac["current_hp"] <= 0:
+                return
+            d = _jt_player_attack(c, ac, rounds, B, notes)
+            B["hp"] = max(0, B["hp"] - d)
+            c["total_dmg"] += d
+            round_dmg += d
+            turn_atk_lines.append(f"• {tag} **{ac['name']}** ({c['username']}): **{d:,} DMG**")
+
+        for c in fast_raiders:
+            _run_ms_raider(c, c["team_cards"][c["current_card_index"]], "⚡[Trước Boss]")
+
+        action_log = ""
+        push_logs = []
+        if B["hp"] > 0:
+            alive_now = [c for c in active if c["team_cards"][c["current_card_index"]]["current_hp"] > 0]
+            n_alive = len(alive_now)
+            if n_alive > 0:
+                _raid_mark_hp_for_boss(alive_now)
+                hp_marks = [c["team_cards"][c["current_card_index"]]["current_hp"] for c in alive_now]
+                hit_logs = []
+                if B["stunned"]:
+                    action_log = "🌟 **Demonbeast Mary Sue bị CHOÁNG / NGỦ và mất lượt tấn công!**"
+                elif B["locked_now"]:
+                    each = max(1, power // n_alive)
+                    for c in alive_now:
+                        _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
+                    action_log = f"🔇 **[Khóa Kỹ Năng]** Demonbeast Mary Sue chỉ đánh thường: **{power:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+                else:
+                    chosen = None
+                    # Ultimate Gungnir: 40% xài 1 lần duy nhất khi dưới 20% HP và Boss còn sống!
+                    if (not gungnir_used) and B["hp"] < int(max_hp * 0.20) and _ms_rand.random() < 0.40:
+                        chosen = "gungnir"
+                        gungnir_used = True
+                    else:
+                        roll = _ms_rand.random()
+                        if roll < 0.25:
+                            chosen = "guillotine"
+                        elif roll < 0.45:
+                            chosen = "meteor"
+                        elif roll < 0.70:
+                            chosen = "soul_discharge"
+                        elif roll < 0.85:
+                            chosen = "blitz"
+
+                    if chosen == "gungnir":
+                        tot_d = int(power * 4.0)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds)
+                        action_log = (
+                            f"🔱💥 **[ULTIMATE — GUNGNIR (40% • <20% HP)]** Demonbeast Mary Sue phóng ngọn giáo phép Gungnir! "
+                            f"Gây **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+                        )
+                    elif chosen == "guillotine":
+                        tot_d = int(power * 1.25)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            _jt_boss_hit(c, ac, each, B, hit_logs, rounds)
+                            _ms_apply_slow(ac, 0.25, 2)
+                        action_log = (
+                            f"🪓⚡ **[GIGAS GUILLOTINE — 25%]** Quét toàn tiền tuyến **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**) "
+                            "và **giảm 25% tốc độ** đối phương!"
+                        )
+                    elif chosen == "meteor":
+                        tot_d = int(power * 2.0)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds)
+                        action_log = f"☄️🔥 **[METEOR SHOWER — 20%]** Mưa thiên thạch giáng **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+                    elif chosen == "soul_discharge":
+                        n_arrows = 1 if n_alive == 1 else (n_alive if n_alive <= 3 else 4)
+                        per_arrow = int(power * 1.2)
+                        hit_counts = {}
+                        for _ in range(n_arrows):
+                            tgt_c = _ms_rand.choice(alive_now)
+                            tgt_ac = tgt_c["team_cards"][tgt_c["current_card_index"]]
+                            _jt_boss_hit(tgt_c, tgt_ac, per_arrow, B, hit_logs, rounds)
+                            lbl = f"**{tgt_ac['name']}** ({tgt_c['username']})"
+                            hit_counts[lbl] = hit_counts.get(lbl, 0) + 1
+                        summary_sd = ", ".join(f"{k} ×{v}" for k, v in hit_counts.items())
+                        action_log = (
+                            f"🏹👻 **[SOUL DISCHARGE — 25%]** Bắn **{n_arrows} mũi tên linh hồn** (**{per_arrow:,} DMG/mũi**): {summary_sd}!"
+                        )
+                    elif chosen == "blitz":
+                        tot_d = int(power * 3.0)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds)
+                        action_log = f"⚡🌩️ **[BLITZ — 15%]** Phóng sấm sét gây **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+                    else:
+                        each = max(1, power // n_alive)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
+                        action_log = f"👁️ **Demonbeast Mary Sue** đánh thường: **{power:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+
+                if hit_logs:
+                    action_log += "\n" + "\n".join(hit_logs)
+
+                # Passive Return of Swallow: hút máu 10% tổng sát thương gây ra (đánh thường lẫn skill)
+                dealt_total = sum(
+                    max(0, hp_marks[i] - c["team_cards"][c["current_card_index"]]["current_hp"])
+                    for i, c in enumerate(alive_now)
+                )
+                if dealt_total > 0 and B["hp"] > 0:
+                    heal_v = int(dealt_total * 0.10 * B.get("heal_mult", 1.0))
+                    if heal_v > 0:
+                        old_h = B["hp"]
+                        B["hp"] = min(max_hp, B["hp"] + heal_v)
+                        if B["hp"] > old_h:
+                            boss_fx.append(
+                                f"🩸 **[Passive - Return of Swallow]** Mary Sue hút máu hồi **+{B['hp'] - old_h:,} HP** (10% từ {dealt_total:,} DMG)!"
+                            )
+
+                _ex_ab = t7_raid_after_boss(alive_now, action_log)
+                if _ex_ab:
+                    action_log += _ex_ab
+                _raid_post_boss_revive(alive_now, push_logs, B=B)
+
+        if B["hp"] > 0:
+            for c in slow_raiders:
+                ac = c["team_cards"][c["current_card_index"]]
+                if ac["current_hp"] > 0:
+                    _run_ms_raider(c, ac, "🐢[Sau Boss]")
+
+        _ms_tick_raider_slow(active)
+
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        atk_summary = f"Tổng sát thương: **{round_dmg:,} DMG**!" + (("\n" + "\n".join(turn_atk_lines)) if turn_atk_lines else "")
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(atk_summary, 800), False),
+        ]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
+        if boss_fx:
+            fields.append(("🌀 Passive / Hiệu Ứng Boss:", _jt_cut("\n".join(boss_fx), 600), False))
+        fields.append(("👁️ Phản Kích Của Demonbeast Mary Sue:", _jt_cut(action_log or "—", 1000), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs), 600), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut(_pr_status_lines(combatants), 800), False))
+
+        round_desc = f"❤️ **Máu Boss (Phase 1):** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**"
+        round_embed = discord.Embed(
+            title=f"👁️ HIỆP {rounds} - DEMONBEAST MARY SUE (PHASE 1)",
+            description=round_desc,
+            color=0x991B1B,
+        )
+        for fn_, fv_, fi_ in fields:
+            round_embed.add_field(name=fn_, value=fv_, inline=fi_)
+        if B["gif"]:
+            round_embed.set_image(url=B["gif"])
+        else:
+            round_embed.set_thumbnail(url=cfg["image"])
+
+        all_turns.append({
+            "round": rounds, "phase": 1,
+            "title": f"Phase 1 - Hiệp {rounds}: Demonbeast Mary Sue",
+            "short_label": f"P1 - H{rounds}",
+            "short_desc": f"Boss còn {B['hp']:,} HP",
+            "desc": f"👁️ **{cfg['name']}**\n{round_desc}",
+            "color": 0x991B1B, "image": B["gif"], "fields": fields,
+        })
+        try:
+            await battle_msg.edit(embed=round_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(3.0)
+
+    return B["hp"], rounds, max_hp
+
+
+async def _ms_run_phase2(channel, battle_msg, combatants, all_turns):
+    cfg = MARYSUE_P2_CONFIG
+    max_hp = int(cfg["hp"])
+    power = int(cfg["power"])
+    beam_charged = False
+
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0, "molten": 0,
+        "erased": None, "fate": 0, "locked_now": False, "ice": 0, "gif": None,
+        "true_cap": int(max_hp * 0.50), "true_accum": 0,
+        "boss_type": "mary_sue", "boss_name": cfg["name"], "active": [],
+        "boss_spd_buff_pct": 0.0, "heal_mult": 1.0, "cirno_spd_active": False,
+    }
+
+    rounds = 0
+    while B["hp"] > 0 and rounds < MARYSUE_MAX_ROUNDS:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        B["stunned"] = False
+        B["gif"] = None
+        B["active"] = active
+        B["locked_now"] = B["fate"] > 0
+        if B["fate"] > 0:
+            B["fate"] -= 1
+
+        notes = []
+        boss_fx = []
+
+        # Passive Save Magic: mỗi 3 turn hồi 5% Max HP
+        if rounds % 3 == 0 and B["hp"] > 0:
+            h_sm = int(max_hp * 0.05 * B.get("heal_mult", 1.0))
+            if h_sm > 0:
+                old_h = B["hp"]
+                B["hp"] = min(max_hp, B["hp"] + h_sm)
+                if B["hp"] > old_h:
+                    boss_fx.append(f"✨💚 **[Passive - Save Magic (Mỗi 3 Turn)]** God Of Creation Mary Sue hồi **+{B['hp'] - old_h:,} HP** (5% Max HP)!")
+
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _ms_rand.random() < 0.20:
+                B["hp"] = max(0, B["hp"] - power)
+                boss_fx.append(f"🌀 **[Red Eye Mind]** Mary Sue mất kiểm soát, tự gây **{power:,} DMG** lên bản thân! (Còn {B['mind']} lượt)")
+        if B["molten"] > 0:
+            B["molten"] -= 1
+            applied, B["true_accum"], _cap = apply_raid_true_damage(int(max_hp * 0.02), B["true_accum"], B["true_cap"], "Bỏng Mặt Đất (Utsuho)")
+            if applied > 0:
+                B["hp"] = max(0, B["hp"] - applied)
+                boss_fx.append(f"🌋 **[Mặt Đất Nung Chảy]** Thiêu đốt Mary Sue **{applied:,} DMG**! (Còn {B['molten']} lượt)")
+        B["cirno_spd_active"] = False
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **[Perfect Freeze]** God Of Creation Mary Sue bị **giảm 25% SPD** hiệp này! (Còn {B['freeze']} lượt)")
+
+        _ord = _raid_turn_order(active, "mary_sue", "God Of Creation Mary Sue", 2, rounds, B=B)
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+        boss_fx.extend(_ord["notes"])
+        fast_raiders = _ord["fast"]
+        slow_raiders = _ord["slow"]
+
+        round_dmg = 0
+        turn_atk_lines = []
+
+        def _run_ms2_raider(c, ac, tag):
+            nonlocal round_dmg
+            if B["hp"] <= 0 or ac["current_hp"] <= 0:
+                return
+            d = _jt_player_attack(c, ac, rounds, B, notes)
+            B["hp"] = max(0, B["hp"] - d)
+            c["total_dmg"] += d
+            round_dmg += d
+            turn_atk_lines.append(f"• {tag} **{ac['name']}** ({c['username']}): **{d:,} DMG**")
+
+        for c in fast_raiders:
+            _run_ms2_raider(c, c["team_cards"][c["current_card_index"]], "⚡[Trước Boss]")
+
+        action_log = ""
+        push_logs = []
+        if B["hp"] > 0:
+            alive_now = [c for c in active if c["team_cards"][c["current_card_index"]]["current_hp"] > 0]
+            n_alive = len(alive_now)
+            if n_alive > 0:
+                _raid_mark_hp_for_boss(alive_now)
+                hit_logs = []
+                if B["stunned"]:
+                    action_log = "🌟 **God Of Creation Mary Sue bị CHOÁNG / NGỦ và mất lượt tấn công!**"
+                elif beam_charged:
+                    # Giải phóng Beam Charge từ lượt trước: x4 chia đều + giảm 10% SPD
+                    beam_charged = False
+                    tot_d = int(power * 4.0)
+                    each = max(1, tot_d // n_alive)
+                    for c in alive_now:
+                        ac = c["team_cards"][c["current_card_index"]]
+                        _jt_boss_hit(c, ac, each, B, hit_logs, rounds)
+                        _ms_apply_slow(ac, 0.10, 2)
+                    action_log = (
+                        f"🌠💥 **[BEAM CHARGE — KHAI HỎA!]** Chùm tia hủy diệt giáng **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**) "
+                        "và **giảm 10% tốc độ** tiền tuyến!"
+                    )
+                elif B["locked_now"]:
+                    each = max(1, power // n_alive)
+                    for c in alive_now:
+                        _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
+                    action_log = f"🔇 **[Khóa Kỹ Năng]** God Of Creation Mary Sue chỉ đánh thường: **{power:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+                else:
+                    chosen = None
+                    # Ultimate THE END: 15% chỉ dùng khi dưới 20% HP -> x4 ATK KHÔNG chia đều!
+                    if B["hp"] < int(max_hp * 0.20) and _ms_rand.random() < 0.15:
+                        chosen = "the_end"
+                    else:
+                        roll = _ms_rand.random()
+                        if roll < 0.20:
+                            chosen = "beam_charge"
+                        elif roll < 0.45:
+                            chosen = "weapon_rain"
+
+                    if chosen == "the_end":
+                        dmg_each = int(power * 4.0)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], dmg_each, B, hit_logs, rounds)
+                        action_log = (
+                            f"🌌💀 **[ULTIMATE — THE END (15% • <20% HP)]** Giải phóng sức mạnh tuyệt đối lên TOÀN BỘ kẻ địch! "
+                            f"Gây **{dmg_each:,} DMG (×4 ATK KHÔNG CHIA ĐỀU)** lên MỖI thẻ bài tiền tuyến!"
+                        )
+                    elif chosen == "beam_charge":
+                        beam_charged = True
+                        action_log = (
+                            "⚡🔋 **[BEAM CHARGE — 20%]** God Of Creation Mary Sue bắt đầu **nạp năng lượng** *(mất lượt này — "
+                            "lượt sau sẽ khai hỏa ×4 ATK chia đều + giảm 10% tốc độ)*!"
+                        )
+                    elif chosen == "weapon_rain":
+                        tot_d = int(power * 2.0)
+                        each = max(1, tot_d // n_alive)
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            _jt_boss_hit(c, ac, each, B, hit_logs, rounds)
+                            _ms_apply_slow(ac, 0.10, 2)
+                        action_log = (
+                            f"⚔️🌧️ **[WEAPON RAIN — 25%]** Mưa vũ khí giáng **{tot_d:,} DMG** chia đều (**{each:,} DMG/mục tiêu**) "
+                            "và **giảm 10% tốc độ** đối phương!"
+                        )
+                    else:
+                        each = max(1, power // n_alive)
+                        for c in alive_now:
+                            _jt_boss_hit(c, c["team_cards"][c["current_card_index"]], each, B, hit_logs, rounds, normal=True)
+                        action_log = f"👑 **God Of Creation Mary Sue** đánh thường: **{power:,} DMG** chia đều (**{each:,} DMG/mục tiêu**)!"
+
+                if hit_logs:
+                    action_log += "\n" + "\n".join(hit_logs)
+
+                _ex_ab = t7_raid_after_boss(alive_now, action_log)
+                if _ex_ab:
+                    action_log += _ex_ab
+                _raid_post_boss_revive(alive_now, push_logs, B=B)
+
+        if B["hp"] > 0:
+            for c in slow_raiders:
+                ac = c["team_cards"][c["current_card_index"]]
+                if ac["current_hp"] > 0:
+                    _run_ms2_raider(c, ac, "🐢[Sau Boss]")
+
+        _ms_tick_raider_slow(active)
+
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        atk_summary = f"Tổng sát thương: **{round_dmg:,} DMG**!" + (("\n" + "\n".join(turn_atk_lines)) if turn_atk_lines else "")
+        charge_tag = "\n⚡ **Cảnh báo:** Đang nạp **Beam Charge** (sắp bắn lượt sau!)" if beam_charged else ""
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(atk_summary, 800), False),
+        ]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
+        if boss_fx:
+            fields.append(("🌀 Passive / Hiệu Ứng Boss:", _jt_cut("\n".join(boss_fx), 600), False))
+        fields.append(("👑 Phản Kích Của God Of Creation Mary Sue:", _jt_cut(action_log or "—", 1000), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs), 600), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut(_pr_status_lines(combatants), 800), False))
+
+        round_desc = f"❤️ **Máu Boss (Phase 2):** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP**{charge_tag}"
+        round_embed = discord.Embed(
+            title=f"👑 HIỆP {rounds} - GOD OF CREATION MARY SUE (PHASE 2)",
+            description=round_desc,
+            color=0x7C3AED,
+        )
+        for fn_, fv_, fi_ in fields:
+            round_embed.add_field(name=fn_, value=fv_, inline=fi_)
+        if B["gif"]:
+            round_embed.set_image(url=B["gif"])
+        else:
+            round_embed.set_thumbnail(url=cfg["image"])
+
+        all_turns.append({
+            "round": rounds, "phase": 2,
+            "title": f"Phase 2 - Hiệp {rounds}: God Of Creation Mary Sue",
+            "short_label": f"P2 - H{rounds}",
+            "short_desc": f"Boss còn {B['hp']:,} HP",
+            "desc": f"👑 **{cfg['name']}**\n{round_desc}",
+            "color": 0x7C3AED, "image": B["gif"], "fields": fields,
+        })
+        try:
+            await battle_msg.edit(embed=round_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(3.0)
+
+    return B["hp"], rounds, max_hp
+
+
+async def execute_mary_sue_raid(channel, raid_data):
+    cfg = MARYSUE_BOSS_CONFIG
+    p2_cfg = MARYSUE_P2_CONFIG
+    participants = raid_data["participants"]
+    if not participants:
+        await channel.send("👁️ Demonbeast Mary Sue đã biến mất vì không có ai nghênh chiến...")
+        return
+
+    combatants = []
+    for uid in participants:
+        p = get_player(uid)
+        team_ids = [cid for cid in p.get("team", []) if cid in CARDS_DATA and not is_card_locked(p, cid)][:4]
+        if not team_ids:
+            unlocked = p.get("unlocked_cards", [])
+            if unlocked:
+                team_ids = unlocked[:4]
+            else:
+                inv = p.get("inventory", {})
+                team_ids = [cid for cid, cnt in inv.items() if cnt > 0][:4]
+        atk_b = get_level_atk_buff(p["level"])
+        hp_b = get_level_hp_buff(p["level"])
+        team_cards = []
+        for cid in team_ids:
+            if cid in CARDS_DATA:
+                c = CARDS_DATA[cid]
+                ace = is_card_ace2(p, cid)
+                pw = c["power"] + atk_b + (ACE_POWER_BUFF if ace else 0)
+                hp = c["hp"] + hp_b + (ACE_HP_BUFF if ace else 0)
+                team_cards.append({
+                    "cid": cid,
+                    "name": f"[Ace 2 ⭐⭐] {format_card_id(cid)} {c['name']}" if ace else f"{format_card_id(cid)} {c['name']}",
+                    "power": pw, "max_hp": hp, "current_hp": hp, "is_ace2": ace
+                })
+        apply_sakuya_ace3_to_cards(p, team_cards)
+        apply_equipment_to_cards(p, team_cards)
+        combatants.append({
+            "uid": uid, "username": p["username"], "level": p["level"],
+            "team_cards": team_cards, "current_card_index": 0,
+            "is_alive": len(team_cards) > 0, "total_dmg": 0,
+            "yukari_station_used": False, "yukari_lastword_used": False,
+            "sakuya_stun_used": False, "reimu_invul_used": False, "marisa_spark_used": False,
+            "flandre_used": False, "reisen_used": False, "cirno_freeze_used": False,
+            "seiki_seal_used": False, "seiki_spark_used": False, "seiki_heal_used": False,
+            "seiki_used_turn": -1, "seiki_invul_turn": -1, "t4_invul_turn": -1, "used_turn": -1,
+            "seal_used": False, "bong_used": False, "med_used": False,
+            "mahoraga_adapt_turns": 0, "t3_state": {}, "t4_state": {}, "t5_state": {}, "t6_state": {}, "s3_state": {}
+        })
+
+    p1_hp_max = int(cfg["hp"])
+    init_embed = discord.Embed(
+        title="👁️ ĐẠI CHIẾN BẮT ĐẦU: DEMONBEAST MARY SUE (PHASE 1)",
+        description=(
+            f"👁️ **Demonbeast Mary Sue:** *\"{cfg['reimu_quote']}\"*\n\n"
+            f"🔥 **{len(combatants)} Dũng Giả** đã dàn trận nghênh chiến! Theo dõi từng hiệp trực tiếp bên dưới!"
+        ),
+        color=0x991B1B,
+    )
+    init_embed.set_image(url=cfg["image"])
+    init_embed.add_field(
+        name=f"❤️ Máu {cfg['name']}:",
+        value=f"`{get_hp_bar(p1_hp_max, p1_hp_max)}` **{p1_hp_max:,}/{p1_hp_max:,} HP** | ⚡ SPD **{BOSS_SPEED['mary_sue']:,}**",
+        inline=False,
+    )
+    battle_msg = await channel.send(embed=init_embed)
+    await asyncio.sleep(2.0)
+
+    all_turns = []
+    hp1, r1, mx1 = await _ms_run_phase1(channel, battle_msg, combatants, all_turns)
+    if hp1 > 0:
+        fail = discord.Embed(
+            title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC DEMONBEAST MARY SUE (PHASE 1)!",
+            description=f"👁️ Trận chiến kết thúc sau **{r1} hiệp** — Mary Sue còn **{hp1:,}/{mx1:,} HP**.\n⏳ Hồi chiêu Boss **15 phút** đã kích hoạt!",
+            color=0xEF4444,
+        )
+        fail.set_thumbnail(url=cfg["image"])
+        await channel.send(embed=fail, view=OpenDetailsView(all_turns))
+        return
+
+    # ---------- THƯỞNG PHASE 1 ----------
+    p1_lines = []
+    for uid in participants:
+        p = get_player(uid)
+        old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        got1 = _ms_p1_reward(p)
+        for n_ in update_daily_quest_progress(p, "raid", 1) + update_event_quest_progress(p, "raid", 1):
+            got1.append(n_)
+        save_player(p)
+        new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        p1_lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got1))
+    if p1_lines:
+        e1 = discord.Embed(
+            title="🎁 PHẦN THƯỞNG PHASE 1: DEMONBEAST MARY SUE (ĐÃ TRAO)",
+            description=_jt_cut("\n".join(p1_lines), 3800),
+            color=0x991B1B,
+        )
+        await channel.send(embed=e1)
+
+    # ---------- CHUYỂN PHASE 2: GOD OF CREATION MARY SUE ----------
+    p2_hp_max = int(p2_cfg["hp"])
+    p2_atk = int(p2_cfg["power"])
+    p2_spd = get_boss_speed("mary_sue", 2)
+    alert = discord.Embed(
+        title="🚨 PHASE 2: GOD OF CREATION MARY SUE THỨC TỈNH!",
+        description=(
+            "👑 **God Of Creation Mary Sue:** *\"Ngươi vẫn còn sống à? Sau tất cả những điều đó....T Ố T T H Ô I\"*\n\n"
+            f"❤️ **Máu:** **`{p2_hp_max:,} HP`** | ⚔️ **Sát thương:** **`{p2_atk:,} DMG`** | ⚡ **Tốc độ:** **`{p2_spd:,} SPD`** *(+25%)*\n"
+            "✨ **Save Magic:** Mỗi 3 turn hồi **5% Max HP** • **Beam Charge** • **Weapon Rain** • **Ultimate THE END (×4 ATK KHÔNG chia đều khi <20% HP)**!\n\n"
+            "✨ **PHÉP MÀU THANH TẨY:** Toàn bộ thẻ bài của dũng giả được **hồi sinh và hồi 100% sinh lực**!"
+        ),
+        color=0x7C3AED,
+    )
+    alert.set_image(url=MARYSUE_BOSS_IMG)
+    battle_msg = await channel.send(embed=alert)
+    await asyncio.sleep(2.5)
+    _sk_reset_phase(combatants)
+    for c in combatants:
+        for ck in c.get("team_cards", []):
+            ck.pop("ms_slow_turns", None)
+            ck["spd_debuff_pct"] = 0.0
+
+    hp2, r2, mx2 = await _ms_run_phase2(channel, battle_msg, combatants, all_turns)
+    if hp2 > 0:
+        fail2 = discord.Embed(
+            title="❌ QUÂN ĐOÀN THẤT THỦ TRƯỚC GOD OF CREATION MARY SUE (PHASE 2)!",
+            description=(
+                f"**Phase 1:** 🎉 Hạ gục sau **{r1} hiệp** *(phần thưởng Phase 1 đã được bảo lưu!)*\n"
+                f"**Phase 2:** ❌ Thất thủ sau **{r2} hiệp** — Boss còn **{hp2:,}/{mx2:,} HP**."
+            ),
+            color=0xDC2626,
+        )
+        fail2.set_thumbnail(url=MARYSUE_BOSS_IMG)
+        if p1_lines:
+            fail2.add_field(name="📦 Phần Thưởng Phase 1 Đã Nhận:", value=_jt_cut("\n".join(p1_lines), 1000), inline=False)
+        await channel.send(embed=fail2, view=OpenDetailsView(all_turns))
+        return
+
+    # ---------- TOÀN THẮNG PHASE 2 ----------
+    total_dmg = sum(c["total_dmg"] for c in combatants)
+    p2_lines = []
+    for uid in participants:
+        p = get_player(uid)
+        old_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        got2 = _ms_p2_reward(p)
+        save_player(p)
+        new_lvl = calculate_level_from_xp(p.get("xp", 0), p.get("prestige", 0))
+        lvl_txt = f" 🌟 **LÊN CẤP {new_lvl}! (+15 ATK | +45 HP | +10 SPD/thẻ)**" if new_lvl > old_lvl else ""
+        p2_lines.append(f"🏆 **{p['username']}**:{lvl_txt}\n   └ " + "\n   └ ".join(got2))
+
+    final = discord.Embed(
+        title="🏆 KẾT QUẢ ĐẠI CHIẾN: GOD OF CREATION MARY SUE - TOÀN THẮNG!",
+        description=(
+            "🌸 **Reimu thở phào:** *\"Ác mộng Mary Sue cuối cùng cũng tan biến rồi! Quá xuất sắc!\"*\n\n"
+            f"**Phase 1 (Demonbeast):** 🎉 Hạ gục sau **{r1} hiệp**\n"
+            f"**Phase 2 (God Of Creation):** 🎉 Hạ gục sau **{r2} hiệp**\n"
+            f"💥 **Tổng Sát Thương:** **{total_dmg:,} DMG**\n"
+            "⏳ **Hồi chiêu Boss tiếp theo:** **15 phút**"
+        ),
+        color=0x10B981,
+    )
+    final.set_thumbnail(url=MARYSUE_BOSS_IMG)
+    if p1_lines:
+        final.add_field(name="📦 Phần Thưởng Phase 1 (đã trao):", value=_jt_cut("\n".join(p1_lines), 1000), inline=False)
+    chunk, clen, idx = [], 0, 1
+    for ln in p2_lines:
+        if chunk and clen + len(ln) > 950:
+            final.add_field(name=f"💎 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
+            chunk, clen, idx = [], 0, idx + 1
+        chunk.append(_jt_cut(ln, 900))
+        clen += len(ln) + 1
+    if chunk:
+        final.add_field(name=f"💎 Phần Thưởng Phase 2 (nhóm {idx}):", value="\n".join(chunk), inline=False)
+    await channel.send(embed=final, view=OpenDetailsView(all_turns))
+
+
+execute_mary_sue_raid = _wrap_raid_quest_guarantee(execute_mary_sue_raid, "raid")
+
+# ---------- DISPATCH TRẬN & SPAWN PHÒNG CHỜ BOSS MARY SUE ----------
+_MS_PREV_EXECUTE_RAID = execute_raid
+async def execute_raid(channel, raid_data):
+    global active_raid, boss_cooldown_until
+    if raid_data.get("boss_type") != "mary_sue":
+        return await _MS_PREV_EXECUTE_RAID(channel, raid_data)
+    active_raid = None
+    boss_cooldown_until = max(boss_cooldown_until, time.time() + MARYSUE_BOSS_CONFIG["cooldown_seconds"])
+    n = len(raid_data.get("participants", []) or [])
+    lv = _bs_top_level(raid_data)
+    multi = n >= 2
+    f = boss_scale_factor(n)
+    tok_lv = _BOSS_LVL.set(lv)
+    tok_m = _BOSS_MULTI.set(multi)
+    tok_s = _BOSS_SCALE.set(f)
+    tok_r = _RG_RAID_CTX.set(True)
+    try:
+        if lv > 1:
+            try:
+                emb = _lv_notice_embed(raid_data, lv)
+                if multi:
+                    emb.description += f"\n👥 Raid có **từ 2 người**: buff máu Boss **×{BOSS_LV_HP_MULT_MULTI:g}** (+{int(get_level_hp_buff(lv) * BOSS_LV_HP_MULT_MULTI):,} HP)!"
+                await channel.send(embed=emb)
+            except Exception:
+                pass
+        if f > 1.0:
+            try:
+                await channel.send(embed=_bs_notice_embed(raid_data, n, f))
+            except Exception:
+                pass
+        await execute_mary_sue_raid(channel, raid_data)
+    finally:
+        _RG_RAID_CTX.reset(tok_r)
+        _BOSS_SCALE.reset(tok_s)
+        _BOSS_MULTI.reset(tok_m)
+        _BOSS_LVL.reset(tok_lv)
+
+_MS_PREV_SPAWN = spawn_boss_raid
+async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
+    global active_raid
+    if boss_type != "mary_sue":
+        return await _MS_PREV_SPAWN(channel, author, boss_type=boss_type, admin=admin)
+    if active_raid is not None:
+        if active_raid.get("task") and not active_raid["task"].done():
+            active_raid["task"].cancel()
+        active_raid = None
+    cfg = MARYSUE_BOSS_CONFIG
+    p2 = MARYSUE_P2_CONFIG
+    raid_data = {
+        "channel_id": channel.id, "boss_type": "mary_sue", "boss_config": cfg,
+        "participants": [], "names": [],
+        "created_at": datetime.now().isoformat(), "created_timestamp": time.time(),
+        "start_event": asyncio.Event(), "started": False, "closed": False,
+        "msg": None, "view": None, "task": None
+    }
+    active_raid = raid_data
+    is_admin = (author is not None) and admin
+    fee = get_raid_entry_fee("mary_sue")
+    title = ("🚨 [ADMIN TRIỆU HỒI] BOSS RAID: DEMONBEAST MARY SUE (2 PHASE)!" if is_admin
+             else "🚨 BOSS RAID: DEMONBEAST MARY SUE (2 PHASE)!")
+    admin_line = f"👑 **Được triệu hồi bởi Admin:** {author.mention}\n\n" if is_admin else ""
+    embed = discord.Embed(
+        title=title,
+        description=f"{admin_line}👁️ **Demonbeast Mary Sue:** *\"{cfg['reimu_quote']}\"*\n\n*{cfg['desc']}*",
+        color=0x991B1B,
+    )
+    embed.set_image(url=cfg["image"])
+    embed.add_field(name="❤️ Máu (P1 / P2):", value=f"**{cfg['hp']:,}** / **{p2['hp']:,} HP**", inline=True)
+    embed.add_field(name="⚔️ Sát Thương:", value=f"**{cfg['power']:,}** / **{p2['power']:,} DMG**", inline=True)
+    embed.add_field(name="⚡ Tốc Độ (SPD):", value=f"**{get_boss_speed('mary_sue', 1):,}** / **{get_boss_speed('mary_sue', 2):,}**", inline=True)
+    embed.add_field(name=f"👥 Người Tham Gia (0/{cfg['max_players']}):", value="Chưa có ai", inline=False)
+    embed.add_field(
+        name="👁️ Phase 1 — Demonbeast Mary Sue:",
+        value=(
+            "• 🩸 **Return of Swallow:** Hút máu **10%** tổng sát thương gây ra.\n"
+            "• **Skills:** Gigas Guillotine (25%, ×1.25 + -25% SPD), Meteor Shower (20%, ×2), Soul Discharge (25%, 4 mũi tên ×1.2 ATK), Blitz (15%, ×3), Ultimate **Gungnir** (40%, 1 lần <20% HP, ×4)."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="👑 Phase 2 — God Of Creation Mary Sue:",
+        value=(
+            "• ✨ **Save Magic:** Mỗi 3 turn hồi **5% Max HP**.\n"
+            "• **Skills:** Beam Charge (20%, nạp 1t → lượt sau ×4 + -10% SPD), Weapon Rain (25%, ×2 + -10% SPD), Ultimate **THE END** (15% <20% HP, **×4 ATK KHÔNG chia đều**)."
+        ),
+        inline=False,
+    )
+    embed.add_field(
+        name="🎁 Phần Thưởng Chiến Thắng:",
+        value=(
+            f"• **Phase 1:** 100% {MARYSUE_P1_XP_FLAT:,} XP | 5% Elisabeth Shard | 1% Ring of Iron Maiden\n"
+            f"• **Phase 2:** 100% {MARYSUE_P2_XP_FLAT:,} XP | 7% Elisabeth Shard | 2.5% Ring of Iron Maiden"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text=f"Bấm 'Tham Gia' • Phí {fee:,} Xu • Tối đa {cfg['max_players']} người • Chuẩn bị 2 phút")
+    view = RaidJoinView(raid_data)
+    raid_data["view"] = view
+    msg = await channel.send(embed=embed, view=view)
+    raid_data["msg"] = msg
+    raid_data["task"] = asyncio.create_task(raid_timer_lifecycle(channel, raid_data, view))
+
+# ===================== HẾT KHỐI BOSS DEMONBEAST MARY SUE =====================
 
 # ==============================================================================
 # [PROTECTION] CHỐNG SPAM PREFIX & BẮT LỖI HTTP 429 RATE LIMIT TOÀN CỤC
