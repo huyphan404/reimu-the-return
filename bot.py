@@ -7835,15 +7835,75 @@ async def prefix_admin_confiscate(ctx, member: discord.Member, card_id: int = 0,
     save_player(target)
     await ctx.send(f"⚖️ Đã tịch thu **{to_rem}x [{card['rank']}] #{disp_id(card['id'])} {card['name']}** của {member.mention}!")
 
-@bot.tree.command(name="admin_add_card", description="[CHỦ BOT DUY NHẤT] Cấp thẻ nhân vật Touhou (1-33 hoặc t1-t14) vào kho đồ người chơi")
-@app_commands.describe(id_the="ID hoặc tên thẻ (1-33 hoặc t1-t14)", so_luong="Số lượng thẻ (mặc định: 1)", nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)")
+async def admin_card_autocomplete(interaction: discord.Interaction, current: str):
+    """Autocomplete động cho mọi thẻ bài trong CARDS_DATA (ưu tiên thẻ T mới nhất ở đầu)."""
+    cur = (current or "").strip().lower().replace("#", "")
+    cur_c = cur.replace(" ", "").replace("_", "").replace("-", "")
+    t_priority = ["t15", "t14", "t12", "t11", "t10", "t9", "t8", "t7", "t6", "t5", "t4", "t3", "t2", "t1"]
+    ordered = [k for k in t_priority if k in CARDS_DATA] + [k for k in CARDS_DATA.keys() if k not in t_priority]
+    out = []
+    for k in ordered:
+        c = CARDS_DATA.get(k)
+        if not c:
+            continue
+        disp = format_card_id(c["id"])
+        label = f"[{c['rank']}] {disp} {c['name']}"[:100]
+        hay = f"{k} {disp} {c['name']} {c['rank']}".lower()
+        if not cur or cur in hay or cur_c in hay.replace(" ", "").replace("#", ""):
+            out.append(app_commands.Choice(name=label, value=str(k)))
+        if len(out) >= 25:
+            break
+    return out
+
+
+async def admin_shard_autocomplete(interaction: discord.Interaction, current: str):
+    """Autocomplete động cho mọi loại mảnh (shards), luôn đưa mảnh mới nhất (#t15 Elisabeth, #t14 Unit 01) lên đầu."""
+    cur = (current or "").strip().lower().replace("#", "")
+    cur_c = cur.replace(" ", "").replace("_", "").replace("-", "")
+    tag_map = {
+        "elisabeth": "#t15 • Soul Lady Elisabeth • Elizabeth • Mary Sue",
+        "unit01": "#t14 • Evangelion Unit 01 • Eva 01",
+        "hero_of_ice": "#t12 • Hero of Ice • Cirno",
+        "allain": "#t11 • Allain Song Kiếm",
+        "yuta": "#t10 • Yuta Okkotsu",
+        "chariot": "#t9 • Silver Chariot",
+        "sukuna": "#t8 • Sukuna Finger",
+        "kisami": "#t7 • Kisami Mikawa",
+        "kanae": "#t6 • Kanae Wasuko",
+        "jotaro": "#t5 • Jotaro Kujo",
+        "fateria": "#t4 • Fateria",
+        "kizuna": "#t3 • Kizuna Vampire",
+        "mahoraga": "#t2 • Mahoraga",
+        "seiki": "#t1 • Seiki",
+        "thanh_loi": "Vật phẩm Evol #t3 Kizuna",
+    }
+    prio = ["elisabeth", "unit01", "hero_of_ice", "allain", "yuta", "chariot", "sukuna",
+            "kisami", "kanae", "jotaro", "fateria", "kizuna", "mahoraga", "seiki", "thanh_loi"]
+    ordered = [k for k in prio if k in SHARD_DISPLAY_NAMES] + [k for k in SHARD_DISPLAY_NAMES.keys() if k not in prio]
+    out = []
+    for k in ordered:
+        disp = SHARD_DISPLAY_NAMES.get(k, k)
+        extra = tag_map.get(k, "")
+        short_tag = extra.split("•")[0].strip() if extra else ""
+        label = (f"{disp} ({short_tag} • {k})" if short_tag else f"{disp} ({k})")[:100]
+        hay = f"{k} {disp} {extra}".lower()
+        if not cur or cur in hay or cur_c in hay.replace(" ", "").replace("_", "").replace("#", ""):
+            out.append(app_commands.Choice(name=label, value=k))
+        if len(out) >= 25:
+            break
+    return out
+
+
+@bot.tree.command(name="admin_add_card", description="[CHỦ BOT DUY NHẤT] Cấp thẻ nhân vật Touhou (1-33 hoặc t1-t15) vào kho đồ người chơi")
+@app_commands.describe(id_the="Chọn hoặc gõ ID/tên thẻ (1-33 hoặc t1-t15, VD: t15, elisabeth...)", so_luong="Số lượng thẻ (mặc định: 1)", nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)")
+@app_commands.autocomplete(id_the=admin_card_autocomplete)
 async def slash_admin_add_card(interaction: discord.Interaction, id_the: str, so_luong: int = 1, nguoi_dung: Union[discord.Member, discord.User] = None):
     if not is_authorized_admin(interaction.user.id):
         await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!**", ephemeral=True)
         return
     norm_id = normalize_user_card_input(id_the)
     if not norm_id or norm_id not in CARDS_DATA:
-        await interaction.response.send_message(f"❌ ID/tên thẻ `{id_the}` không hợp lệ (1-33 hoặc t1-t14)!", ephemeral=True)
+        await interaction.response.send_message(f"❌ ID/tên thẻ `{id_the}` không hợp lệ (1-33 hoặc t1-t15)!", ephemeral=True)
         return
     so_luong = max(1, so_luong)
     target = nguoi_dung if nguoi_dung else interaction.user
@@ -7872,7 +7932,7 @@ async def prefix_admin_add_card(ctx, card_id: str, quantity: int = 1, member: di
         return
     norm_id = normalize_user_card_input(card_id)   # đổi id_the -> card_id
     if not norm_id or norm_id not in CARDS_DATA:
-        await ctx.send(f"❌ ID thẻ không hợp lệ (1-27 hoặc t1)!")
+        await ctx.send(f"❌ ID thẻ không hợp lệ (1-33 hoặc t1-t15)!")
         return
     quantity = max(1, quantity)
     target = member if member else ctx.author
@@ -7888,33 +7948,21 @@ async def prefix_admin_add_card(ctx, card_id: str, quantity: int = 1, member: di
     save_player(target_player)
     await ctx.send(f"🎁 Đã cấp **+{quantity}x [{card['rank']}] {format_card_id(card['id'])} {card['name']}** cho {target.mention} (Hiện có: {new_cnt})!")
 
-@bot.tree.command(name="admin_add_shard", description="[CHỦ BOT DUY NHẤT] Cấp mảnh đặc biệt (shards) cho người chơi")
-@app_commands.describe(loai_shard="Chọn loại mảnh đặc biệt", so_luong="Số lượng mảnh (mặc định: 10)", nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)")
-@app_commands.choices(loai_shard=[
-    app_commands.Choice(name="Mảnh Seiki (#t1)", value="seiki"),
-    app_commands.Choice(name="Mảnh Mahoraga (#t2)", value="mahoraga"),
-    app_commands.Choice(name="Mảnh Kizuna (#t3)", value="kizuna"),
-    app_commands.Choice(name="Fateria Shards (#t4)", value="fateria"),
-    app_commands.Choice(name="Jotaro Shards (#t5)", value="jotaro"),
-    app_commands.Choice(name="Kanae Shards (#t6)", value="kanae"),
-    app_commands.Choice(name="Kisami Shards (#t7)", value="kisami"),
-    app_commands.Choice(name="Sukuna Finger (#t8)", value="sukuna"),
-    app_commands.Choice(name="Chariot Shards (#t9)", value="chariot"),
-    app_commands.Choice(name="Yuta Shards (#t10)", value="yuta"),
-    app_commands.Choice(name="Allain Shards (#t11)", value="allain"),
-    app_commands.Choice(name="Ice of Hero Shards (#t12)", value="hero_of_ice"),
-    app_commands.Choice(name="Unit 01 Shards (#t14)", value="unit01"),
-    app_commands.Choice(name="Elisabeth Shards (#t15)", value="elisabeth"),
-    app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi"),
-])
-async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: str = "seiki", so_luong: int = 10, nguoi_dung: Union[discord.Member, discord.User] = None):
+@bot.tree.command(name="admin_add_shard", description="[CHỦ BOT DUY NHẤT] Cấp mảnh đặc biệt (shards) cho người chơi (gợi ý động toàn bộ t1-t15)")
+@app_commands.describe(loai_shard="Chọn hoặc gõ tên/mã mảnh (VD: elisabeth, t15, unit01, t14...)", so_luong="Số lượng mảnh (mặc định: 10)", nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)")
+@app_commands.autocomplete(loai_shard=admin_shard_autocomplete)
+async def slash_admin_add_shard(interaction: discord.Interaction, loai_shard: str = "elisabeth", so_luong: int = 10, nguoi_dung: Union[discord.Member, discord.User] = None):
     if not is_authorized_admin(interaction.user.id):
         await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!**", ephemeral=True)
         return
     so_luong = max(1, so_luong)
     target = nguoi_dung if nguoi_dung else interaction.user
     target_player = get_player(target.id, target.display_name)
-    s_key = normalize_shard_key(loai_shard) or loai_shard.lower().strip()
+    s_key = normalize_shard_key(loai_shard)
+    if not s_key:
+        valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+        await interaction.response.send_message(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!\n💎 **Hợp lệ:** {valid}", ephemeral=True)
+        return
     shards = target_player.setdefault("shards", {})
     shards[s_key] = shards.get(s_key, 0) + so_luong
     if s_key == "thanh_loi":
@@ -8009,8 +8057,8 @@ def normalize_shard_key(raw: str):
              "eva", "eva01", "eva1", "eva01shard", "eva01shards", "eva1shard", "evashard",
              "evangelion", "evangelion01", "evangelionunit01", "evangelionshard", "t14"):
         return "unit01"
-    if c in ("elisabeth", "elizabeth", "elisabethshard", "elisabethshards", "elizabethshard",
-             "soullady", "soulladyelisabeth", "soulladyelizabeth", "t15"):
+    if c in ("elisabeth", "elizabeth", "elisa", "elisabethshard", "elisabethshards", "elizabethshard", "elizabethshards",
+             "soullady", "soulladyelisabeth", "soulladyelizabeth", "t15", "t15shard", "t15shards", "mary", "marysue"):
         return "elisabeth"
     return None
 
@@ -8026,29 +8074,13 @@ def do_remove_shard(target_player: dict, s_key: str, so_luong: int):
         shards["thanh_loi"] = items["thanh_loi"]
     return removed, shards[s_key]
 
-@bot.tree.command(name="admin_remove_shard", description="[CHỦ BOT DUY NHẤT] Xoá mảnh đặc biệt (shards) của người chơi")
+@bot.tree.command(name="admin_remove_shard", description="[CHỦ BOT DUY NHẤT] Xoá mảnh đặc biệt (shards) của người chơi (gợi ý động toàn bộ t1-t15)")
 @app_commands.describe(
     nguoi_dung="Người chơi bị xoá mảnh",
-    loai_shard="Loại mảnh cần xoá",
+    loai_shard="Chọn hoặc gõ loại mảnh cần xoá (VD: elisabeth, t15, unit01...)",
     so_luong="Số lượng cần xoá (0 = xoá toàn bộ, mặc định: 1)"
 )
-@app_commands.choices(loai_shard=[
-    app_commands.Choice(name="Mảnh Seiki (seiki)", value="seiki"),
-    app_commands.Choice(name="Mảnh Mahoraga (mahoraga)", value="mahoraga"),
-    app_commands.Choice(name="Mảnh Kizuna (kizuna)", value="kizuna"),
-    app_commands.Choice(name="Fateria Shards (fateria)", value="fateria"),
-    app_commands.Choice(name="Jotaro Shards (jotaro)", value="jotaro"),
-    app_commands.Choice(name="Kanae Shards (kanae)", value="kanae"),
-    app_commands.Choice(name="Kisami Shards (kisami)", value="kisami"),
-    app_commands.Choice(name="Sukuna Finger (sukuna)", value="sukuna"),
-    app_commands.Choice(name="Chariot Shards (chariot)", value="chariot"),
-    app_commands.Choice(name="Yuta Shards (yuta)", value="yuta"),
-    app_commands.Choice(name="Allain Shards (allain)", value="allain"),
-    app_commands.Choice(name="Ice of Hero Shards (hero_of_ice)", value="hero_of_ice"),
-    app_commands.Choice(name="Unit 01 Shards (unit01)", value="unit01"),
-    app_commands.Choice(name="Elisabeth Shards (elisabeth)", value="elisabeth"),
-    app_commands.Choice(name="Thánh Lõi (thanh_loi)", value="thanh_loi")
-])
+@app_commands.autocomplete(loai_shard=admin_shard_autocomplete)
 async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
     if not is_authorized_admin(interaction.user.id):
         await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!** Lệnh chỉ dành cho chủ sở hữu bot.", ephemeral=True)
@@ -8056,7 +8088,8 @@ async def slash_admin_remove_shard(interaction: discord.Interaction, nguoi_dung:
 
     s_key = normalize_shard_key(loai_shard)
     if not s_key:
-        await interaction.response.send_message(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!", ephemeral=True)
+        valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+        await interaction.response.send_message(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!\n💎 **Hợp lệ:** {valid}", ephemeral=True)
         return
 
     target_player = get_player(nguoi_dung.id, nguoi_dung.display_name)
@@ -8090,12 +8123,14 @@ async def prefix_admin_remove_shard(ctx, member: discord.Member = None, loai_sha
         await ctx.send("⛔ Từ chối quyền truy cập! Lệnh dành riêng cho chủ bot.")
         return
     if member is None:
-        await ctx.send("💡 Cú pháp: `!removeshard @User <seiki|mahoraga|kizuna|fateria|thanh_loi> [số_lượng, 0 = xoá hết]`")
+        valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+        await ctx.send(f"💡 Cú pháp: `!removeshard @User <loai_shard> [số_lượng, 0 = xoá hết]`\n💎 **Hợp lệ:** {valid}")
         return
 
     s_key = normalize_shard_key(loai_shard)
     if not s_key:
-        await ctx.send(f"❌ Loại mảnh `{loai_shard}` không hợp lệ! (Hợp lệ: seiki, mahoraga, kizuna, fateria, jotaro, kanae, kisami, sukuna, chariot, thanh_loi)")
+        valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+        await ctx.send(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!\n💎 **Hợp lệ:** {valid}")
         return
 
     target_player = get_player(member.id, member.display_name)
@@ -16175,7 +16210,11 @@ def _resolve_admin_item_key(raw: str) -> Optional[str]:
         "spear": "thuong_longinus", "thuong": "thuong_longinus",
         "ringofironmaiden": "ring_of_iron_maiden", "ringofmaiden": "ring_of_iron_maiden",
         "ironmaiden": "ring_of_iron_maiden", "maidenring": "ring_of_iron_maiden",
-        "ring": "ring_of_iron_maiden", "nhan": "ring_of_iron_maiden",
+        "ringofiron": "ring_of_iron_maiden", "maiden": "ring_of_iron_maiden",
+        "ring": "ring_of_iron_maiden", "nhan": "ring_of_iron_maiden", "nhẫn": "ring_of_iron_maiden",
+        "t15": "ring_of_iron_maiden", "t15item": "ring_of_iron_maiden", "t15evol": "ring_of_iron_maiden",
+        "elisabeth": "ring_of_iron_maiden", "elizabeth": "ring_of_iron_maiden",
+        "elisabethitem": "ring_of_iron_maiden", "marysue": "ring_of_iron_maiden",
     }
     if c in alias_map:
         return alias_map[c]
@@ -16183,24 +16222,46 @@ def _resolve_admin_item_key(raw: str) -> Optional[str]:
     if eq and eq in ITEMS_DATABASE:
         return eq
     for k, v in ITEMS_DATABASE.items():
-        if c and (c in k.replace("_", "") or c in str(v.get("name", "")).lower().replace(" ", "")):
+        if c and (c in k.replace("_", "") or c in str(v.get("name", "")).lower().replace(" ", "") or c in str(v.get("desc", "")).lower().replace(" ", "")):
             return k
     return None
 
 async def admin_item_autocomplete(interaction: discord.Interaction, current: str):
     cur = (current or "").strip().lower()
-    cur_norm = cur.replace("longnius", "longinus").replace("thương", "thuong").replace("_", " ")
+    cur_norm = (
+        cur.replace("longnius", "longinus")
+           .replace("thương", "thuong")
+           .replace("nhẫn", "nhan")
+           .replace("mảnh", "manh")
+           .replace("_", " ")
+    )
     out = []
-    # Đưa thuong_longinus lên đầu, sau đó liệt kê toàn bộ ITEMS_DATABASE động
-    ordered = ["thuong_longinus"] + [k for k in ITEMS_DATABASE.keys() if k != "thuong_longinus"]
+    # Đưa các vật phẩm evol mới nhất (#t15 Ring of Iron Maiden, #t14 Thương Longinus...) lên đầu
+    top_keys = ["ring_of_iron_maiden", "thuong_longinus", "picture_book", "ice_shard", "cirno_fumo", "thanh_loi"]
+    extra_kw = {
+        "ring_of_iron_maiden": "nhan nhẫn iron maiden t15 elisabeth elizabeth mary sue evol",
+        "thuong_longinus": "thuong thương longinus longnius spear eva unit01 t14 evol",
+        "picture_book": "sach sách tranh hero of ice t12 cirno evol",
+        "ice_shard": "manh mảnh bang băng t12 giang sinh",
+        "cirno_fumo": "fumo cirno giap giáp",
+        "thanh_loi": "loi lõi kizuna t3 evol",
+    }
+    ordered = [k for k in top_keys if k in ITEMS_DATABASE] + [k for k in ITEMS_DATABASE.keys() if k not in top_keys]
     for k in ordered:
         if k not in ITEMS_DATABASE:
             continue
         nm = str(ITEMS_DATABASE[k].get("name", k))
+        desc = str(ITEMS_DATABASE[k].get("desc", ""))
         # Bỏ custom emoji dạng <:Name:id> khỏi label autocomplete (Discord không render custom emoji trong choice name)
         clean_nm = re.sub(r"<a?:\w+:\d+>", "", nm).strip()
         label = f"{clean_nm} ({k})"[:100]
-        hay = f"{k} {clean_nm}".lower().replace("thương", "thuong").replace("_", " ")
+        hay = (
+            f"{k} {clean_nm} {desc} {extra_kw.get(k, '')}".lower()
+            .replace("thương", "thuong")
+            .replace("nhẫn", "nhan")
+            .replace("mảnh", "manh")
+            .replace("_", " ")
+        )
         if not cur_norm or cur_norm in hay or cur_norm.replace(" ", "") in hay.replace(" ", ""):
             out.append(app_commands.Choice(name=label, value=k))
     return out[:25]
@@ -16208,7 +16269,7 @@ async def admin_item_autocomplete(interaction: discord.Interaction, current: str
 class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ BOT DUY NHẤT] Cấp mọi vật phẩm, mảnh, thẻ, đồng minh và tài nguyên"):
     @app_commands.command(name="item", description="[CHỦ BOT DUY NHẤT] Cấp bất kỳ vật phẩm Item nào (tự động gợi ý đủ toàn bộ kho)")
     @app_commands.describe(
-        vat_pham="Chọn hoặc gõ tên/mã vật phẩm (VD: thuong_longinus, longnius, picture_book...)",
+        vat_pham="Chọn hoặc gõ tên/mã vật phẩm (VD: ring_of_iron_maiden, t15, thuong_longinus, longnius...)",
         so_luong="Số lượng cần cấp (mặc định: 1)",
         nguoi_dung="Người nhận (để trống nếu tự cấp cho bản thân)"
     )
@@ -16253,9 +16314,9 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         )
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="shard", description="[CHỦ BOT DUY NHẤT] Cấp mảnh đặc biệt (Shards) cho người chơi")
-    @app_commands.describe(loai_shard="Chọn loại mảnh", so_luong="Số lượng mảnh (mặc định: 10)", nguoi_dung="Người nhận (để trống = bản thân)")
-    @app_commands.choices(loai_shard=ADMIN_ALL_SHARD_CHOICES)
+    @app_commands.command(name="shard", description="[CHỦ BOT DUY NHẤT] Cấp mảnh đặc biệt (Shards) cho người chơi (gợi ý động toàn bộ t1-t15)")
+    @app_commands.describe(loai_shard="Chọn hoặc gõ tên/mã mảnh (VD: elisabeth, t15, unit01, t14...)", so_luong="Số lượng mảnh (mặc định: 10)", nguoi_dung="Người nhận (để trống = bản thân)")
+    @app_commands.autocomplete(loai_shard=admin_shard_autocomplete)
     async def slash_admin_give_shard(self, interaction: discord.Interaction, loai_shard: str, so_luong: int = 10, nguoi_dung: Optional[Union[discord.Member, discord.User]] = None):
         if not is_authorized_admin(interaction.user.id):
             await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!**", ephemeral=True)
@@ -16263,7 +16324,11 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         if so_luong <= 0:
             await interaction.response.send_message("❌ Số lượng cấp phải lớn hơn 0!", ephemeral=True)
             return
-        s_key = normalize_shard_key(loai_shard) or loai_shard.lower().strip()
+        s_key = normalize_shard_key(loai_shard)
+        if not s_key:
+            valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+            await interaction.response.send_message(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!\n💎 **Hợp lệ:** {valid}", ephemeral=True)
+            return
         target = nguoi_dung or interaction.user
         tp = get_player(target.id, target.display_name)
         shards = tp.setdefault("shards", {})
@@ -16284,15 +16349,16 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
         )
         await interaction.response.send_message(embed=embed)
 
-    @app_commands.command(name="card", description="[CHỦ BOT DUY NHẤT] Cấp bất kỳ thẻ bài nào (1-33 hoặc t1-t14)")
-    @app_commands.describe(id_the="ID hoặc tên thẻ (VD: 33, t12, t14, reimu...)", so_luong="Số lượng thẻ", nguoi_dung="Người nhận (để trống = bản thân)")
+    @app_commands.command(name="card", description="[CHỦ BOT DUY NHẤT] Cấp bất kỳ thẻ bài nào (1-33 hoặc t1-t15)")
+    @app_commands.describe(id_the="Chọn hoặc gõ ID/tên thẻ (VD: t15, elisabeth, t14, 33, reimu...)", so_luong="Số lượng thẻ", nguoi_dung="Người nhận (để trống = bản thân)")
+    @app_commands.autocomplete(id_the=admin_card_autocomplete)
     async def slash_admin_give_card(self, interaction: discord.Interaction, id_the: str, so_luong: int = 1, nguoi_dung: Optional[Union[discord.Member, discord.User]] = None):
         if not is_authorized_admin(interaction.user.id):
             await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!**", ephemeral=True)
             return
         norm_id = normalize_user_card_input(id_the)
         if not norm_id or norm_id not in CARDS_DATA:
-            await interaction.response.send_message(f"❌ Không tìm thấy thẻ `{id_the}`! *(Hợp lệ: 1-33 hoặc t1-t14)*", ephemeral=True)
+            await interaction.response.send_message(f"❌ Không tìm thấy thẻ `{id_the}`! *(Hợp lệ: 1-33 hoặc t1-t15)*", ephemeral=True)
             return
         so_luong = max(1, so_luong)
         target = nguoi_dung or interaction.user
@@ -16464,62 +16530,61 @@ class AdminGiveGroup(app_commands.Group, name="admin_give", description="[CHỦ 
 
 bot.tree.add_command(AdminGiveGroup())
 
-# Lệnh Prefix thay thế cho Admin: !admin_give item hoặc !giveitem
+# Lệnh Prefix thay thế cho Admin: !admin_give item / shard / card hoặc !giveitem
 @bot.group(name="admin_give", invoke_without_command=True)
 async def prefix_admin_give_group(ctx):
     if not is_authorized_admin(ctx.author.id):
         await ctx.send("⛔ Từ chối quyền truy cập! Lệnh dành riêng cho chủ bot.")
         return
     valid_items = ", ".join(f"`{k}`" for k in ITEMS_DATABASE.keys())
-    await ctx.send(f"💡 Cú pháp: `!admin_give item <mã_vật_phẩm> [số_lượng] [@User]`\n📦 **Vật phẩm hợp lệ:** {valid_items}")
+    valid_shards = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+    await ctx.send(
+        "💡 **Cú pháp:**\n"
+        "• `!admin_give item <mã_vật_phẩm> [số_lượng] [@User]` (hoặc `!giveitem`)\n"
+        "• `!admin_give shard <loại_shard> [số_lượng] [@User]` (hoặc `!addshard`)\n"
+        "• `!admin_give card <id_thẻ> [số_lượng] [@User]` (hoặc `!addcard`)\n"
+        f"📦 **Items hợp lệ:** {valid_items}\n"
+        f"💎 **Shards hợp lệ:** {valid_shards}"
+    )
 
-@prefix_admin_give_group.command(name="item")
-async def prefix_admin_give_item(ctx, vat_pham: str = "thuong_longinus", so_luong: int = 1, member: Optional[discord.Member] = None):
+async def _do_prefix_give_item(ctx, vat_pham: str, so_luong: int, member: Optional[discord.Member]):
     if not is_authorized_admin(ctx.author.id):
         await ctx.send("⛔ Từ chối quyền truy cập! Lệnh dành riêng cho chủ bot.")
         return
-
     if so_luong <= 0:
         await ctx.send("❌ Số lượng phải lớn hơn 0!")
         return
-
-    clean_vp = vat_pham.strip().lower()
-    if clean_vp in ["thanhloi", "thanh_loi", "core", "loi"]: clean_vp = "thanh_loi"
-    elif clean_vp in ["keo", "candy", "keo_halloween"]: clean_vp = "keo_halloween"
-    elif clean_vp in ["ruong", "ruong_halloween", "ruong_halloween_e"]: clean_vp = "ruong_halloween_e"
-    elif clean_vp in ["requiem", "arrow", "requiem_arrow", "tenrequiem"]: clean_vp = "requiem_arrow"
-    elif clean_vp in ["crystal", "tinhthe"]: clean_vp = "crystal"
-    elif clean_vp in ["quat", "quatgiay", "quat_giay"]: clean_vp = "quat_giay"
-    elif clean_vp in ["jotaro", "dia", "dia_ky_uc_jotaro"]: clean_vp = "dia_ky_uc_jotaro"
-    elif clean_vp in ["quy_kiem", "quykiem", "kiem_quy", "kiemquy"]: clean_vp = "quy_kiem"
-    elif clean_vp in ["katana", "kiem_tan_thu", "kiemtanthu"]: clean_vp = "katana"
-    elif clean_vp in ["chain", "chain_armor", "chainarmor", "giap_xich"]: clean_vp = "chain_armor"
-    elif clean_vp in ["potion", "magical_potion", "thuoc", "binh_thuoc"]: clean_vp = "magical_potion"
-    elif clean_vp in ["qualo", "qua_lo", "lo"]: clean_vp = "qua_lo"
-    elif clean_vp in ["ice_shard", "iceshard", "manh_bang", "manhbang", "bang", "ice"]: clean_vp = "ice_shard"
-    elif clean_vp in ["picture_book", "picturebook", "book", "sach", "sachtranh"]: clean_vp = "picture_book"
-    elif clean_vp in ["cirno_fumo", "cirnofumo", "fumo", "fumocirno"]: clean_vp = "cirno_fumo"
-    elif clean_vp in ["thuong_longinus", "thuonglonginus", "longinus", "longnius", "thuong_longnius", "spear"]: clean_vp = "thuong_longinus"
-    elif clean_vp in ["ring_of_iron_maiden", "ringofironmaiden", "ring_of_maiden", "ringofmaiden", "iron_maiden", "ironmaiden", "ring"]: clean_vp = "ring_of_iron_maiden"
-    else: clean_vp = EQUIP_ALIASES.get(clean_vp, clean_vp)
-
-    if clean_vp not in ITEMS_DATABASE:
+    clean_vp = _resolve_admin_item_key(vat_pham)
+    if not clean_vp or clean_vp not in ITEMS_DATABASE:
         valid_items = ", ".join(f"`{k}`" for k in ITEMS_DATABASE.keys())
         await ctx.send(f"❌ Mã vật phẩm `{vat_pham}` không tồn tại!\n📦 **Hợp lệ:** {valid_items}")
         return
-
     target = member or ctx.author
     target_player = get_player(target.id, target.display_name)
     p_items = target_player.setdefault("items", {})
     p_shards = target_player.setdefault("shards", {})
-
     p_items[clean_vp] = p_items.get(clean_vp, 0) + so_luong
     if clean_vp == "thanh_loi":
         p_shards["thanh_loi"] = p_items["thanh_loi"]
-
     save_player(target_player)
     item_name = ITEMS_DATABASE[clean_vp]["name"]
-    await ctx.send(f"🎁 Đã cấp **+{so_luong:,}x {item_name}** cho {target.mention}! (Tổng kho: `{p_items[clean_vp]:,}` cái)")
+    await ctx.send(f"🎁 Đã cấp **+{so_luong:,}x {item_name}** (`{clean_vp}`) cho {target.mention}! (Tổng kho: `{p_items[clean_vp]:,}` cái)")
+
+@prefix_admin_give_group.command(name="item")
+async def prefix_admin_give_item(ctx, vat_pham: str = "ring_of_iron_maiden", so_luong: int = 1, member: Optional[discord.Member] = None):
+    await _do_prefix_give_item(ctx, vat_pham, so_luong, member)
+
+@bot.command(name="giveitem", aliases=["additem", "admin_give_item"])
+async def prefix_giveitem_alias(ctx, vat_pham: str = "ring_of_iron_maiden", so_luong: int = 1, member: Optional[discord.Member] = None):
+    await _do_prefix_give_item(ctx, vat_pham, so_luong, member)
+
+@prefix_admin_give_group.command(name="shard")
+async def prefix_admin_give_shard(ctx, loai_shard: str = "elisabeth", so_luong: int = 10, member: Optional[discord.Member] = None):
+    await prefix_admin_add_shard(ctx, loai_shard, so_luong, member)
+
+@prefix_admin_give_group.command(name="card")
+async def prefix_admin_give_card(ctx, id_the: str = "t15", so_luong: int = 1, member: Optional[discord.Member] = None):
+    await prefix_admin_add_card(ctx, id_the, so_luong, member)
 
 
 # ==============================================================================
@@ -20944,6 +21009,37 @@ class AdminRemoveGroup(app_commands.Group, name="admin_remove", description="[CH
         save_player(tp)
         d_name = ALLY_DATA.get(dong_minh, {}).get("name", dong_minh)
         await interaction.response.send_message(f"🗑️ Đã xoá **-{rem:,}x {d_name}** (`{dong_minh}`) của {nguoi_dung.mention} *(còn `{al_inv[dong_minh]:,}`)*.")
+
+    @app_commands.command(name="shard", description="[CHỦ BOT DUY NHẤT] Xoá mảnh đặc biệt (Shards) của người chơi (0 = xoá hết)")
+    @app_commands.describe(nguoi_dung="Người chơi bị xoá mảnh", loai_shard="Chọn hoặc gõ loại mảnh cần xoá (VD: elisabeth, t15, unit01...)", so_luong="Số lượng cần xoá (0 = xoá toàn bộ)")
+    @app_commands.autocomplete(loai_shard=admin_shard_autocomplete)
+    async def remove_shard(self, interaction: discord.Interaction, nguoi_dung: Union[discord.Member, discord.User], loai_shard: str, so_luong: int = 1):
+        if not is_authorized_admin(interaction.user.id):
+            await interaction.response.send_message("⛔ **TỪ CHỐI QUYỀN TRUY CẬP!**", ephemeral=True)
+            return
+        s_key = normalize_shard_key(loai_shard)
+        if not s_key:
+            valid = ", ".join(f"`{k}`" for k in SHARD_DISPLAY_NAMES.keys())
+            await interaction.response.send_message(f"❌ Loại mảnh `{loai_shard}` không hợp lệ!\n💎 **Hợp lệ:** {valid}", ephemeral=True)
+            return
+        tp = get_player(nguoi_dung.id, nguoi_dung.display_name)
+        cur = int(tp.get("shards", {}).get(s_key, 0) or 0)
+        if cur <= 0:
+            await interaction.response.send_message(f"⚠️ {nguoi_dung.display_name} hiện không có **{SHARD_DISPLAY_NAMES.get(s_key, s_key)}** nào để xoá!", ephemeral=True)
+            return
+        removed, remain = do_remove_shard(tp, s_key, so_luong)
+        save_player(tp)
+        embed = discord.Embed(
+            title="🗑️ [ADMIN] ĐÃ XOÁ MẢNH (SHARD) THÀNH CÔNG!",
+            description=(
+                f"👑 **Admin:** {interaction.user.mention}\n"
+                f"👤 **Đối tượng:** {nguoi_dung.mention}\n"
+                f"💎 **Loại mảnh:** `{s_key}` ({SHARD_DISPLAY_NAMES.get(s_key, s_key)})\n"
+                f"➖ **Đã xoá:** `-{removed:,}` mảnh *(Còn lại: `{remain:,}`)*"
+            ),
+            color=0xDC2626
+        )
+        await interaction.response.send_message(embed=embed)
 
 bot.tree.add_command(AdminRemoveGroup())
 
