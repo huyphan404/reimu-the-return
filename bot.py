@@ -1168,14 +1168,15 @@ EVOL_CONFIG = {
         "name": "Yukari Yakumo",
         "title": "[#04] Yukari Yakumo - Ace 2 ⭐⭐",
         "ace_level": "Ace 2 ⭐⭐",
-        "required_cards": 10,
+        "required_cards": 20,
         "required_item": "quat_giay",
+        "required_ace2_cards": [33, 30, 15],
         "evol_gif": "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/d8/aa/WN8D1IccKr8iW.gif",
         "skill_name": "Trip To The Old Station • Last Word • Invisible Gap",
         "skill_desc": (
-            "🌌 **Trip To The Old Station (30%):** Gây sát thương ×2.2 (1 lần/trận).\n"
-            "👁️ **⸮⸮⸮ : Last Word ! (25%):** Gây sát thương ×3.5 và STUN đóng băng đối thủ 1 turn (1 lần/trận).\n"
-            "🌀 **Invisible Gap (Nội Tại - 10%):** Phản lại 100% sát thương đòn đánh thường của kẻ địch (không chặn kỹ năng)."
+            "🌌 **Trip To The Old Station (30%):** Gây sát thương ×2.5 (2 lần/trận).\n"
+            "👁️ **⸮⸮⸮ : Last Word ! (25%):** Gây sát thương ×3.5 và STUN đóng băng đối thủ 1 turn (2 lần/trận).\n"
+            "🌀 **Invisible Gap (Nội Tại - 13%):** Phản lại 100% sát thương đòn đánh thường của kẻ địch (không chặn kỹ năng)."
         ),
         "bonus_power": 300,
         "bonus_hp": 300
@@ -1819,6 +1820,20 @@ def normalize_card_id(raw_id):
         pass
     if s in CARD_ALIASES:
         return CARD_ALIASES[s]
+    s_compact = s.replace(" ", "").replace("_", "").replace("-", "")
+    if s_compact in CARD_ALIASES:
+        return CARD_ALIASES[s_compact]
+    # Tìm theo tên chính xác hoặc 1 phần tên trong CARDS_DATA (VD: "Hong Meiling", "Soul Lady Elisabeth", "Yukari Yakumo")
+    if s_compact:
+        for cid_k, cdata in CARDS_DATA.items():
+            cname = str(cdata.get("name", "")).lower().replace(" ", "").replace("_", "").replace("-", "")
+            if s_compact == cname:
+                return cid_k
+        if len(s_compact) >= 3:
+            for cid_k, cdata in CARDS_DATA.items():
+                cname = str(cdata.get("name", "")).lower().replace(" ", "").replace("_", "").replace("-", "")
+                if s_compact in cname:
+                    return cid_k
     return None
 
 def is_card_unlocked(player: dict, card_id: Union[int, str]) -> bool:
@@ -1847,8 +1862,74 @@ def normalize_user_card_input(raw_id):
         return internal if internal in CARDS_DATA else None
     return normalize_card_id(s)       # tên / alias
 
+# Điều kiện Ace 2 bắt buộc cho [#04] Yukari Yakumo: 20 lá Yukari (trừ sẵn 10 lá + 1 Quạt Giấy nếu đã evol trước đó) + Chen (#33), Reimu (#17 -> cid 15), Ran (#16 -> cid 30)
+YUKARI_ACE2_OLD_COST    = 10
+YUKARI_ACE2_NEW_COST    = 20
+YUKARI_ACE2_EXTRA_CARDS = YUKARI_ACE2_NEW_COST - YUKARI_ACE2_OLD_COST  # 10 lá bổ sung cho người đã evol trước đó
+YUKARI_ACE2_REQ_CARDS = [
+    (33, "Chen"),
+    (15, "Reimu Hakurei"),
+    (30, "Ran Yakumo"),
+]
+
+def yukari_ace2_extra_paid(player: dict) -> bool:
+    """True nếu người chơi đã đủ 20 lá (mới evol bản 20 lá hoặc đã nộp bù 10 lá bổ sung)."""
+    evo = player.get("evolutions", {}) or {}
+    return bool(evo.get("4_extra_paid", 0))
+
+def yukari_ace2_progress(player: dict):
+    """Tính tiến trình Ace 2 của Chen (#33), Reimu (#17), Ran (#16) (tính cả đã evol trước đó lẫn mới evol).
+    Trả về (done_count, total_count, missing_list, progress_lines)."""
+    done = 0
+    missing = []
+    lines = []
+    for req_cid, req_name in YUKARI_ACE2_REQ_CARDS:
+        ok = _raw_ace2(player, req_cid)
+        d_id = disp_id(req_cid)
+        if ok:
+            done += 1
+            lines.append(f"• ✅ **[#{d_id}] {req_name} Ace 2** *(Đã hoàn thành)*")
+        else:
+            missing.append(f"[#{d_id}] {req_name}")
+            lines.append(f"• ❌ **[#{d_id}] {req_name} Ace 2** *(Chưa evol → `/evol {d_id}`)*")
+    return done, len(YUKARI_ACE2_REQ_CARDS), missing, lines
+
+def is_yukari_ace2_prereq_locked(player: dict) -> bool:
+    """True nếu người chơi đã sở hữu [#04] Yukari Ace 2 từ trước nhưng chưa đủ điều kiện mới (Chen/Reimu/Ran Ace 2 hoặc chưa nộp bù 10 lá Yukari)."""
+    if not _raw_ace2(player, 4):
+        return False
+    done, total, _, _ = yukari_ace2_progress(player)
+    return (done < total) or (not yukari_ace2_extra_paid(player))
+
+def yukari_ace2_lock_message(player: dict) -> str:
+    done, total, _, lines = yukari_ace2_progress(player)
+    paid = yukari_ace2_extra_paid(player)
+    have_y = int((player.get("inventory", {}) or {}).get("4", 0) or 0)
+    if paid:
+        card_line = "• ✅ **Chi phí thẻ Yukari:** Đã đủ **20/20 lá** *(Đã trừ sẵn 10 lá cũ + 10 lá bổ sung)*"
+    else:
+        card_line = (
+            f"• ❌ **Bổ sung thẻ [#04] Yukari:** `{have_y}/{YUKARI_ACE2_EXTRA_CARDS}` lá "
+            f"*(Đã trừ sẵn **{YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá** & **1 Quạt Giấy** từ lần evol trước → dùng `/evol 4` để nộp bù)*"
+        )
+    header_hint = (
+        "💬 **Hãy evol Chen/Reimu/Ran lên Ace 2 để đạt điều kiện!**"
+        if done < total else
+        f"💬 **Bạn đã đủ 3/3 Chen/Reimu/Ran Ace 2! Hãy dùng `/evol 4` để nộp bù {YUKARI_ACE2_EXTRA_CARDS} lá Yukari (đã trừ sẵn {YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá cũ)!**"
+    )
+    return (
+        "🔒 **[#04] Yukari Yakumo (Ace 2) hiện đang tạm bị KHÓA!**\n"
+        f"{header_hint}\n\n"
+        f"📋 **Tiến trình mở khóa ({done}/{total} thẻ Ace 2):**\n"
+        + "\n".join(lines)
+        + f"\n{card_line}\n\n"
+        "✨ *Tiến trình tự động tính cả các thẻ bạn đã evol trước đó lẫn khi mới bắt đầu evol — hoàn thành đủ sẽ tự động mở khóa lại Yukari Ace 2!*"
+    )
+
 def is_card_locked(player: dict, card_id: Union[int, str]) -> bool:
     if is_card_prestige_locked(player, card_id):
+        return True
+    if str(card_id).strip() == "4" and is_yukari_ace2_prereq_locked(player):
         return True
     try:
         cid_int = int(card_id)
@@ -1878,6 +1959,8 @@ def get_card_pulled_count(player: dict, card_id: Union[int, str]) -> int:
 def is_card_ace2(player: dict, card_id: Union[int, str]) -> bool:
     if not _raw_ace2(player, card_id):
         return False
+    if str(card_id).strip() == "4" and is_yukari_ace2_prereq_locked(player):
+        return False   # thiếu Chen/Reimu/Ran Ace 2 -> Yukari Ace 2 tạm khóa
     req = T_ACE2_PRESTIGE_REQ.get(str(card_id).lower())
     if req and player.get("prestige", 0) < req:
         return False   # thiếu Prestige -> Ace 2 bị khóa
@@ -2868,9 +2951,9 @@ class OpponentTeamView(discord.ui.View):
         if is_ace and c["cid"] in [4, 9, 12, 13, 15, 18, 19, 21, 23, 24]:
             if c["cid"] == 4:
                 skill_text += (
-                    "\n🌌 **[Ace 2 Hiệu Ứng]** 30% *Trip To The Old Station* (×2.2 DMG, 1 lần/trận) • "
-                    "25% *Last Word* (×3.5 DMG + Stun 1 turn, 1 lần/trận) • "
-                    "10% *Invisible Gap* (Nội tại phản 100% sát thương đánh thường)."
+                    "\n🌌 **[Ace 2 Hiệu Ứng]** 30% *Trip To The Old Station* (×2.5 DMG, 2 lần/trận) • "
+                    "25% *Last Word* (×3.5 DMG + Stun 1 turn, 2 lần/trận) • "
+                    "13% *Invisible Gap* (Nội tại phản 100% sát thương đánh thường)."
                 )
             elif c["cid"] == 15:
                 skill_text += "\n🛡️ **[Ace 2 Hiệu Ứng]** 40% kích hoạt *Vô Tưởng Chuyển Sinh* né toàn bộ sát thương và phản đòn 1x ATK."
@@ -3918,14 +4001,14 @@ async def execute_raid(channel, raid_data):
 
                         # Kỹ năng Yukari Ace 2 tấn công:
                         if ac["cid"] == 4 and ac.get("is_ace2"):
-                            if not c.get("yukari_station_used") and random.random() < 0.30:
-                                c["yukari_station_used"] = True
-                                card_dmg = int(card_dmg * 2.2)
+                            if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+                                c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+                                card_dmg = int(card_dmg * 2.5)
                                 if not turn_image:
                                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                            elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                                c["yukari_lastword_used"] = True
+                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!"
+                            elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+                                c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
                                 card_dmg = int(card_dmg * 3.5)
                                 boss_stunned = True
                                 if not turn_image:
@@ -4291,11 +4374,11 @@ async def execute_raid(channel, raid_data):
                             for c in active_combatants:
                                 ac = c["team_cards"][c["current_card_index"]]
                                 invul = False
-                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     p1_hp = max(0, p1_hp - dmg_per_card)
                                     c["total_dmg"] += dmg_per_card
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Seiki!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Seiki!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True
@@ -4393,12 +4476,12 @@ async def execute_raid(channel, raid_data):
                             for c in active_combatants:
                                 ac = c["team_cards"][c["current_card_index"]]
                                 invul = False
-                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     ref_maho = int(dmg_per_card * (1.0 - mahoraga_adapt_red))
                                     p1_hp = max(0, p1_hp - ref_maho)
                                     c["total_dmg"] += ref_maho
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_maho:,} DMG** đánh thường vào Mahoraga!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{ref_maho:,} DMG** đánh thường vào Mahoraga!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True
@@ -4489,12 +4572,12 @@ async def execute_raid(channel, raid_data):
                             ac = c["team_cards"][c["current_card_index"]]
                             invul = False
                             if not player_skills_locked:
-                                if is_normal_atk and ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if is_normal_atk and ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     if not fateria_save_loop_active:
                                         p1_hp = max(0, p1_hp - dmg_per_card)
                                         c["total_dmg"] += dmg_per_card
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Phản lại **{dmg_per_card:,} DMG** đánh thường!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Phản lại **{dmg_per_card:,} DMG** đánh thường!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True
@@ -4582,11 +4665,11 @@ async def execute_raid(channel, raid_data):
                             for c in active_combatants:
                                 ac = c["team_cards"][c["current_card_index"]]
                                 invul = False
-                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     p1_hp = max(0, p1_hp - dmg_per_card)
                                     c["total_dmg"] += dmg_per_card
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True
@@ -5062,14 +5145,14 @@ async def execute_raid(channel, raid_data):
                                 marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
 
                         if ac["cid"] == 4 and ac.get("is_ace2"):
-                            if not c.get("yukari_station_used") and random.random() < 0.30:
-                                c["yukari_station_used"] = True
-                                card_dmg = int(card_dmg * 2.2)
+                            if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+                                c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+                                card_dmg = int(card_dmg * 2.5)
                                 if not turn_image:
                                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                            elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                                c["yukari_lastword_used"] = True
+                                yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!"
+                            elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+                                c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
                                 card_dmg = int(card_dmg * 3.5)
                                 boss_stunned = True
                                 if not turn_image:
@@ -5335,12 +5418,12 @@ async def execute_raid(channel, raid_data):
                                 ac = c["team_cards"][c["current_card_index"]]
                                 cleave_bonus = int(ac["max_hp"] * 0.20)
                                 invul = False
-                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     ref_seiki2 = dmg_per_card + cleave_bonus
                                     p2_hp = max(0, p2_hp - ref_seiki2)
                                     c["total_dmg"] += ref_seiki2
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{ref_seiki2:,} DMG** vào Seiki Phase 2!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{ref_seiki2:,} DMG** vào Seiki Phase 2!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True
@@ -5716,14 +5799,14 @@ async def execute_raid(channel, raid_data):
                             marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa Kirisame** ({c['username']}) bộc phá **Master Spark** (30%)! Đòn đánh ma thuật ×2.5 giáng **{card_dmg:,} DMG** lên Boss Phase 2!"
                     # Kỹ năng Yukari Ace 2:
                     if ac["cid"] == 4 and ac.get("is_ace2"):
-                        if not c.get("yukari_station_used") and random.random() < 0.30:
-                            c["yukari_station_used"] = True
-                            card_dmg = int(card_dmg * 2.2)
+                        if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+                            c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+                            card_dmg = int(card_dmg * 2.5)
                             if not turn_image:
                                 turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                            c["yukari_lastword_used"] = True
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!"
+                        elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+                            c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
                             card_dmg = int(card_dmg * 3.5)
                             boss_stunned = True
                             if not turn_image:
@@ -5975,11 +6058,11 @@ async def execute_raid(channel, raid_data):
                         for c in active_combatants:
                             ac = c["team_cards"][c["current_card_index"]]
                             invul = False
-                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                 invul = True
                                 p2_hp = max(0, p2_hp - dmg_per_card)
                                 c["total_dmg"] += dmg_per_card
-                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss Phase 2!"
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{dmg_per_card:,} DMG** đánh thường vào Boss Phase 2!"
                             elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                 if random.random() < 0.40:
                                     c["reimu_invul_used"] = True
@@ -6626,14 +6709,14 @@ async def execute_event_raid(channel, raid_data):
                             marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
 
                     if ac["cid"] == 4 and ac.get("is_ace2"):
-                        if not c.get("yukari_station_used") and random.random() < 0.30:
-                            c["yukari_station_used"] = True
-                            card_dmg = int(card_dmg * 2.2)
+                        if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+                            c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+                            card_dmg = int(card_dmg * 2.5)
                             if not turn_image:
                                 turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                            c["yukari_lastword_used"] = True
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!"
+                        elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+                            c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
                             card_dmg = int(card_dmg * 3.5)
                             boss_stunned = True
                             if not turn_image:
@@ -6884,11 +6967,11 @@ async def execute_event_raid(channel, raid_data):
                         for c in active_combatants:
                             ac = c["team_cards"][c["current_card_index"]]
                             invul = False
-                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                 invul = True
                                 p1_hp = max(0, p1_hp - dmg_each)
                                 c["total_dmg"] += dmg_each
-                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
                             elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                 if random.random() < 0.40:
                                     c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
@@ -7194,14 +7277,14 @@ async def execute_event_raid(channel, raid_data):
                             marisa_spark_notif = f"🌟 **[Ace 2] [#21] Marisa** ({c['username']}) tung **Master Spark (×2.5)**! Giáng **{card_dmg:,} DMG**!"
 
                     if ac["cid"] == 4 and ac.get("is_ace2"):
-                        if not c.get("yukari_station_used") and random.random() < 0.30:
-                            c["yukari_station_used"] = True
-                            card_dmg = int(card_dmg * 2.2)
+                        if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+                            c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+                            card_dmg = int(card_dmg * 2.5)
                             if not turn_image:
                                 turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!"
-                        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-                            c["yukari_lastword_used"] = True
+                            yukari_notif = f"🌌 **[Ace 2] [#04] Yukari** ({c['username']}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!"
+                        elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+                            c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
                             card_dmg = int(card_dmg * 3.5)
                             if not turn_image:
                                 turn_image = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/10/02/MpIyWY0S6AxOQZLQ.gif"
@@ -7427,8 +7510,8 @@ async def execute_event_raid(channel, raid_data):
                         boss_action_log = f"⚔️ [Wonder Guard Duy Trì] Boss chỉ đánh thường, gây chia đều **{dmg_each:,} DMG** lên {len(frontline_cards)} thẻ tiền tuyến!"
                         for c in active_combatants:
                             ac = c["team_cards"][c["current_card_index"]]
-                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
-                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương đòn đánh thường!"
+                            if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
+                                boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương đòn đánh thường!"
                             elif ac["cid"] == 15 and ac.get("is_ace2") and not c["reimu_invul_used"] and random.random() < 0.40:
                                 c["reimu_invul_used"] = True
                                 turn_image = EVOL_CONFIG[15]["skill_gif"]
@@ -7527,12 +7610,12 @@ async def execute_event_raid(channel, raid_data):
                             for c in active_combatants:
                                 ac = c["team_cards"][c["current_card_index"]]
                                 invul = False
-                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.10:
+                                if ac["cid"] == 4 and ac.get("is_ace2") and random.random() < 0.13:
                                     invul = True
                                     if wonder_guard_turns <= 0:
                                         p2_hp = max(0, p2_hp - dmg_each)
                                     c["total_dmg"] += dmg_each
-                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
+                                    boss_action_log += f"\n🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương & phản lại **{dmg_each:,} DMG** đánh thường!"
                                 elif ac["cid"] == 15 and ac["is_ace2"] and not c["reimu_invul_used"]:
                                     if random.random() < 0.40:
                                         c["reimu_invul_used"] = True; invul = True; turn_image = EVOL_CONFIG[15]["skill_gif"]
@@ -8288,7 +8371,7 @@ class EvolSelectView(discord.ui.View):
         self.player = player
         self.user_id = user_id
 
-    @discord.ui.button(label="🌌 [#04] Tiến Hóa Yukari Ace 2 (10 Thẻ + 1 Quạt Giấy 🪭)", style=discord.ButtonStyle.primary, emoji="🪭", row=0)
+    @discord.ui.button(label="🌌 [#04] Tiến Hóa Yukari Ace 2 (20 Thẻ + 1 Quạt Giấy 🪭)", style=discord.ButtonStyle.primary, emoji="🪭", row=0)
     async def button_evol_yukari(self, interaction: discord.Interaction, button: discord.ui.Button):
         if interaction.user.id != self.user_id:
             await interaction.response.send_message("❌ Đây không phải giao diện của bạn!", ephemeral=True)
@@ -8415,6 +8498,42 @@ def execute_card_evolution(player, cid: Union[int, str]):
     if not cfg:
         return False, f"❌ Thẻ ID #{disp_id(cid)} hiện chưa hỗ trợ tính năng tiến hóa Ace 2!", None
 
+    if str(cid).strip() == "4" and is_yukari_ace2_prereq_locked(player):
+        # Người chơi đã evol Yukari Ace 2 từ trước (đã đóng 10 lá + 1 Quạt Giấy) -> cho phép nộp bù 10 lá còn thiếu qua /evol 4!
+        if not yukari_ace2_extra_paid(player):
+            inv_y = player.setdefault("inventory", {})
+            have_y = int(inv_y.get("4", 0) or 0)
+            if have_y < YUKARI_ACE2_EXTRA_CARDS:
+                return False, yukari_ace2_lock_message(player), None
+            inv_y["4"] = have_y - YUKARI_ACE2_EXTRA_CARDS
+            player.setdefault("evolutions", {})["4_extra_paid"] = 1
+            save_player(player)
+            y_done, y_tot, y_miss, y_lines = yukari_ace2_progress(player)
+            if y_done >= y_tot:
+                unlock_desc = (
+                    f"🎉 **MỞ KHÓA THÀNH CÔNG: [#04] YUKARI YAKUMO ACE 2 ⭐⭐!**\n\n"
+                    f"📉 **Chi phí bổ sung:** Đã khấu trừ **{YUKARI_ACE2_EXTRA_CARDS} lá Yukari** *(còn lại `{inv_y['4']}` lá)*\n"
+                    f"✨ *Đã trừ sẵn **{YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá Yukari** & **1 Quạt Giấy 🪭** từ lần tiến hóa trước!*\n"
+                    f"✅ **Điều kiện Chen/Reimu/Ran Ace 2:** Đã đủ **3/3**!\n\n"
+                    "🛡️ *Yukari Ace 2 đã được mở khóa hoàn toàn — dùng `/team add 4` để đưa vào đội hình ngay!*"
+                )
+            else:
+                unlock_desc = (
+                    f"✅ **ĐÃ NỘP BÙ ĐỦ CHI PHÍ THẺ CHO [#04] YUKARI ACE 2 (20/20 LÁ)!**\n\n"
+                    f"📉 **Chi phí bổ sung:** Đã khấu trừ **{YUKARI_ACE2_EXTRA_CARDS} lá Yukari** *(còn lại `{inv_y['4']}` lá)*\n"
+                    f"✨ *Đã trừ sẵn **{YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá Yukari** & **1 Quạt Giấy 🪭** từ lần tiến hóa trước!*\n\n"
+                    f"📋 **Chỉ còn hoàn tất evol Chen/Reimu/Ran lên Ace 2 ({y_done}/{y_tot}) để tự động mở khóa:**\n"
+                    + "\n".join(y_lines)
+                )
+            emb_y = discord.Embed(
+                title="🌌 BỔ SUNG TIẾN HÓA: [#04] YUKARI YAKUMO ACE 2",
+                description=unlock_desc,
+                color=0x10B981 if y_done >= y_tot else 0x8B5CF6,
+            )
+            emb_y.set_image(url=cfg["evol_gif"])
+            return True, "", emb_y
+        return False, yukari_ace2_lock_message(player), None
+
     if is_card_ace2(player, cid):
         return False, f"⚠️ Thẻ **[#{disp_id(cfg['id'])}] {cfg['name']}** của bạn đã đạt cảnh giới **{cfg['ace_level']}** từ trước rồi!", None
 
@@ -8446,7 +8565,7 @@ def execute_card_evolution(player, cid: Union[int, str]):
                 None
             )
 
-    # 1.6 Kiểm tra điều kiện đã tiến hóa Ace 2 của thẻ yêu cầu (ví dụ Ran cần Chen Ace 2)
+    # 1.6 Kiểm tra điều kiện đã tiến hóa Ace 2 của thẻ yêu cầu (ví dụ Ran cần Chen Ace 2; Yukari cần Chen, Reimu, Ran Ace 2)
     req_ace2 = cfg.get("required_ace2_card")
     if req_ace2 is not None:
         a2_info = CARDS_DATA.get(req_ace2, {})
@@ -8458,6 +8577,21 @@ def execute_card_evolution(player, cid: Union[int, str]):
                 f"💡 *Hãy dùng `/evol {disp_id(req_ace2)}` để thức tỉnh {a2_info.get('name', req_ace2)} Ace 2 trước nhé!*",
                 None
             )
+    req_ace2_list = cfg.get("required_ace2_cards")
+    if req_ace2_list:
+        missing_a2 = [rc for rc in req_ace2_list if not is_card_ace2(player, rc)]
+        if missing_a2:
+            if str(cfg["id"]) == "4":
+                done_y, tot_y, _, y_lines = yukari_ace2_progress(player)
+                return (
+                    False,
+                    "❌ **Chưa đủ điều kiện tiến hóa [#04] Yukari Yakumo lên Ace 2!**\n"
+                    "💬 **Hãy evol Chen/Reimu/Ran lên Ace 2 để đạt điều kiện!**\n\n"
+                    f"📋 **Tiến trình ({done_y}/{tot_y}):**\n" + "\n".join(y_lines),
+                    None
+                )
+            miss_str = ", ".join(f"[#{disp_id(rc)}] {CARDS_DATA.get(rc, {}).get('name', rc)}" for rc in missing_a2)
+            return False, f"❌ Bạn cần tiến hóa **Ace 2 ⭐⭐** cho: **{miss_str}** trước!", None
             
     # 2. Kiểm tra vật phẩm đặc biệt (Quạt Giấy nếu là Yukari)
     req_item = cfg.get("required_item")
@@ -8485,7 +8619,29 @@ def execute_card_evolution(player, cid: Union[int, str]):
     if "evolutions" not in player or not isinstance(player["evolutions"], dict):
         player["evolutions"] = {}
     player["evolutions"][cid_str] = 2
+    if cid_str == "4":
+        player["evolutions"]["4_extra_paid"] = 1
     save_player(player)
+
+    yukari_unlock_note = ""
+    if cid in (33, 15, 30) and _raw_ace2(player, 4):
+        y_done, y_tot, y_miss, _ = yukari_ace2_progress(player)
+        y_paid = yukari_ace2_extra_paid(player)
+        if y_done >= y_tot and y_paid:
+            yukari_unlock_note = (
+                "\n\n🎉 **MỞ KHÓA THÀNH CÔNG: [#04] YUKARI YAKUMO ACE 2 (3/3)!**\n"
+                "✨ *Bạn đã hoàn tất toàn bộ điều kiện — Yukari Ace 2 đã được mở khóa lại và sẵn sàng vào đội hình (`/team add 4`)!*"
+            )
+        elif y_done >= y_tot and not y_paid:
+            yukari_unlock_note = (
+                f"\n\n✅ **Đã hoàn tất 3/3 Chen/Reimu/Ran Ace 2 cho [#04] Yukari!**\n"
+                f"📌 *Còn bước cuối: dùng `/evol 4` để nộp bù **{YUKARI_ACE2_EXTRA_CARDS} lá Yukari** (đã trừ sẵn {YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá cũ) là mở khóa ngay!*"
+            )
+        else:
+            extra_txt = "" if y_paid else f" + nộp bù {YUKARI_ACE2_EXTRA_CARDS} lá Yukari (`/evol 4`)"
+            yukari_unlock_note = (
+                f"\n\n📋 **Tiến trình mở khóa [#04] Yukari Ace 2:** **`{y_done}/{y_tot}`** *(Còn thiếu: {', '.join(y_miss)}{extra_txt})*"
+            )
 
     color_map = {4: 0x8B5CF6, 9: 0xDC2626, 15: 0xEF4444, 18: 0x3B82F6, 19: 0xF59E0B, 12: 0x9333EA, 21: 0xEC4899, 23: 0x06B6D4, 13: 0xF97316}
     embed = discord.Embed(
@@ -8500,6 +8656,7 @@ def execute_card_evolution(player, cid: Union[int, str]):
             f"🔮 **KỸ NĂNG / NỘI TẠI ĐỘC NHẤT:**\n"
             f"**{cfg['skill_name']}**\n"
             f"*{cfg['skill_desc']}*"
+            f"{yukari_unlock_note}"
         ),
         color=color_map.get(cid, 0x10B981)
     )
@@ -8771,7 +8928,7 @@ async def handle_evol(ctx_or_interaction, nhan_vat_hoac_id: str = None):
             f"• Trạng thái: **{yukari_status}**\n"
             f"• Túi đồ: **{yukari_cnt}/10** Thẻ Yukari | **{yukari_fan_cnt}/1** Quạt Giấy 🪭\n"
             f"• Buff Ace: **+300 ATK** & **+300 HP**\n"
-            f"• Kỹ năng: **Trip To The Old Station** (30% x2.2 DMG) • **Last Word** (25% x3.5 DMG + Stun 1 turn) • **Invisible Gap** (10% phản 100% đòn đánh thường)"
+            f"• Kỹ năng: **Trip To The Old Station** (30% x2.5 DMG, 2 lần/trận) • **Last Word** (25% x3.5 DMG + Stun 1 turn, 2 lần/trận) • **Invisible Gap** (13% phản 100% đòn đánh thường)"
         ),
         inline=False
     )
@@ -8987,11 +9144,20 @@ def evol_req_data(player, key, stage):
         cfg = EVOL_CONFIG[key]
         req = cfg["required_cards"]
         cnt = inv.get(ks, 0)
-        rows.append(_rq(cnt >= req, f"Thẻ {evol_tag(key)} {evol_name(key)}: {cnt}/{req} lá"))
-        ri = cfg.get("required_item")
-        if ri:
-            have = items.get(ri, 0)
-            rows.append(_rq(have >= 1, f"{ITEMS_DATABASE.get(ri, {}).get('name', ri)}: {have}/1"))
+        if key == 4 and _raw_ace2(player, 4):
+            # Đã evol Yukari Ace 2 từ trước -> đã trừ sẵn 10/20 lá & 1 Quạt Giấy
+            rows.append(_rq(True, f"Đã trừ sẵn từ lần evol trước: {YUKARI_ACE2_OLD_COST}/{YUKARI_ACE2_NEW_COST} lá Yukari & 1 Quạt Giấy 🪭"))
+            y_paid = yukari_ace2_extra_paid(player)
+            rows.append(_rq(
+                y_paid or cnt >= YUKARI_ACE2_EXTRA_CARDS,
+                f"Bổ sung thẻ {evol_tag(4)} Yukari: {'Đã nộp đủ 10/10' if y_paid else f'{cnt}/{YUKARI_ACE2_EXTRA_CARDS} lá (dùng /evol 4)'}"
+            ))
+        else:
+            rows.append(_rq(cnt >= req, f"Thẻ {evol_tag(key)} {evol_name(key)}: {cnt}/{req} lá"))
+            ri = cfg.get("required_item")
+            if ri:
+                have = items.get(ri, 0)
+                rows.append(_rq(have >= 1, f"{ITEMS_DATABASE.get(ri, {}).get('name', ri)}: {have}/1"))
         ro = cfg.get("required_owned_card")
         if ro is not None:
             ok = inv.get(str(ro), 0) >= 1 and not is_card_locked(player, ro)
@@ -8999,6 +9165,8 @@ def evol_req_data(player, key, stage):
         ra2 = cfg.get("required_ace2_card")
         if ra2 is not None:
             rows.append(_rq(is_card_ace2(player, ra2), f"Ace 2: {evol_tag(ra2)} {evol_name(ra2)}"))
+        for rc in (cfg.get("required_ace2_cards") or []):
+            rows.append(_rq(is_card_ace2(player, rc), f"Ace 2: {evol_tag(rc)} {evol_name(rc)}"))
     else:
         rows.append(_rq(owned_card(key), f"Sở hữu thẻ {evol_tag(key)} (Ace 1)"))
         if key == "t1":
@@ -9052,9 +9220,18 @@ def build_evol_required_embed(player, idx, stage):
     if stage == 1:
         status = "✅ **Đã sở hữu**" if state == "done" else "🔴 **Chưa sở hữu**"
     else:
+        if key == 4 and is_yukari_ace2_prereq_locked(player):
+            _yd, _yt, _, _ = yukari_ace2_progress(player)
+            _yp = yukari_ace2_extra_paid(player)
+            locked_txt = (
+                f"🔒 **Đã evol trước đó nhưng tạm KHÓA** — Cần Chen/Reimu/Ran Ace 2 ({_yd}/{_yt})"
+                + ("" if _yp else f" & nộp bù {YUKARI_ACE2_EXTRA_CARDS} lá Yukari (`/evol 4`)")
+            )
+        else:
+            locked_txt = "🔒 **Đã tiến hóa nhưng đang bị KHÓA (thiếu Prestige)**"
         status = {
             "done": "✅ **ĐÃ TIẾN HÓA**",
-            "locked": "🔒 **Đã tiến hóa nhưng đang bị KHÓA (thiếu Prestige)**",
+            "locked": locked_txt,
             "ready": f"🟢 **ĐỦ ĐIỀU KIỆN** — gõ `/evol {use_id}`",
             "no": "🔴 **Chưa đủ điều kiện**",
         }[state]
@@ -9145,28 +9322,28 @@ class EvolRequiredView(discord.ui.View):
             return False
         return True
 
-    async def _refresh(self, interaction: discord.Interaction):
+    async def _refresh_ui(self, interaction: discord.Interaction):
         self._build()
         await interaction.response.edit_message(embed=self._embed(), view=self)
 
     async def on_prev(self, interaction: discord.Interaction):
         self.idx = (self.idx - 1) % len(EVOL_ORDER)
         self.stage = 1
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_next(self, interaction: discord.Interaction):
         self.idx = (self.idx + 1) % len(EVOL_ORDER)
         self.stage = 1
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_stage(self, interaction: discord.Interaction):
         max_stage = 3 if EVOL_ORDER[self.idx] == 18 else 2
         self.stage = self.stage % max_stage + 1
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_jump(self, interaction: discord.Interaction):
         self.show_jump = not self.show_jump
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_select(self, interaction: discord.Interaction):
         try:
@@ -9176,7 +9353,7 @@ class EvolRequiredView(discord.ui.View):
                 self.stage = 1
         except Exception:
             pass
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
 
 async def send_evol_required(ctx_or_interaction, user):
@@ -9782,13 +9959,16 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
     lvl_buff_pwr = get_level_atk_buff(cur_lvl)
     lvl_buff_hp = get_level_hp_buff(cur_lvl)
     act = action.lower().strip() if action else "view"
-    player["team"] = [c for c in player.get("team", []) if not is_card_prestige_locked(player, c)]
+    player["team"] = [
+        c for c in player.get("team", [])
+        if not is_card_prestige_locked(player, c) and not (str(c).strip() == "4" and is_yukari_ace2_prereq_locked(player))
+    ]
     if card_id is not None:
         card_id = normalize_user_card_input(card_id)
 
     if act == "add":
         if not card_id or card_id not in CARDS_DATA:
-            msg = f"❌ Vui lòng nhập số ID thẻ hợp lệ (1-27 hoặc t1)!"
+            msg = f"❌ Vui lòng nhập số ID thẻ hợp lệ (1-33 hoặc t1-t15)!"
             if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
             else: await ctx_or_interaction.send(msg)
             return
@@ -9798,7 +9978,12 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
             msg = f"🔒 Thẻ **{format_card_id(card_id)} {CARDS_DATA[card_id]['name']}** yêu cầu **Prestige {_req}+** mới được dùng! (Hiện tại: P{player.get('prestige', 0)})"
             if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
             else: await ctx_or_interaction.send(msg)
-            return      
+            return
+        if str(card_id).strip() == "4" and is_yukari_ace2_prereq_locked(player):
+            msg = yukari_ace2_lock_message(player)
+            if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+            else: await ctx_or_interaction.send(msg)
+            return
         if is_card_locked(player, card_id):
             msg = f"🔒 Thẻ **{format_card_id(card_id)} {CARDS_DATA[card_id]['name']}** hiện đang bị Quản Trị Viên niêm phong! Bạn chỉ có thể dùng lại khi quay gacha (`/pull`) trúng lại lá này."
             if isinstance(ctx_or_interaction, discord.Interaction): await ctx_or_interaction.response.send_message(msg, ephemeral=True)
@@ -9923,6 +10108,20 @@ async def handle_team(ctx_or_interaction, action: str = "view", card_id: int = N
         embed.add_field(
             name="⛩️ BƯỚC TIẾP THEO:",
             value=f"🔔 {user.mention} **Reimu:** *\"Giờ hãy thử `/battle` đi\"*",
+            inline=False
+        )
+    if is_yukari_ace2_prereq_locked(player):
+        _yd, _yt, _ym, _yl = yukari_ace2_progress(player)
+        _yp = yukari_ace2_extra_paid(player)
+        _have_y = int((player.get("inventory", {}) or {}).get("4", 0) or 0)
+        _card_st = (
+            "\n• ✅ **Thẻ Yukari:** Đã đủ 20/20 lá"
+            if _yp else
+            f"\n• ❌ **Nộp bù thẻ [#04] Yukari:** `{_have_y}/{YUKARI_ACE2_EXTRA_CARDS}` lá *(đã trừ sẵn 10/20 lá cũ → `/evol 4`)*"
+        )
+        embed.add_field(
+            name=f"🔒 [#04] Yukari Ace 2 Đang Tạm Khóa ({_yd}/{_yt} Ace 2):",
+            value="Hãy evol Chen/Reimu/Ran lên Ace 2 để đạt điều kiện!\n" + "\n".join(_yl) + _card_st,
             inline=False
         )
     eq_add_team_field(embed, player)
@@ -10054,7 +10253,11 @@ def _build_collection_pages(player: dict, user, section: str = "normal", tut_fie
         unlocked = is_card_unlocked(player, cid)
         locked = is_card_locked(player, cid)
         if locked:
-            lines.append(f"🔒 **{format_card_id(card['id'])} [{card['rank']}] {card['name']}** ×{cnt} `[BỊ ADMIN KHÓA - Cần pull ra để mở]`")
+            if cid == 4 and is_yukari_ace2_prereq_locked(player):
+                _yd, _yt, _, _ = yukari_ace2_progress(player)
+                lines.append(f"🔒 **{format_card_id(card['id'])} [{card['rank']}] {card['name']}** ×{cnt} `[TẠM KHÓA ACE 2 ({_yd}/{_yt}) - Evol Chen/Reimu/Ran Ace 2]`")
+            else:
+                lines.append(f"🔒 **{format_card_id(card['id'])} [{card['rank']}] {card['name']}** ×{cnt} `[BỊ ADMIN KHÓA - Cần pull ra để mở]`")
         elif cnt > 0 or unlocked:
             owned += 1
             is_ace = is_card_ace2(player, cid)
@@ -10142,28 +10345,28 @@ class CollectionSplitView(discord.ui.View):
             return False
         return True
 
-    async def _refresh(self, interaction: discord.Interaction):
+    async def _refresh_ui(self, interaction: discord.Interaction):
         self._reload_pages()
         self._build_items()
         await interaction.response.edit_message(embed=self.current_embed(), view=self)
 
     async def on_prev(self, interaction: discord.Interaction):
         self.page = max(0, self.page - 1)
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_next(self, interaction: discord.Interaction):
         self.page = min(len(self.pages) - 1, self.page + 1)
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_normal(self, interaction: discord.Interaction):
         self.section = "normal"
         self.page = 0
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_t(self, interaction: discord.Interaction):
         self.section = "t"
         self.page = 0
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
 
 class CollectionPickerView(discord.ui.View):
@@ -10975,17 +11178,24 @@ class CharacterCheckView(discord.ui.View):
         embed.add_field(name=f"🔮 KỸ NĂNG & NĂNG LỰC: {skill_name}", value=f"{skill_desc}", inline=False)
 
         if player:
-            if is_locked:
+            if cid == 4 and is_yukari_ace2_prereq_locked(player):
+                _yd, _yt, _, _ = yukari_ace2_progress(player)
+                ace_badge = f"🔒 TẠM KHÓA ACE 2 ({_yd}/{_yt} — Hãy evol Chen/Reimu/Ran lên Ace 2)"
+            elif is_locked:
                 ace_badge = "🔒 [BỊ ADMIN KHÓA]"
             elif is_user_ace:
                 ace_badge = "🌟 ĐÃ THỨC TỈNH ACE 2 ⭐⭐"
             elif has_ace:
                 req = EVOL_CONFIG[cid]["required_cards"]
                 ra2 = EVOL_CONFIG[cid].get("required_ace2_card")
-                ra2_ok = True if ra2 is None else is_card_ace2(player, ra2)
+                ra2_list = EVOL_CONFIG[cid].get("required_ace2_cards") or []
+                ra2_ok = (True if ra2 is None else is_card_ace2(player, ra2)) and all(is_card_ace2(player, rc) for rc in ra2_list)
                 if owned_cnt >= req and ra2_ok:
                     ace_badge = f"🟢 Đủ điều kiện ({owned_cnt}/{req} thẻ) - Dùng `/evol`!"
-                elif ra2 is not None and not ra2_ok:
+                elif ra2_list and not all(is_card_ace2(player, rc) for rc in ra2_list):
+                    _yd, _yt, _, _ = yukari_ace2_progress(player)
+                    ace_badge = f"🔴 Cần {owned_cnt}/{req} thẻ & Chen/Reimu/Ran Ace 2 ({_yd}/{_yt})"
+                elif ra2 is not None and not is_card_ace2(player, ra2):
                     ra2_name = CARDS_DATA.get(ra2, {}).get("name", ra2)
                     ace_badge = f"🔴 Cần {owned_cnt}/{req} thẻ & {ra2_name} Ace 2"
                 else:
@@ -11545,8 +11755,8 @@ async def handle_battle(ctx_or_interaction):
     p_molten_ground_turns = 0
     battle_logs = []
     battle_turns = []
-    p_yukari_station, p_yukari_lastword = False, False
-    o_yukari_station, o_yukari_lastword = False, False
+    p_yukari_station, p_yukari_lastword = 0, 0
+    o_yukari_station, o_yukari_lastword = 0, 0
     p_meiling_used = False
     o_meiling_used = False
 
@@ -11646,16 +11856,16 @@ async def handle_battle(ctx_or_interaction):
                 turn_actions.append(msg_m)
 # Kỹ năng Yukari Ace 2 trong PvE Battle:
         if pc["cid"] == 4 and pc["is_ace2"]:
-            if not p_yukari_station and random.random() < 0.30:
-                p_yukari_station = True
-                curr_pc_power = int(curr_pc_power * 2.2)
+            if p_yukari_station < 2 and random.random() < 0.30:
+                p_yukari_station += 1
+                curr_pc_power = int(curr_pc_power * 2.5)
                 if not turn_image:
                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({user.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{curr_pc_power:,} DMG**!"
+                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({user.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{curr_pc_power:,} DMG**!"
                 battle_logs.append(msg_y)
                 turn_actions.append(msg_y)
-            elif not p_yukari_lastword and random.random() < 0.25:
-                p_yukari_lastword = True
+            elif p_yukari_lastword < 2 and random.random() < 0.25:
+                p_yukari_lastword += 1
                 curr_pc_power = int(curr_pc_power * 3.5)
                 stunned_oc = True
                 if not turn_image:
@@ -11736,8 +11946,8 @@ async def handle_battle(ctx_or_interaction):
                     elif ek == "reisen_mind": o_reisen_used = True
                     elif ek == "flandre_ripples": o_flandre = True
                     elif ek == "cirno_freeze": o_cirno_freeze_used = True
-                    elif ek == "yukari_station": o_yukari_station = True
-                    elif ek == "yukari_lastword": o_yukari_lastword = True
+                    elif ek == "yukari_station": o_yukari_station = 2
+                    elif ek == "yukari_lastword": o_yukari_lastword = 2
                 if _t1["gif"] and not turn_image:
                     turn_image = _t1["gif"]
                 turn_actions.extend(_t1["logs"])
@@ -11874,16 +12084,16 @@ async def handle_battle(ctx_or_interaction):
                     turn_actions.append(msg_m)
 
             if oc["cid"] == 4 and oc.get("is_ace2"):
-                if not o_yukari_station and random.random() < 0.30:
-                    o_yukari_station = True
-                    curr_oc_power = int(curr_oc_power * 2.2)
+                if o_yukari_station < 2 and random.random() < 0.30:
+                    o_yukari_station += 1
+                    curr_oc_power = int(curr_oc_power * 2.5)
                     if not turn_image:
                         turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    msg_y = f"🌌 **Đối thủ [Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{curr_oc_power:,} DMG**!"
+                    msg_y = f"🌌 **Đối thủ [Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{curr_oc_power:,} DMG**!"
                     battle_logs.append(msg_y)
                     turn_actions.append(msg_y)
-                elif not o_yukari_lastword and random.random() < 0.25:
-                    o_yukari_lastword = True
+                elif o_yukari_lastword < 2 and random.random() < 0.25:
+                    o_yukari_lastword += 1
                     curr_oc_power = int(curr_oc_power * 3.5)
                     stunned_pc = True
                     if not turn_image:
@@ -12064,9 +12274,9 @@ async def handle_battle(ctx_or_interaction):
                         turn_actions.append(msg_skill)
     
                 if not oc_invul:
-                    if oc["cid"] == 4 and oc.get("is_ace2") and oc.get("erased_skill") != "yukari_gap" and curr_pc_power == pc["power"] and random.random() < 0.10:
+                    if oc["cid"] == 4 and oc.get("is_ace2") and oc.get("erased_skill") != "yukari_gap" and curr_pc_power == pc["power"] and random.random() < 0.13:
                         pc["current_hp"] = max(0, pc["current_hp"] - curr_pc_power)
-                        msg_gap = f"🌀 **Đối thủ [Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại 100% đòn đánh thường (**{curr_pc_power:,} DMG**) vào **{pc['name']}**!"
+                        msg_gap = f"🌀 **Đối thủ [Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại 100% đòn đánh thường (**{curr_pc_power:,} DMG**) vào **{pc['name']}**!"
                         battle_logs.append(msg_gap)
                         turn_actions.append(msg_gap)
                     else:
@@ -12131,9 +12341,9 @@ async def handle_battle(ctx_or_interaction):
                         battle_logs.append(msg_skill)
                         turn_actions.append(msg_skill)
                 if not pc_invul:
-                    if pc["cid"] == 4 and pc.get("is_ace2") and pc.get("erased_skill") != "yukari_gap" and curr_oc_power == oc["power"] and random.random() < 0.10:
+                    if pc["cid"] == 4 and pc.get("is_ace2") and pc.get("erased_skill") != "yukari_gap" and curr_oc_power == oc["power"] and random.random() < 0.13:
                         oc["current_hp"] = max(0, oc["current_hp"] - curr_oc_power)
-                        msg_gap = f"🌀 **[Ace 2] [#04] Yukari** ({user.display_name}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại 100% đòn đánh thường (**{curr_oc_power:,} DMG**) vào **{oc['name']}**!"
+                        msg_gap = f"🌀 **[Ace 2] [#04] Yukari** ({user.display_name}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại 100% đòn đánh thường (**{curr_oc_power:,} DMG**) vào **{oc['name']}**!"
                         battle_logs.append(msg_gap)
                         turn_actions.append(msg_gap)
                     elif str(pc["cid"]).lower() == "t2":
@@ -12449,8 +12659,8 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
     t_seiki_used_turn = -1
     pvp_turns = []
     pvp_logs = []
-    p_yukari_station, p_yukari_lastword = False, False
-    o_yukari_station, o_yukari_lastword = False, False
+    p_yukari_station, p_yukari_lastword = 0, 0
+    o_yukari_station, o_yukari_lastword = 0, 0
     c_meiling_used = False
     t_meiling_used = False
 
@@ -12613,16 +12823,16 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                 turn_actions.append(msg_m)
 # Kỹ năng Yukari Ace 2 bên Thách đấu:
         if cc["cid"] == 4 and cc["is_ace2"]:
-            if cc.get("erased_skill") != "yukari_station" and not p_yukari_station and random.random() < 0.30:
-                p_yukari_station = True
-                c_curr_power = int(c_curr_power * 2.2)
+            if cc.get("erased_skill") != "yukari_station" and p_yukari_station < 2 and random.random() < 0.30:
+                p_yukari_station += 1
+                c_curr_power = int(c_curr_power * 2.5)
                 if not turn_image:
                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({challenger.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{c_curr_power:,} DMG**!"
+                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({challenger.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{c_curr_power:,} DMG**!"
                 pvp_logs.append(msg_y)
                 turn_actions.append(msg_y)
-            elif cc.get("erased_skill") != "yukari_lastword" and not p_yukari_lastword and random.random() < 0.25:
-                p_yukari_lastword = True
+            elif cc.get("erased_skill") != "yukari_lastword" and p_yukari_lastword < 2 and random.random() < 0.25:
+                p_yukari_lastword += 1
                 c_curr_power = int(c_curr_power * 3.5)
                 t_stunned = True
                 if not turn_image:
@@ -12713,8 +12923,8 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                     elif ek == "reisen_mind": t_reisen_used = True
                     elif ek == "flandre_ripples": t_flandre = True
                     elif ek == "cirno_freeze": t_cirno_freeze_used = True
-                    elif ek == "yukari_station": o_yukari_station = True
-                    elif ek == "yukari_lastword": o_yukari_lastword = True
+                    elif ek == "yukari_station": o_yukari_station = 2
+                    elif ek == "yukari_lastword": o_yukari_lastword = 2
                     elif ek == "t1_seal": t_seiki_seal = True; t_t1["seal_used"] = True
                     elif ek == "t1_spark": t_seiki_spark = True
                     elif ek == "t1_med": t_seiki_heal = True; t_t1["med_used"] = True
@@ -12844,16 +13054,16 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                 turn_actions.append(msg_m)
 # Kỹ năng Yukari Ace 2 bên Nhận thách đấu:
         if tc["cid"] == 4 and tc["is_ace2"]:
-            if tc.get("erased_skill") != "yukari_station" and not o_yukari_station and random.random() < 0.30:
-                o_yukari_station = True
-                t_curr_power = int(t_curr_power * 2.2)
+            if tc.get("erased_skill") != "yukari_station" and o_yukari_station < 2 and random.random() < 0.30:
+                o_yukari_station += 1
+                t_curr_power = int(t_curr_power * 2.5)
                 if not turn_image:
                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({target.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{t_curr_power:,} DMG**!"
+                msg_y = f"🌌 **[Ace 2] [#04] Yukari** ({target.display_name}) tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{t_curr_power:,} DMG**!"
                 pvp_logs.append(msg_y)
                 turn_actions.append(msg_y)
-            elif tc.get("erased_skill") != "yukari_lastword" and not o_yukari_lastword and random.random() < 0.25:
-                o_yukari_lastword = True
+            elif tc.get("erased_skill") != "yukari_lastword" and o_yukari_lastword < 2 and random.random() < 0.25:
+                o_yukari_lastword += 1
                 t_curr_power = int(t_curr_power * 3.5)
                 c_stunned = True
                 if not turn_image:
@@ -12944,8 +13154,8 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                     elif ek == "reisen_mind": c_reisen_used = True
                     elif ek == "flandre_ripples": c_flandre = True
                     elif ek == "cirno_freeze": c_cirno_freeze_used = True
-                    elif ek == "yukari_station": p_yukari_station = True
-                    elif ek == "yukari_lastword": p_yukari_lastword = True
+                    elif ek == "yukari_station": p_yukari_station = 2
+                    elif ek == "yukari_lastword": p_yukari_lastword = 2
                     elif ek == "t1_seal": c_seiki_seal = True; c_t1["seal_used"] = True
                     elif ek == "t1_spark": c_seiki_spark = True
                     elif ek == "t1_med": c_seiki_heal = True; c_t1["med_used"] = True
@@ -13244,9 +13454,9 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
             if _side == "targ" and tc["current_hp"] <= 0:
                 continue
             if _side == "chal" and not c_stunned and not t_invul:
-                if tc["cid"] == 4 and tc.get("is_ace2") and tc.get("erased_skill") != "yukari_gap" and c_curr_power == cc["power"] and random.random() < 0.10:
+                if tc["cid"] == 4 and tc.get("is_ace2") and tc.get("erased_skill") != "yukari_gap" and c_curr_power == cc["power"] and random.random() < 0.13:
                     cc["current_hp"] = max(0, cc["current_hp"] - c_curr_power)
-                    turn_actions.append(f"🌀 **[Ace 2] [#04] Yukari** ({target.display_name}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại 100% đòn đánh thường (**{c_curr_power:,} DMG**) vào **{cc['name']}**!")
+                    turn_actions.append(f"🌀 **[Ace 2] [#04] Yukari** ({target.display_name}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại 100% đòn đánh thường (**{c_curr_power:,} DMG**) vào **{cc['name']}**!")
                 elif str(tc["cid"]).lower() == "t2" and tc.get("erased_skill") != "t2_adapt":
                     t_adapt = min(0.90, t_mahoraga_turns * 0.05)
                     actual_dmg = int(c_curr_power * (1.0 - t_adapt))
@@ -13266,9 +13476,9 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                     turn_actions.append(f"🛡️ **{tc['name']}** miễn nhiễm toàn bộ đòn đánh!")
     
             if _side == "targ" and not t_stunned and not c_invul:
-                if cc["cid"] == 4 and cc.get("is_ace2") and cc.get("erased_skill") != "yukari_gap" and t_curr_power == tc["power"] and random.random() < 0.10:
+                if cc["cid"] == 4 and cc.get("is_ace2") and cc.get("erased_skill") != "yukari_gap" and t_curr_power == tc["power"] and random.random() < 0.13:
                     tc["current_hp"] = max(0, tc["current_hp"] - t_curr_power)
-                    turn_actions.append(f"🌀 **[Ace 2] [#04] Yukari** ({challenger.display_name}) kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại 100% đòn đánh thường (**{t_curr_power:,} DMG**) vào **{tc['name']}**!")
+                    turn_actions.append(f"🌀 **[Ace 2] [#04] Yukari** ({challenger.display_name}) kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại 100% đòn đánh thường (**{t_curr_power:,} DMG**) vào **{tc['name']}**!")
                 elif str(cc["cid"]).lower() == "t2" and cc.get("erased_skill") != "t2_adapt":
                     c_adapt = min(0.90, c_mahoraga_turns * 0.05)
                     actual_dmg = int(t_curr_power * (1.0 - c_adapt))
@@ -14153,7 +14363,7 @@ async def run_story_rumia_battle(channel_or_interaction, user, player):
     flandre_used, reisen_used = False, False
     meiling_used = False
     meiling_guard_round = -1
-    yukari_station_used, yukari_lastword_used = False, False
+    yukari_station_used, yukari_lastword_used = 0, 0
     p_t1 = {"seal_used": False, "bong_used": False, "med_used": False, "used_turn": -1}
     boss_skill_erased = False; story_flags = {"spark": False, "heal": False, "seal": False, "turn": -1, "maho": 0}
 
@@ -14172,14 +14382,14 @@ async def run_story_rumia_battle(channel_or_interaction, user, player):
 
         yukari_stun_this_turn = False
         if pc["cid"] == 4 and pc.get("is_ace2"):
-            if not yukari_station_used and random.random() < 0.30:
-                yukari_station_used = True
-                card_dmg = int(card_dmg * 2.2)
+            if yukari_station_used < 2 and random.random() < 0.30:
+                yukari_station_used += 1
+                card_dmg = int(card_dmg * 2.5)
                 if not turn_image:
                     turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                turn_logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!")
-            elif not yukari_lastword_used and random.random() < 0.25:
-                yukari_lastword_used = True
+                turn_logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!")
+            elif yukari_lastword_used < 2 and random.random() < 0.25:
+                yukari_lastword_used += 1
                 card_dmg = int(card_dmg * 3.5)
                 yukari_stun_this_turn = True
                 if not turn_image:
@@ -14287,10 +14497,10 @@ async def run_story_rumia_battle(channel_or_interaction, user, player):
                 turn_logs.append("❄️ Rumia bị đóng băng không thể phản công!")
             else:
                 invul = t4_invul_story or kasen_guard_story
-                if pc["cid"] == 4 and pc.get("is_ace2") and random.random() < 0.10:
+                if pc["cid"] == 4 and pc.get("is_ace2") and random.random() < 0.13:
                     invul = True
                     rumia_hp = max(0, rumia_hp - rumia_power)
-                    turn_logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{rumia_power:,} DMG** vào Rumia!")
+                    turn_logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{rumia_power:,} DMG** vào Rumia!")
                 elif pc["cid"] == 15 and pc["is_ace2"] and not reimu_used:
                     if random.random() < 0.40:
                         reimu_used = True
@@ -14555,7 +14765,7 @@ async def run_story_cirno_battle(channel_or_interaction, user, player):
     flandre_used, reisen_used = False, False
     meiling_used = False
     meiling_guard_round = -1
-    yukari_station_used, yukari_lastword_used = False, False
+    yukari_station_used, yukari_lastword_used = 0, 0
     p_t1 = {"seal_used": False, "bong_used": False, "med_used": False, "used_turn": -1}
     boss_skill_erased = False; story_flags = {"spark": False, "heal": False, "seal": False, "turn": -1, "maho": 0}
 
@@ -14582,14 +14792,14 @@ async def run_story_cirno_battle(channel_or_interaction, user, player):
 
             yukari_stun_this_turn = False
             if pc["cid"] == 4 and pc.get("is_ace2"):
-                if not yukari_station_used and random.random() < 0.30:
-                    yukari_station_used = True
-                    card_dmg = int(card_dmg * 2.2)
+                if yukari_station_used < 2 and random.random() < 0.30:
+                    yukari_station_used += 1
+                    card_dmg = int(card_dmg * 2.5)
                     if not turn_image:
                         turn_image = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/7e/69/snvix5aVyjKgjesAJV.gif"
-                    turn_logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.2 giáng **{card_dmg:,} DMG**!")
-                elif not yukari_lastword_used and random.random() < 0.25:
-                    yukari_lastword_used = True
+                    turn_logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! Sát thương ×2.5 giáng **{card_dmg:,} DMG**!")
+                elif yukari_lastword_used < 2 and random.random() < 0.25:
+                    yukari_lastword_used += 1
                     card_dmg = int(card_dmg * 3.5)
                     yukari_stun_this_turn = True
                     if not turn_image:
@@ -14708,10 +14918,10 @@ async def run_story_cirno_battle(channel_or_interaction, user, player):
                 invul = False
                 if kasen_guard_story:
                     invul = True
-                elif not cirno_used_skill_this_turn and pc["cid"] == 4 and pc.get("is_ace2") and random.random() < 0.10:
+                elif not cirno_used_skill_this_turn and pc["cid"] == 4 and pc.get("is_ace2") and random.random() < 0.13:
                     invul = True
                     cirno_hp = max(0, cirno_hp - cirno_power)
-                    turn_logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (10%)**! Miễn thương và phản lại **{cirno_power:,} DMG** đánh thường vào Cirno!")
+                    turn_logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap (13%)**! Miễn thương và phản lại **{cirno_power:,} DMG** đánh thường vào Cirno!")
                 elif pc["cid"] == 15 and pc["is_ace2"] and not reimu_used:
                     if random.random() < 0.40:
                         reimu_used = True
@@ -16071,10 +16281,17 @@ async def prefix_item_use(ctx, item_id: str = "ruong_halloween_e"):
     await handle_item_use(ctx, item_id)
 
 @prefix_item_group.command(name="trade")
-async def prefix_item_trade(ctx, user: discord.Member = None, vat_pham: str = "keo_halloween", so_luong: int = 1):
-    if not user:
-        await ctx.send("❌ Vui lòng gắn thẻ người nhận! Ví dụ: `!item trade @User keo_halloween 50`")
+async def prefix_item_trade(ctx, user: discord.Member = None, *, args: str = None):
+    if not user or not args:
+        await ctx.send("❌ Cú pháp: `!item trade @User <tên_vật_phẩm> [số_lượng]` (VD: `!item trade @User Ring of Iron Maiden 1`)")
         return
+    parts = args.strip().split()
+    so_luong = 1
+    if len(parts) >= 2 and parts[-1].lstrip("+-").isdigit():
+        so_luong = int(parts[-1])
+        vat_pham = " ".join(parts[:-1])
+    else:
+        vat_pham = args.strip()
     await handle_item_trade(ctx, user, vat_pham, so_luong)
 
 # ==============================================================================
@@ -16822,13 +17039,13 @@ def _jt_player_attack(c, ac, rnd, B, notes):
         notes.append(f"🌟 **[Ace 2] Marisa** {nm} tung **Master Spark** ×2.5 giáng **{dmg:,} DMG**!")
 
     if cid == 4 and is_ace:
-        if not c.get("yukari_station_used") and random.random() < 0.30:
-            c["yukari_station_used"] = True
-            dmg = int(dmg * 2.2)
+        if int(c.get("yukari_station_used", 0)) < 2 and random.random() < 0.30:
+            c["yukari_station_used"] = int(c.get("yukari_station_used", 0)) + 1
+            dmg = int(dmg * 2.5)
             setgif(T5_YUKARI_STATION_GIF)
-            notes.append(f"🌌 **[Ace 2] Yukari** {nm} tung **Trip To The Old Station** ×2.2 giáng **{dmg:,} DMG**!")
-        elif not c.get("yukari_lastword_used") and random.random() < 0.25:
-            c["yukari_lastword_used"] = True
+            notes.append(f"🌌 **[Ace 2] Yukari** {nm} tung **Trip To The Old Station** ×2.5 giáng **{dmg:,} DMG**!")
+        elif int(c.get("yukari_lastword_used", 0)) < 2 and random.random() < 0.25:
+            c["yukari_lastword_used"] = int(c.get("yukari_lastword_used", 0)) + 1
             dmg = int(dmg * 3.5)
             B["stunned"] = True
             setgif(T5_YUKARI_LASTWORD_GIF)
@@ -16991,7 +17208,7 @@ def _jt_boss_hit(c, ac, dmg, B, logs, rnd, normal=False):
     cid = ac["cid"]
     cid_s = str(cid).lower()
     nm = f"**{ac['name']}** ({c['username']})"
-    if normal and cid == 4 and ac.get("is_ace2") and ac.get("erased_skill") != "yukari_gap" and random.random() < 0.10:
+    if normal and cid == 4 and ac.get("is_ace2") and ac.get("erased_skill") != "yukari_gap" and random.random() < 0.13:
         B["hp"] = max(0, B["hp"] - dmg)
         c["total_dmg"] += dmg
         logs.append(f"🌀 **[Ace 2] Yukari** {nm} kích hoạt **Invisible Gap**! Phản lại **{dmg:,} DMG** vào Boss!")
@@ -18648,13 +18865,13 @@ def story_s3_player_turn(pc, rnd, B, logs):
 
     # ----- Yukari Ace 2 -----
     if cid == 4 and ace2:
-        if not fl.get("y_station") and random.random() < 0.30:
-            fl["y_station"] = True
-            dmg = int(dmg * 2.2)
+        if int(fl.get("y_station", 0)) < 2 and random.random() < 0.30:
+            fl["y_station"] = int(fl.get("y_station", 0)) + 1
+            dmg = int(dmg * 2.5)
             g(T5_YUKARI_STATION_GIF)
-            logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! ×2.2 giáng **{dmg:,} DMG**!")
-        elif not fl.get("y_last") and random.random() < 0.25:
-            fl["y_last"] = True
+            logs.append(f"🌌 **[Ace 2] [#04] Yukari** tung **Trip To The Old Station** (30%)! ×2.5 giáng **{dmg:,} DMG**!")
+        elif int(fl.get("y_last", 0)) < 2 and random.random() < 0.25:
+            fl["y_last"] = int(fl.get("y_last", 0)) + 1
             dmg = int(dmg * 3.5)
             B["stun"] = True
             g(T5_YUKARI_LASTWORD_GIF)
@@ -18956,9 +19173,9 @@ async def run_story_meiling_battle(channel_or_interaction, user, player):
                 ref = int(boss_dmg * 0.60)
                 B["hp"] = max(0, B["hp"] - ref)
                 logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)** vào Meiling!")
-            elif pc["cid"] == 4 and ace2 and not boss_guard and random.random() < 0.10:
+            elif pc["cid"] == 4 and ace2 and not boss_guard and random.random() < 0.13:
                 B["hp"] = max(0, B["hp"] - boss_dmg)
-                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Miễn thương và phản lại **{boss_dmg:,} DMG** vào Meiling!")
+                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Miễn thương và phản lại **{boss_dmg:,} DMG** vào Meiling!")
             else:
                 taken = boss_dmg
                 if cs == "t2":
@@ -20530,7 +20747,18 @@ async def slash_sac(interaction: discord.Interaction, id_the: str, so_luong: int
     await handle_sac(interaction, id_the, so_luong)
 
 @bot.command(name="sac")
-async def prefix_sac(ctx, id_the: str = None, so_luong: int = 1):
+async def prefix_sac(ctx, *, args: str = None):
+    if not args or not args.strip():
+        await handle_sac(ctx, None, 1)
+        return
+    parts = args.strip().split()
+    last_low = parts[-1].lower()
+    if len(parts) >= 2 and (last_low.lstrip("+-").isdigit() or last_low in ("all", "het", "hết", "max")):
+        so_luong = 0 if last_low in ("all", "het", "hết", "max") else int(last_low)
+        id_the = " ".join(parts[:-1])
+    else:
+        id_the = args.strip()
+        so_luong = 1
     await handle_sac(ctx, id_the, so_luong)
 
 
@@ -22246,35 +22474,45 @@ def apply_equipment_to_cards(player: dict, cards: list):
 _orig_sakuya3_try_revive = sakuya3_try_revive
 
 # Các hàm trung gian cần bỏ qua khi tìm "hàm đang chạy trận"
-_LIEM_SKIP_FRAMES = {"_liem_find_gif", "sakuya3_try_revive", "sakuya3_raid_revive"}
+_LIEM_SKIP_FRAMES = {"_liem_find_gif", "sakuya3_try_revive", "sakuya3_raid_revive", "_raid_post_boss_revive"}
 
 def _liem_find_gif():
-    """Lấy gif SẴN CÓ của hiệp hiện tại (để Liềm không tự thêm/đổi gif).
+    """Lấy gif SẴN CÓ của hiệp hiện tại (để Liềm không tự thêm/đổi gif và TUYỆT ĐỐI không lạc ảnh Boss khác).
     Trả về (gif|None, có_phải_gọi_từ_raid)."""
     raid_call = False
     try:
         f = _sys._getframe(1)
         hops = 0
-        while f is not None and f.f_code.co_name in _LIEM_SKIP_FRAMES and hops < 8:
-            if f.f_code.co_name == "sakuya3_raid_revive":
+        while f is not None and f.f_code.co_name in _LIEM_SKIP_FRAMES and hops < 10:
+            if f.f_code.co_name in ("sakuya3_raid_revive", "_raid_post_boss_revive"):
                 raid_call = True
             f = f.f_back
             hops += 1
-        if f is None:
-            return None, raid_call
-        loc = f.f_locals
-        gif = loc.get("turn_image") or loc.get("turn_gif")
-        if not gif:
-            B = loc.get("B")
-            if isinstance(B, dict):
-                gif = B.get("gif")
-        if raid_call and not gif:
-            for nm in ("boss_cfg", "cfg", "p2_cfg", "p1_cfg"):
-                cv = loc.get(nm)
-                if isinstance(cv, dict) and cv.get("image"):
-                    gif = cv["image"]
-                    break
-        return gif, raid_call
+        # Duyệt tối đa 5 khung call-stack để tìm đúng gif/ảnh của trận hiện tại
+        cur_f = f
+        for _ in range(5):
+            if cur_f is None:
+                break
+            loc = cur_f.f_locals
+            gif = loc.get("turn_image") or loc.get("turn_gif")
+            if not gif:
+                B = loc.get("B")
+                if isinstance(B, dict):
+                    gif = B.get("gif")
+            if raid_call and not gif:
+                for nm in ("boss_cfg", "cfg", "p2_cfg", "p1_cfg"):
+                    cv = loc.get(nm)
+                    if isinstance(cv, dict) and cv.get("image"):
+                        gif = cv["image"]
+                        break
+                if not gif:
+                    rd = loc.get("raid_data")
+                    if isinstance(rd, dict) and isinstance(rd.get("boss_config"), dict) and rd["boss_config"].get("image"):
+                        gif = rd["boss_config"]["image"]
+            if gif:
+                return gif, raid_call
+            cur_f = cur_f.f_back
+        return None, raid_call
     except Exception as e:
         print(f"[LIEM] lỗi tìm gif: {e}", flush=True)
         return None, raid_call
@@ -22289,10 +22527,11 @@ def sakuya3_try_revive(cards: list, idx: int):
                 for x in cards:
                     x["liem_used"] = True
                 k["current_hp"] = 1
-                # Liềm KHÔNG có gif: giữ nguyên gif của hiệp (nếu có)
+                # Liềm KHÔNG có gif riêng: giữ đúng gif/ảnh của Boss/hiệp hiện tại (KHÔNG BAO GIỜ lấy BOSS_CONFIG Reimu!)
                 gif, raid_call = _liem_find_gif()
                 if raid_call and not gif:
-                    gif = BOSS_CONFIG["image"]   # raid cần giá trị "truthy" để không đẩy thẻ kế tiếp
+                    cid_k = k.get("cid")
+                    gif = (CARDS_DATA.get(cid_k) or CARDS_DATA.get(str(cid_k).lower()) or {}).get("image") or SAKUYA3_PASSIVE_GIF
                 SAKUYA3_PASSIVE_GIF = gif
                 return True, (f"🌙 **[Liềm Hỗn Mang]** **{k['name']}** rơi xuống 0 HP nhưng **chưa chết** — "
                               f"cầm cự ở **1 HP** đến hết turn tiếp theo! *(1 lần/trận cho cả đội)*")
@@ -24725,17 +24964,17 @@ class AlliesInfoView(discord.ui.View):
             return False
         return True
 
-    async def _refresh(self, interaction):
+    async def _refresh_ui(self, interaction):
         self._build()
         await interaction.response.edit_message(embed=self._embed(), view=self)
 
     async def on_prev(self, interaction: discord.Interaction):
         self.idx = (self.idx - 1) % len(ALLY_ORDER)
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_next(self, interaction: discord.Interaction):
         self.idx = (self.idx + 1) % len(ALLY_ORDER)
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
     async def on_equip(self, interaction: discord.Interaction):
         p = get_player(self.user_id)
@@ -24752,7 +24991,7 @@ class AlliesInfoView(discord.ui.View):
             return
         p["ally_equipped"] = None if p.get("ally_equipped") == aid else aid   # chọn lá mới sẽ thay lá cũ
         save_player(p)
-        await self._refresh(interaction)
+        await self._refresh_ui(interaction)
 
 async def handle_allies_info(ctx_or_interaction):
     user = ctx_or_interaction.user if isinstance(ctx_or_interaction, discord.Interaction) else ctx_or_interaction.author
@@ -29566,7 +29805,14 @@ async def slash_train(interaction: discord.Interaction, boss: str, level: int = 
     await handle_train(interaction, boss, level)
 
 @bot.command(name="train")
-async def prefix_train(ctx, boss: str = "reimu", level: int = 1):
+async def prefix_train(ctx, *, args: str = "reimu 1"):
+    raw = (args or "reimu 1").strip()
+    parts = raw.split()
+    level = 1
+    boss = raw
+    if _train_norm_boss(raw) is None and len(parts) >= 2 and parts[-1].lstrip("+-").isdigit():
+        level = int(parts[-1])
+        boss = " ".join(parts[:-1])
     await handle_train(ctx, boss, level)
 
 @bot.command(name="trainreset")
@@ -29863,7 +30109,7 @@ def apply_bong_khai_niem_boss(boss_type: str, phase: int, erased_skill_current):
 # ==============================================================================
 KJ_SW = {
     "4": {"s2": [
-        {"n": "Trip To The Old Station", "ch": .30, "m": 2.2, "t": "one"},
+        {"n": "Trip To The Old Station", "ch": .30, "m": 2.5, "t": "one"},
         {"n": "⸮⸮⸮ : Last Word !", "ch": .25, "m": 3.5, "t": "one", "stun_one": 1}]},
     "9": {"s2": [{"n": "Ripples of 495 Years", "ch": .25, "m": 0, "t": "one", "pct_cur": .50}]},
     "12": {"p2": {"extra": .03}},
@@ -32270,9 +32516,9 @@ async def run_story_patchouli_battle(channel_or_interaction, user, player):
                 ref = int(boss_dmg * 0.60)
                 B["hp"] = max(0, B["hp"] - ref)
                 logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-            elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.10:
+            elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.13:
                 B["hp"] = max(0, B["hp"] - boss_dmg)
-                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào Patchouli!")
+                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào Patchouli!")
             else:
                 taken = boss_dmg
                 if cs == "t2":
@@ -33020,9 +33266,9 @@ async def run_story_sakuya_battle(channel_or_interaction, user, player):
                 ref = int(boss_dmg * 0.60)
                 B["hp"] = max(0, B["hp"] - ref)
                 logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-            elif pc["cid"] == 4 and ace2 and not knives and _S4_rand.random() < 0.10:
+            elif pc["cid"] == 4 and ace2 and not knives and _S4_rand.random() < 0.13:
                 B["hp"] = max(0, B["hp"] - boss_dmg)
-                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào Sakuya!")
+                logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào Sakuya!")
             else:
                 taken = boss_dmg
                 if cs == "t2":
@@ -33984,9 +34230,9 @@ async def run_story_remilia_battle(channel_or_interaction, user, player):
                     ref = int(boss_dmg * 0.60)
                     B["hp"] = max(0, B["hp"] - ref)
                     logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-                elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.10:
+                elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.13:
                     B["hp"] = max(0, B["hp"] - boss_dmg)
-                    logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào Remilia!")
+                    logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào Remilia!")
                 else:
                     taken = boss_dmg
                     if cs == "t2":
@@ -34798,9 +35044,9 @@ async def run_story_flandre_battle(channel_or_interaction, user, player):
                     ref = int(boss_dmg * 0.60)
                     B["hp"] = max(0, B["hp"] - ref)
                     logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-                elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.10:
+                elif pc["cid"] == 4 and ace2 and _S4_rand.random() < 0.13:
                     B["hp"] = max(0, B["hp"] - boss_dmg)
-                    logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào Flandre!")
+                    logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào Flandre!")
                 else:
                     taken = boss_dmg
                     if cs == "t2":
@@ -35555,9 +35801,9 @@ def _t7_boss_counter(pc, boss_dmg, used_skill, p_freeze_turns,
         ref = int(boss_dmg * 0.60)
         B["hp"] = max(0, B["hp"] - ref)
         logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-    elif pc["cid"] == 4 and ace2 and not used_skill and _S4_rand.random() < 0.10:
+    elif pc["cid"] == 4 and ace2 and not used_skill and _S4_rand.random() < 0.13:
         B["hp"] = max(0, B["hp"] - boss_dmg)
-        logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào {boss_name}!")
+        logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào {boss_name}!")
     else:
         taken = boss_dmg
         if cs == "t2":
@@ -36394,9 +36640,9 @@ def _t7_boss_counter(pc, boss_dmg, used_skill, p_freeze_turns,
         ref = int(boss_dmg * 0.60)
         B["hp"] = max(0, B["hp"] - ref)
         logs.append(f"🛡️ **[Ace 2] [#t3] Kizuna** duy trì **Wonder Guard**! Miễn thương và phản lại **{ref:,} DMG (60%)**!")
-    elif pc["cid"] == 4 and ace2 and not used_skill and _S4_rand.random() < 0.10:
+    elif pc["cid"] == 4 and ace2 and not used_skill and _S4_rand.random() < 0.13:
         B["hp"] = max(0, B["hp"] - boss_dmg)
-        logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (10%)! Phản lại **{boss_dmg:,} DMG** vào {boss_name}!")
+        logs.append(f"🌀 **[Ace 2] [#04] Yukari** kích hoạt **Invisible Gap** (13%)! Phản lại **{boss_dmg:,} DMG** vào {boss_name}!")
     else:
         taken = boss_dmg
         if cs == "t2":
@@ -40498,9 +40744,9 @@ def _nm_apply_boss_hit(active, dmg_each: int, B: dict, rounds: int, is_normal: b
     for c in active:
         ac = c["team_cards"][c["current_card_index"]]
         invul = False
-        if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _xm_rand.random() < 0.10:
+        if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _xm_rand.random() < 0.13:
             invul = True
-            log_lines.append(f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương!")
+            log_lines.append(f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương!")
         elif ac["cid"] == 15 and ac.get("is_ace2") and not c.get("reimu_invul_used") and _xm_rand.random() < 0.40:
             c["reimu_invul_used"] = True
             invul = True
@@ -43821,8 +44067,8 @@ def _u01_apply_hit_to_raider(c, ac, dmg_val: int, B: dict, rounds: int, is_norma
         ac.pop("t11_hp_mark", None)
         return True, extra_log
 
-    if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _u01_rand.random() < 0.10:
-        return False, f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (10%)**! Miễn thương!"
+    if is_normal and ac["cid"] == 4 and ac.get("is_ace2") and _u01_rand.random() < 0.13:
+        return False, f"🌀 **[Ace 2] [#04] Yukari** ({c['username']}) kích hoạt **Invisible Gap (13%)**! Miễn thương!"
     elif ac["cid"] == 15 and ac.get("is_ace2") and not c.get("reimu_invul_used") and _u01_rand.random() < 0.40:
         c["reimu_invul_used"] = True
         B["gif"] = B["gif"] or EVOL_CONFIG[15]["skill_gif"]
@@ -47678,6 +47924,13 @@ async def on_command_error(ctx, error):
         if now - _RATE_LIMIT_LAST_LOG >= 15.0:
             _RATE_LIMIT_LAST_LOG = now
             print(f"🚨 [429 RATE LIMIT] Lệnh prefix '!{getattr(ctx.command, 'name', '?')}' bị Discord giới hạn tạm thời (IP dùng chung Render / burst request). Bỏ qua gửi phản hồi để tránh bồi thêm request.", flush=True)
+        return
+    if isinstance(error, (commands.BadArgument, commands.MissingRequiredArgument)):
+        try:
+            cmd = getattr(ctx.command, "name", "?")
+            await ctx.send(f"❌ Sai cú pháp lệnh `!{cmd}`: `{error}` — Gõ `/help` hoặc dùng lệnh Slash `/{cmd}` để nhập nhanh chuẩn xác hơn!")
+        except Exception:
+            pass
         return
     print(f"⚠️ [PREFIX ERROR] !{getattr(ctx.command, 'name', '?')}: {error}", flush=True)
 
