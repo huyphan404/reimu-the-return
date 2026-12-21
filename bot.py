@@ -593,6 +593,14 @@ CARDS_DATA["t5"] = {
 # ===== [UPDATE KANAE] THẺ T6 KANAE WASUKO - BOM ANH ĐÀO =====
 KANAE_IMG = "https://media.discordapp.net/attachments/1533870485249589331/1560667860924370944/image.png?ex=6ad38cb5&is=6ad23b35&hm=bd2b58571c74dd2e995dc53b6a3f0807145f5ed3fcb11bc9091027fc4298f70e&=&format=webp&quality=lossless&width=399&height=512"
 KANAE_SKILL_GIF = "https://static2.klipy.com/ii/8ce8357c78ea940b9c2015daf05ce1a5/cc/d1/yJC95QJo.gif"
+KANAE_EVOL_GIF = "https://static2.klipy.com/ii/925f17378dd1893b674a723c07535afe/b7/a3/B972pNVJ.gif"
+KANAE_KYUUBI_GIF = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/56/a3/sYpZAKbUVyvAemo.gif"
+KANAE_SHARDS_ACE2 = 10      # yêu cầu 10 Kanae Shards lên Ace 2
+KANAE_ACE2_PRESTIGE = 3     # yêu cầu Prestige 3+
+KANAE_KYUUBI_HP_PCT = 0.35  # kích hoạt Cửu Vĩ Hồ khi máu < 35%
+KANAE_KYUUBI_SPD_BUFF = 0.25
+KANAE_KYUUBI_ATK_BUFF = 0.15
+KANAE_KYUUBI_SKILL_DR = 0.15
 KANAE_BURST_CHANCE = 0.35   # tỉ lệ kích hoạt Bộc Phát Ấn Điểm
 KANAE_BURST_MULT = 1.5
 KANAE_STACK_BONUS = 1.2    # 1.2x sát thương đánh thường mỗi tầng ấn
@@ -632,8 +640,8 @@ KISAMI_GIF_KHUCXA = "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f92
 KISAMI_SHARDS_UNLOCK = 10          # đổi thẻ Ace 1
 KISAMI_SHARDS_ACE2 = 15            # tiến hóa Ace 2
 KISAMI_ACE2_PRESTIGE = 2           # prestige tối thiểu để lên Ace 2
-KISAMI_SKILL_REDUCE = 0.10         # passive Dịch ma thuật: giảm 10% sát thương từ chiêu
-KISAMI_ACE2_KEEP_REDUCTION = True  # Ace 2 có giữ passive giảm 10% không
+KISAMI_SKILL_REDUCE = 0.20         # passive Dịch ma thuật: giảm 20% sát thương từ chiêu
+KISAMI_ACE2_KEEP_REDUCTION = True  # Ace 2 có giữ passive giảm 20% không
 KISAMI_POISON_PCTS = (0.06, 0.10, 0.05)   # độc 3 lượt: 6% / 10% / 5% máu tối đa
 KISAMI_NHIETBANG_CHANCE = 0.30     # Ace 2 skill 1 (bạn chưa ghi %, tự đặt)
 KISAMI_KHUCXA_CHANCE = 0.25        # Ace 2 skill 2 (bạn chưa ghi %, tự đặt)
@@ -650,7 +658,7 @@ CARDS_DATA["t7"] = {
     "unlock_gif": KISAMI_UNLOCK_GIF or KISAMI_IMG,
     "passive": {
         "name": "Dịch ma thuật",
-        "desc": "Giảm 10% sát thương nhận phải từ các chiêu (skills)."
+        "desc": "Giảm 20% sát thương nhận phải từ các chiêu (skills)."
     },
     "skills": {
         "dich_mien": {"name": "Dịch miên", "chance": 0.30, "gif": KISAMI_GIF_DICHMIEN},
@@ -1111,8 +1119,8 @@ EVOL_CONFIG = {
         "required_cards": 25,
         "required_pulls": 25,
         "evol_gif": "https://static2.klipy.com/ii/f87f46a2c5aeaeed4c68910815f73eaf/a5/4b/tHDGMmEH.gif",
-        "skill_name": "Thương Đỏ Gungnir (Passive - Sát Thương Tối Đa)",
-        "skill_desc": "Kỹ năng THỤ ĐỘNG vĩnh viễn (không cần kích hoạt): Mọi đòn đánh đều gây thêm sát thương bằng **3% Máu Tối Đa (Max HP)** của mục tiêu! Hoạt động xuyên suốt trong Raid Boss, Battle & PvP, kèm GIF chiêu thức trực tiếp!",
+        "skill_name": "Thương Đỏ Gungnir (Passive - Sát Thương Chuẩn & Hút Máu)",
+        "skill_desc": "Kỹ năng THỤ ĐỘNG vĩnh viễn (không cần kích hoạt): Mọi đòn đánh đều gây thêm sát thương chuẩn bằng **3% Máu Tối Đa (Max HP)** của mục tiêu, đồng thời **hút máu bằng 10% sát thương đánh thường + 3% sát thương chuẩn**! Hoạt động xuyên suốt trong Raid Boss, Battle, PvP & Story, kèm GIF chiêu thức trực tiếp!",
         "skill_gif": "https://static2.klipy.com/ii/2711dd8a75a85be822d136ec94899b3f/47/43/xa6lynan.gif",
         "bonus_power": 300,
         "bonus_hp": 300
@@ -1157,7 +1165,7 @@ EVOL_CONFIG = {
         "required_pulls": 30,
         "evol_gif": "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/06/9b/o5Pa7BgCiYHgJEb.gif",
         "skill_name": "Nuclear Spell Card (Hạch Tâm Bộc Phá)",
-        "skill_desc": "30% kích hoạt: Gây ra 3.5x sát thương và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn thì mặt đất sẽ bình thường trở lại, kèm GIF chiêu thức trực tiếp!",
+        "skill_desc": "30% kích hoạt: Gây ra 4x sát thương và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn thì mặt đất sẽ bình thường trở lại, kèm GIF chiêu thức trực tiếp!",
         "skill_gif": "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f92f4/5a/61/6mcQnspY.gif",
         "bonus_power": 300,
         "bonus_hp": 300
@@ -1423,8 +1431,8 @@ CHARACTER_DETAILS = {
     9: {"title": "Ác Ma Cuồng Loạn", "skill_name": "Tuyệt Đối Phá Hủy (Kyū)", "skill_desc": "Bóp nát 'mục tiêu tồn tại' trong lòng bàn tay, giải phóng sức mạnh ma cà rồng hủy diệt không thể ngăn cản (610 ATK / 5,700 HP). [Ace 2 ⭐⭐]: Ripples of 495 Years (25%) — Xóa sổ 50% HP đối thủ (Battle/PvP) hoặc 30% HP Boss (Raid), kích hoạt 1 lần trong trận!"},
     10: {"title": "Tiểu Thư Tâm Trí Khép Kín", "skill_name": "Tâm Linh Cảm Ứng (Subconscious)", "skill_desc": "Em gái của Satori Komeiji, tự khép kín trái tim để thoát khỏi sự dị nghị của thế gian. Lướt đi vô thức khắp Gensokyo và tung những đòn đánh lén từ tiềm thức mà không một ai kịp lường trước (600 ATK / 6,060 HP)."},
     11: {"title": "Công Chúa Ánh Trăng", "skill_name": "Vĩnh Cửu & Tức Thời", "skill_desc": "Công chúa Nguyệt Cung lưu đày tại Eientei, điều khiển dòng chảy thời gian vĩnh cửu và tức thời cùng thần bảo quý giá (590 ATK / 6,400 HP)."},
-    12: {"title": "Chúa Tể Hồng Ma Quán", "skill_name": "Thương Đỏ Gungnir (Vận Mệnh)", "skill_desc": "Ma cà rồng kiêu hãnh bẻ cong số mệnh kẻ thù, phóng ra ngọn giáo ánh sáng đỏ Gungnir xuyên thủng phòng ngự (560 ATK / 5,600 HP). [Ace 2 ⭐⭐]: Thương Đỏ Gungnir — kỹ năng THỤ ĐỘNG không cần kích hoạt: mọi đòn đánh gây thêm sát thương bằng 3% Máu Tối Đa (Max HP) của mục tiêu!"},
-    13: {"title": "Mặt Trời Địa Ngục", "skill_name": "Hạch Tâm Phản Ứng (Nuclear)", "skill_desc": "Mang sức mạnh thần mặt trời Yatagarasu, thi triển hạch tâm nhiệt hạch thiêu đốt toàn bộ chiến trường (550 ATK / 5,300 HP). [Ace 2 ⭐⭐]: Nuclear Spell Card (30%) — Gây 3.5x sát thương và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn!"},
+    12: {"title": "Chúa Tể Hồng Ma Quán", "skill_name": "Thương Đỏ Gungnir (Vận Mệnh)", "skill_desc": "Ma cà rồng kiêu hãnh bẻ cong số mệnh kẻ thù, phóng ra ngọn giáo ánh sáng đỏ Gungnir xuyên thủng phòng ngự (560 ATK / 5,600 HP). [Ace 2 ⭐⭐]: Thương Đỏ Gungnir — kỹ năng THỤ ĐỘNG: mọi đòn đánh gây thêm sát thương chuẩn bằng 3% Máu Tối Đa mục tiêu, đồng thời hút máu bằng 10% sát thương đánh thường + 3% sát thương chuẩn!"},
+    13: {"title": "Mặt Trời Địa Ngục", "skill_name": "Hạch Tâm Phản Ứng (Nuclear)", "skill_desc": "Mang sức mạnh thần mặt trời Yatagarasu, thi triển hạch tâm nhiệt hạch thiêu đốt toàn bộ chiến trường (550 ATK / 5,300 HP). [Ace 2 ⭐⭐]: Nuclear Spell Card (30%) — Gây 4x sát thương và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn!"},
     14: {"title": "Cánh Tay Quỷ Bị Phong Ấn", "skill_name": "Quỷ Khí Trảm Thiết", "skill_desc": "Cánh tay phải bị chém đứt của Đại Quỷ Ibaraki-Douji, ẩn chứa ma lực quỷ giới cuồng bạo và sức công phá kinh thiên động địa (500 ATK / 4,800 HP)."},
     15: {"title": "Vu Nữ Đền Hakurei", "skill_name": "Bùa Chú Vô Tưởng Chuyển Sinh", "skill_desc": "Bay lượn khỏi thực tại và trừ tà ma thuật. [Ace 2 ⭐⭐]: Miễn toàn bộ sát thương 1 lần trong trận và phản đòn 1x ATK (Tỷ lệ đồng nhất 40% cả trong Raid Boss và Battle/PvP)!"},
     16: {"title": "Phượng Hoàng Bất Tử", "skill_name": "Phượng Hoàng Bất Diệt", "skill_desc": "Cơ thể bất tử do uống tiên dược Hourai, triệu hồi ngọn lửa phượng hoàng thiêu đốt kẻ địch mà không hề sợ chết (490 ATK / 5,200 HP)."},
@@ -2367,6 +2375,25 @@ def apply_bong_khai_niem_boss(boss_type: str, phase: int, erased_skill_current: 
     return key, f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 chiêu duy nhất của Boss: **[{name}]**! *(Đã chạm giới hạn tối đa 1 chiêu)*"
 
 
+def remilia_ace2_lifesteal(card: dict, normal_dmg: int, true_dmg: int):
+    """Remilia Ace 2: Hút máu bằng 10% sát thương đánh thường + 3% sát thương chuẩn."""
+    try:
+        if not isinstance(card, dict) or card.get("current_hp", 0) <= 0:
+            return 0, ""
+        heal_norm = int(max(0, int(normal_dmg)) * 0.10)
+        heal_true = int(max(0, int(true_dmg)) * 0.03)
+        total = heal_norm + heal_true
+        if total <= 0:
+            return 0, ""
+        mhp = int(card.get("max_hp") or card.get("hp") or card["current_hp"])
+        old = int(card["current_hp"])
+        card["current_hp"] = min(mhp, old + total)
+        actual = card["current_hp"] - old
+        return actual, f" *(Hút máu +{actual:,}/{total:,} HP: 10% thường + 3% ST chuẩn)*"
+    except Exception:
+        return 0, ""
+
+
 def apply_bong_khai_niem_card(target_card: dict):
     """Xóa ngẫu nhiên tối đa 1 chiêu duy nhất trên 1 lá bài đối phương trong PvP/Battle (Limit: 1 chiêu/lá)."""
     if target_card.get("erased_skill"):
@@ -2964,13 +2991,13 @@ class OpponentTeamView(discord.ui.View):
             elif c["cid"] == 9:
                 skill_text += "\n🦇 **[Ace 2 Hiệu Ứng]** 25% kích hoạt *Ripples of 495 Years* xóa sổ 50% HP đối thủ (30% HP Boss trong Raid, 1 lần/trận)."
             elif c["cid"] == 12:
-                skill_text += "\n🩸 **[Ace 2 Hiệu Ứng]** *Thương Đỏ Gungnir* (THỤ ĐỘNG): mọi đòn đánh gây thêm 5% Máu Tối Đa của mục tiêu."
+                skill_text += "\n🩸 **[Ace 2 Hiệu Ứng]** *Thương Đỏ Gungnir* (THỤ ĐỘNG): mọi đòn đánh gây thêm sát thương chuẩn 3% Máu Tối Đa mục tiêu + hút máu 10% đánh thường & 3% sát thương chuẩn."
             elif c["cid"] == 21:
                 skill_text += "\n🔴 **[Ace 2 Hiệu Ứng]** 25% kích hoạt *Red Eye Mind Explosion* (1 lần/trận): mục tiêu 20% tự gây sát thương lên bản thân trong 4 turn."
             elif c["cid"] == 23:
                 skill_text += "\n❄️ **[Ace 2 Hiệu Ứng]** 40% kích hoạt *Perfect Freeze* (1 lần/trận): đóng băng đối thủ, trong 2 turn tiếp theo có 45% không thể đánh trả."
             elif c["cid"] == 13:
-                skill_text += "\n☢️ **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Nuclear Spell Card* bộc phá ×3.5 sát thương & nung chảy mặt đất gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn."
+                skill_text += "\n☢️ **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Nuclear Spell Card* bộc phá ×4 sát thương & nung chảy mặt đất gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn."
             elif c["cid"] == 24:
                 skill_text += "\n🌈 **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Rainbow Taijiquan* (1 lần/trận): ×1.2 sát thương và giảm 15% sát thương phải nhận trong lượt đó."    
         if is_ace and str(c["cid"]).lower() == "t1":
@@ -4032,15 +4059,17 @@ async def execute_raid(channel, raid_data):
                                     flandre_notif += f"\n{cap_rip_msg}"
 
                         if ac["cid"] == 12 and ac["is_ace2"]:
+                            _rem_norm = card_dmg
                             raw_gungnir = int(p1_max_hp * 0.03)
                             actual_gungnir, p1_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Thương Đỏ Gungnir (Remilia)")
                             card_dmg += actual_gungnir
+                            _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, actual_gungnir)
                             if not turn_image:
                                 turn_image = EVOL_CONFIG[12]["skill_gif"]
                             if actual_gungnir > 0:
-                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss)!"
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (3% Máu tối đa Boss)!{_rem_ls}"
                             else:
-                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!{_rem_ls}"
                             if cap_gungnir_msg:
                                 remilia_notif += f"\n{cap_gungnir_msg}"
 
@@ -4062,11 +4091,11 @@ async def execute_raid(channel, raid_data):
 
                         if ac["cid"] == 13 and ac["is_ace2"]:
                             if random.random() < 0.30:
-                                card_dmg = int(card_dmg * 3.5)
+                                card_dmg = int(card_dmg * 4.0)
                                 boss_molten_ground_turns = 3
                                 if not turn_image:
                                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
 
                         if str(ac["cid"]).lower() == "t1":
                             if ac.get("is_ace2"):
@@ -5176,15 +5205,17 @@ async def execute_raid(channel, raid_data):
                                     flandre_notif += f"\n{cap_rip_msg}"
 
                         if ac["cid"] == 12 and ac["is_ace2"]:
+                            _rem_norm = card_dmg
                             raw_gungnir = int(p2_max_hp * 0.03)
                             actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
                             card_dmg += actual_gungnir
+                            _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, actual_gungnir)
                             if not turn_image:
                                 turn_image = EVOL_CONFIG[12]["skill_gif"]
                             if actual_gungnir > 0:
-                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (3% Máu tối đa Boss Phase 2)!{_rem_ls}"
                             else:
-                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                                remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!{_rem_ls}"
                             if cap_gungnir_msg:
                                 remilia_notif += f"\n{cap_gungnir_msg}"
 
@@ -5206,11 +5237,11 @@ async def execute_raid(channel, raid_data):
 
                         if ac["cid"] == 13 and ac["is_ace2"]:
                             if random.random() < 0.30:
-                                card_dmg = int(card_dmg * 3.5)
+                                card_dmg = int(card_dmg * 4.0)
                                 boss_molten_ground_turns = 3
                                 if not turn_image:
                                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
 
                         if str(ac["cid"]).lower() == "t1":
                             if ac.get("is_ace2"):
@@ -5830,15 +5861,17 @@ async def execute_raid(channel, raid_data):
                                 flandre_notif += f"\n{cap_rip_msg}"
 
                     if ac["cid"] == 12 and ac["is_ace2"]:
+                        _rem_norm = card_dmg
                         raw_gungnir = int(p2_max_hp * 0.03)
                         actual_gungnir, p2_true_dmg_accum, cap_gungnir_msg = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Thương Đỏ Gungnir (Remilia)")
                         card_dmg += actual_gungnir
+                        _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, actual_gungnir)
                         if not turn_image:
                             turn_image = EVOL_CONFIG[12]["skill_gif"]
                         if actual_gungnir > 0:
-                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (5% Máu tối đa Boss Phase 2)!"
+                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{actual_gungnir:,} DMG** (3% Máu tối đa Boss Phase 2)!{_rem_ls}"
                         else:
-                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!"
+                            remilia_notif = f"🩸 **[Ace 2] [#12] Remilia Scarlet** ({c['username']}) - **Thương Đỏ Gungnir**: Sát thương chuẩn đã chạm trần (0 DMG)!{_rem_ls}"
                         if cap_gungnir_msg:
                             remilia_notif += f"\n{cap_gungnir_msg}"
 
@@ -5860,11 +5893,11 @@ async def execute_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 3.5)
+                            card_dmg = int(card_dmg * 4.0)
                             boss_molten_ground_turns = 3
                             if not turn_image:
                                 turn_image = EVOL_CONFIG[13]["skill_gif"]
-                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
 
                     if str(ac["cid"]).lower() == "t1":
                         if ac.get("is_ace2"):
@@ -6734,11 +6767,13 @@ async def execute_event_raid(channel, raid_data):
                             flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
 
                     if ac["cid"] == 12 and ac["is_ace2"]:
+                        _rem_norm = card_dmg
                         raw_gungnir = int(p1_max_hp * 0.03)
                         actual_gungnir, p1_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p1_true_dmg_accum, p1_true_cap, "Gungnir")
                         card_dmg += actual_gungnir
+                        _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, actual_gungnir)
                         if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
-                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
+                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!{_rem_ls}"
 
                     if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
                         if random.random() < 0.25:
@@ -6756,10 +6791,10 @@ async def execute_event_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 3.5)
+                            card_dmg = int(card_dmg * 4.0)
                             boss_molten_ground_turns = 3
                             if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
-                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
                     # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
                     if str(ac["cid"]).lower() == "t5":
@@ -7309,11 +7344,13 @@ async def execute_event_raid(channel, raid_data):
                                 flandre_notif = f"🦇 **[Ace 2] [#09] Flandre** ({c['username']}) kích hoạt **Ripples of 495 Years**! Gây **{actual_rip:,} DMG** chuẩn!"
 
                     if ac["cid"] == 12 and ac["is_ace2"]:
+                        _rem_norm = card_dmg
                         raw_gungnir = int(p2_max_hp * 0.03)
                         actual_gungnir, p2_true_dmg_accum, _ = apply_raid_true_damage(raw_gungnir, p2_true_dmg_accum, p2_true_cap, "Gungnir")
                         card_dmg += actual_gungnir
+                        _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, actual_gungnir)
                         if not turn_image: turn_image = EVOL_CONFIG[12]["skill_gif"]
-                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!"
+                        remilia_notif = f"🩸 **[Ace 2] [#12] Remilia** ({c['username']}) - **Thương Đỏ Gungnir**: +**{actual_gungnir:,} DMG**!{_rem_ls}"
 
                     if ac["cid"] == 21 and ac["is_ace2"] and not c.get("reisen_used"):
                         if random.random() < 0.25:
@@ -7339,13 +7376,13 @@ async def execute_event_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 3.5)
+                            card_dmg = int(card_dmg * 4.0)
                             if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
                             if boss_wg_active:
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
                             else:
                                 boss_molten_ground_turns = 3
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×3.5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
                     # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
                     if str(ac["cid"]).lower() == "t5":
@@ -11820,7 +11857,7 @@ async def handle_battle(ctx_or_interaction):
 
         # [SPEED] Áp dụng toàn bộ buff/debuff tốc độ (Patchouli / Cirno / Fateria / Kisami / Allain)
         if pc.get("t7_state", {}).get("noretal_left", 0) > 0:
-            oc["kisami_spd_debuff"] = 0.30
+            oc["kisami_spd_debuff"] = 0.15
         _pc_spd = get_effective_card_speed(pc, player["level"])
         _oc_spd = get_effective_card_speed(oc, opp_level)
         _opp_goes_first = (_oc_spd > _pc_spd)
@@ -11875,11 +11912,13 @@ async def handle_battle(ctx_or_interaction):
                 turn_actions.append(msg_y)
                 
         if pc["cid"] == 12 and pc["is_ace2"]:
+            _rem_norm = curr_pc_power
             gungnir_bonus = int(oc["hp"] * 0.05)
             curr_pc_power += gungnir_bonus
+            _, _rem_ls = remilia_ace2_lifesteal(pc, _rem_norm, gungnir_bonus)
             if not turn_image:
                 turn_image = EVOL_CONFIG[12]["skill_gif"]
-            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{gungnir_bonus:,} DMG** (5% Máu tối đa đối thủ)!")
+            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (Thụ động): Gây thêm **{gungnir_bonus:,} DMG** (5% Máu tối đa đối thủ)!{_rem_ls}")
 
         if pc["cid"] == 21 and pc["is_ace2"] and not reisen_used:
             if random.random() < 0.25:
@@ -11903,11 +11942,11 @@ async def handle_battle(ctx_or_interaction):
 
         if pc["cid"] == 13 and pc["is_ace2"]:
             if random.random() < 0.30:
-                curr_pc_power = int(curr_pc_power * 3.5)
+                curr_pc_power = int(curr_pc_power * 4.0)
                 o_molten_ground_turns = 3
                 if not turn_image:
                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({user.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{curr_pc_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({user.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{curr_pc_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
                 battle_logs.append(msg_u)
                 turn_actions.append(msg_u)
 
@@ -12123,11 +12162,13 @@ async def handle_battle(ctx_or_interaction):
                     turn_actions.append(msg_f)
 
             if oc["cid"] == 12 and oc.get("is_ace2") and oc.get("erased_skill") != "remilia_gungnir":
+                _rem_norm = curr_oc_power
                 o_gungnir_bonus = int(pc["hp"] * 0.05)
                 curr_oc_power += o_gungnir_bonus
+                _, _rem_ls = remilia_ace2_lifesteal(oc, _rem_norm, o_gungnir_bonus)
                 if not turn_image:
                     turn_image = EVOL_CONFIG[12]["skill_gif"]
-                turn_actions.append(f"🩸 **Đối thủ [Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (Thụ động): +**{o_gungnir_bonus:,} DMG** (3% Máu tối đa)!")
+                turn_actions.append(f"🩸 **Đối thủ [Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (Thụ động): +**{o_gungnir_bonus:,} DMG** (3% Máu tối đa)!{_rem_ls}")
 
             if oc["cid"] == 21 and oc.get("is_ace2") and not o_reisen_used:
                 if random.random() < 0.20:
@@ -12151,11 +12192,11 @@ async def handle_battle(ctx_or_interaction):
 
             if oc["cid"] == 13 and oc.get("is_ace2") and oc.get("erased_skill") != "utsuho_nuclear":
                 if random.random() < 0.30:
-                    curr_oc_power = int(curr_oc_power * 3.5)
+                    curr_oc_power = int(curr_oc_power * 4.0)
                     p_molten_ground_turns = 3
                     if not turn_image:
                         turn_image = EVOL_CONFIG[13]["skill_gif"]
-                    msg_u = f"☢️ **Đối thủ [Ace 2] [#13] Utsuho Reiuji** bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{curr_oc_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa trong 3 turn)!"
+                    msg_u = f"☢️ **Đối thủ [Ace 2] [#13] Utsuho Reiuji** bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{curr_oc_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa trong 3 turn)!"
                     battle_logs.append(msg_u)
                     turn_actions.append(msg_u)
 
@@ -12172,8 +12213,10 @@ async def handle_battle(ctx_or_interaction):
             curr_pc_power = int(curr_pc_power * _k7["multiplier"]) + _k7["bonus"]
             if _k7.get("spd_debuff", 0) > 0:
                 oc["kisami_spd_debuff"] = _k7["spd_debuff"]
+            if _k7.get("atk_debuff", 0) > 0:
+                pc["t7_enemy_atk_debuff"] = _k7["atk_debuff"]
             if _k7["refract"]:
-                t7_refract_set(player_cards, pc, 3)
+                t7_refract_set(player_cards, pc, 2)
             if _k7["gif"] and not turn_image:
                 turn_image = _k7["gif"]
             battle_logs.extend(_k7["logs"])
@@ -12842,11 +12885,13 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                 turn_actions.append(msg_y)
 
         if cc["cid"] == 12 and cc["is_ace2"] and cc.get("erased_skill") != "remilia_gungnir":
+            _rem_norm = c_curr_power
             _gungnir = int(tc["max_hp"] * 0.05)
             c_curr_power += _gungnir
+            _, _rem_ls = remilia_ace2_lifesteal(cc, _rem_norm, _gungnir)
             if not turn_image:
                 turn_image = EVOL_CONFIG[12]["skill_gif"]
-            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** ({challenger.display_name}) - **Thương Đỏ Gungnir** (Thụ động): +**{_gungnir:,} DMG** (5% Máu tối đa đối thủ)!")
+            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** ({challenger.display_name}) - **Thương Đỏ Gungnir** (Thụ động): +**{_gungnir:,} DMG** (5% Máu tối đa đối thủ)!{_rem_ls}")
 
         if cc["cid"] == 21 and cc["is_ace2"] and not c_reisen_used:
             if random.random() < 0.25:
@@ -12870,11 +12915,11 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
 
         if cc["cid"] == 13 and cc["is_ace2"] and cc.get("erased_skill") != "utsuho_nuclear":
             if random.random() < 0.30:
-                c_curr_power = int(c_curr_power * 3.5)
+                c_curr_power = int(c_curr_power * 4.0)
                 t_molten_ground_turns = 3
                 if not turn_image:
                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({challenger.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{c_curr_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({challenger.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{c_curr_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
                 pvp_logs.append(msg_u)
                 turn_actions.append(msg_u)
 
@@ -13073,11 +13118,13 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
                 turn_actions.append(msg_y)
 
         if tc["cid"] == 12 and tc["is_ace2"] and tc.get("erased_skill") != "remilia_gungnir":
+            _rem_norm = t_curr_power
             _gungnir = int(cc["max_hp"] * 0.05)
             t_curr_power += _gungnir
+            _, _rem_ls = remilia_ace2_lifesteal(tc, _rem_norm, _gungnir)
             if not turn_image:
                 turn_image = EVOL_CONFIG[12]["skill_gif"]
-            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** ({target.display_name}) - **Thương Đỏ Gungnir** (Thụ động): +**{_gungnir:,} DMG** (5% Máu tối đa đối thủ)!")
+            turn_actions.append(f"🩸 **[Ace 2] [#12] Remilia** ({target.display_name}) - **Thương Đỏ Gungnir** (Thụ động): +**{_gungnir:,} DMG** (5% Máu tối đa đối thủ)!{_rem_ls}")
 
         if tc["cid"] == 21 and tc["is_ace2"] and not t_reisen_used:
             if random.random() < 0.25:
@@ -13101,11 +13148,11 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
 
         if tc["cid"] == 13 and tc["is_ace2"] and tc.get("erased_skill") != "utsuho_nuclear":
             if random.random() < 0.30:
-                t_curr_power = int(t_curr_power * 3.5)
+                t_curr_power = int(t_curr_power * 4.0)
                 c_molten_ground_turns = 3
                 if not turn_image:
                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({target.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×3.5 giáng **{t_curr_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+                msg_u = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({target.display_name}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{t_curr_power:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
                 pvp_logs.append(msg_u)
                 turn_actions.append(msg_u)
 
@@ -13297,8 +13344,10 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
             c_curr_power = int(c_curr_power * _k7a["multiplier"]) + _k7a["bonus"]
             if _k7a.get("spd_debuff", 0) > 0:
                 tc["kisami_spd_debuff"] = _k7a["spd_debuff"]
+            if _k7a.get("atk_debuff", 0) > 0:
+                cc["t7_enemy_atk_debuff"] = _k7a["atk_debuff"]
             if _k7a["refract"]:
-                t7_refract_set(c_cards, cc, 3)
+                t7_refract_set(c_cards, cc, 2)
             if _k7a["gif"] and not turn_image:
                 turn_image = _k7a["gif"]
             pvp_logs.extend(_k7a["logs"])
@@ -13309,8 +13358,10 @@ async def run_pvp_match(channel, challenger, target, c_team_cids, t_team_cids, i
             t_curr_power = int(t_curr_power * _k7b["multiplier"]) + _k7b["bonus"]
             if _k7b.get("spd_debuff", 0) > 0:
                 cc["kisami_spd_debuff"] = _k7b["spd_debuff"]
+            if _k7b.get("atk_debuff", 0) > 0:
+                tc["t7_enemy_atk_debuff"] = _k7b["atk_debuff"]
             if _k7b["refract"]:
-                t7_refract_set(t_cards, tc, 3)
+                t7_refract_set(t_cards, tc, 2)
             if _k7b["gif"] and not turn_image:
                 turn_image = _k7b["gif"]
             pvp_logs.extend(_k7b["logs"])
@@ -14420,11 +14471,13 @@ async def run_story_rumia_battle(channel_or_interaction, user, player):
                 turn_image = _t1["gif"]
             turn_logs.extend(_t1["logs"])
 
-        # Kỹ năng Remilia Ace 2 (Thụ động +5% Max HP)
+        # Kỹ năng Remilia Ace 2 (Thụ động +5% Max HP & Hút Máu)
         if pc["cid"] == 12 and pc.get("is_ace2"):
+            _rem_norm = card_dmg
             gungnir_dmg = int(rumia_max_hp * 0.05)
             card_dmg += gungnir_dmg
-            turn_logs.append(f"🩸 **[Ace 2] Remilia** - **Thương Đỏ Gungnir**: +{gungnir_dmg:,} DMG (5% Max HP)!")
+            _, _rem_ls = remilia_ace2_lifesteal(pc, _rem_norm, gungnir_dmg)
+            turn_logs.append(f"🩸 **[Ace 2] Remilia** - **Thương Đỏ Gungnir**: +{gungnir_dmg:,} DMG (5% Max HP)!{_rem_ls}")
 
         # Kỹ năng Flandre Ace 2 (Ripples of 495 Years - 50% HP)
         if pc["cid"] == 9 and pc.get("is_ace2") and not flandre_used:
@@ -14831,11 +14884,13 @@ async def run_story_cirno_battle(channel_or_interaction, user, player):
                     turn_image = _t1["gif"]
                 turn_logs.extend(_t1["logs"])
 
-            # Kỹ năng Remilia Ace 2 (Thụ động +5% Max HP)
+            # Kỹ năng Remilia Ace 2 (Thụ động +5% Max HP & Hút Máu)
             if pc["cid"] == 12 and pc.get("is_ace2"):
+                _rem_norm = card_dmg
                 gungnir_dmg = int(cirno_max_hp * 0.05)
                 card_dmg += gungnir_dmg
-                turn_logs.append(f"🩸 **[Ace 2] Remilia** - **Thương Đỏ Gungnir**: +{gungnir_dmg:,} DMG!")
+                _, _rem_ls = remilia_ace2_lifesteal(pc, _rem_norm, gungnir_dmg)
+                turn_logs.append(f"🩸 **[Ace 2] Remilia** - **Thương Đỏ Gungnir**: +{gungnir_dmg:,} DMG!{_rem_ls}")
 
             # Kỹ năng Flandre Ace 2 (Ripples of 495 Years)
             if pc["cid"] == 9 and pc.get("is_ace2") and not flandre_used:
@@ -17063,11 +17118,13 @@ def _jt_player_attack(c, ac, rnd, B, notes):
             notes.append(cap_msg)
 
     if cid == 12 and is_ace:
+        _rem_norm = dmg
         raw = int(B["max_hp"] * 0.03)
         applied, B["true_accum"], cap_msg = apply_raid_true_damage(raw, B["true_accum"], B["true_cap"], "Thương Đỏ Gungnir (Remilia)")
         dmg += applied
+        _, _rem_ls = remilia_ace2_lifesteal(ac, _rem_norm, applied)
         setgif(EVOL_CONFIG[12]["skill_gif"])
-        notes.append(f"🩸 **[Ace 2] Remilia** {nm} - **Gungnir** (thụ động): +**{applied:,} DMG**!")
+        notes.append(f"🩸 **[Ace 2] Remilia** {nm} - **Gungnir** (thụ động): +**{applied:,} DMG**!{_rem_ls}")
 
     if cid == 21 and is_ace and not c.get("reisen_used") and random.random() < 0.25:
         c["reisen_used"] = True
@@ -17082,10 +17139,10 @@ def _jt_player_attack(c, ac, rnd, B, notes):
         notes.append(f"❄️ **[Ace 2] Cirno** {nm} kích hoạt **Perfect Freeze**! 2 turn tới Boss có 45% không thể đánh trả!")
 
     if cid == 13 and is_ace and random.random() < 0.30:
-        dmg = int(dmg * 3.5)
+        dmg = int(dmg * 4.0)
         B["molten"] = 3
         setgif(EVOL_CONFIG[13]["skill_gif"])
-        notes.append(f"☢️ **[Ace 2] Utsuho** {nm} tung **Nuclear Spell Card** ×3.5 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn!")
+        notes.append(f"☢️ **[Ace 2] Utsuho** {nm} tung **Nuclear Spell Card** ×4 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn!")
 
     if cid_s == "t1":
         if is_ace:
@@ -17852,17 +17909,57 @@ class SakuyaAce3CardView(discord.ui.View):
         await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
 
 # ==============================================================================
-# [UPDATE KANAE] KỸ NĂNG THẺ T6 + GIAO DIỆN CHECK
+# [UPDATE KANAE] KỸ NĂNG THẺ T6 (ACE 1 & ACE 2 CỬU VĨ HỒ) + GIAO DIỆN CHECK
 # ==============================================================================
+def _t6_is(card) -> bool:
+    return isinstance(card, dict) and str(card.get("cid", "")).lower() == "t6"
+
+
+def _t6_kyuubi_active(card) -> bool:
+    return (_t6_is(card) and bool(card.get("is_ace2"))
+            and bool(card.get("t6_kyuubi"))
+            and card.get("erased_skill") != "t6_kyuubi")
+
+
+def _t6_check_kyuubi(card: dict, logs=None):
+    """Kiểm tra kích hoạt Passive Ace 2 Cửu Vĩ Hồ khi máu < 35%. Trả về (triggered, gif)."""
+    if not _t6_is(card) or not card.get("is_ace2"):
+        return False, None
+    if card.get("erased_skill") == "t6_kyuubi" or card.get("t6_kyuubi"):
+        return False, None
+    cur_hp = int(card.get("current_hp", 0) or 0)
+    max_hp = int(card.get("max_hp") or card.get("hp") or 0)
+    if cur_hp > 0 and max_hp > 0 and cur_hp < max_hp * KANAE_KYUUBI_HP_PCT:
+        card["t6_kyuubi"] = True
+        msg = (
+            f"🦊🔥 **[Ace 2] [#t6] Kanae Wasuko** thức tỉnh nội tại **Cửu Vĩ Hồ** (HP < 35%)! "
+            f"Tích **+2 ấn/lượt**, **+25% SPD**, **+15% ATK**, **+15% Kháng ST Skill**!"
+        )
+        if isinstance(logs, list):
+            logs.append(msg)
+        return True, KANAE_KYUUBI_GIF
+    return False, None
+
+
 def t6_combat_turn(t6_state: dict, card_data: dict, base_dmg: int, skills_locked: bool = False):
-    """Kanae: mỗi lượt đánh thường +1 ấn. Bộc phát: x1.5 + 15%/tầng, reset ấn, tối đa 3 lần/trận.
+    """Kanae: mỗi lượt đánh thường +1 ấn (+2 ấn khi Ace 2 Cửu Vĩ Hồ <35% HP, +15% ATK).
+    Bộc phát: x1.5 + 1.2x/tầng, reset ấn, tối đa 3 lần/trận.
     Trả về dict: damage (sát thương cuối), gif, logs."""
     logs, gif = [], None
-    damage = base_dmg
     erased = card_data.get("erased_skill")
     stacks = t6_state.get("stacks", 0)
     uses = t6_state.get("burst_uses", 0)
-    tag = "[Nhóm T] [#t6] Kanae Wasuko"
+
+    trig, k_gif = _t6_check_kyuubi(card_data, logs)
+    if trig and not gif:
+        gif = k_gif
+    is_kyuubi = _t6_kyuubi_active(card_data)
+    if is_kyuubi:
+        base_dmg = int(base_dmg * (1.0 + KANAE_KYUUBI_ATK_BUFF))
+    damage = base_dmg
+    tag = "[Ace 2 🦊 Cửu Vĩ] [#t6] Kanae Wasuko" if is_kyuubi else (
+        "[Ace 2] [#t6] Kanae Wasuko" if card_data.get("is_ace2") else "[Nhóm T] [#t6] Kanae Wasuko"
+    )
 
     can_burst = (not skills_locked and erased != "t6_burst"
                  and stacks > 0 and uses < KANAE_MAX_BURST)
@@ -17878,17 +17975,32 @@ def t6_combat_turn(t6_state: dict, card_data: dict, base_dmg: int, skills_locked
             f"(1.2x/tầng) = **{damage:,} DMG**! Ấn đã reset. *(Lần {uses + 1}/{KANAE_MAX_BURST})*"
         )
     elif erased != "t6_mark":
-        t6_state["stacks"] = stacks + 1
-        logs.append(f"🌸 **{tag}** - **Dấu Ấn Anh Đào**: tích thêm 1 ấn (hiện có **{stacks + 1} tầng**)!")
+        gain = 2 if is_kyuubi else 1
+        t6_state["stacks"] = stacks + gain
+        if is_kyuubi:
+            logs.append(f"🦊🌸 **{tag}** - **Cửu Vĩ Dấu Ấn**: tích thêm **{gain} ấn** (hiện có **{stacks + gain} tầng**, +15% ATK)!")
+        else:
+            logs.append(f"🌸 **{tag}** - **Dấu Ấn Anh Đào**: tích thêm 1 ấn (hiện có **{stacks + 1} tầng**)!")
     return {"damage": damage, "gif": gif, "logs": logs}
 
 
 class KanaeCardView(discord.ui.View):
-    """Giao diện /check, /card_info cho thẻ #t6 Kanae."""
-    def __init__(self, user_id=None, back_index: int = 0):
+    """Giao diện /check, /card_info cho thẻ #t6 Kanae (Ace 1 & Ace 2 Cửu Vĩ Hồ)."""
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
         super().__init__(timeout=180)
         self.user_id = user_id
         self.back_index = back_index
+        self.show_ace = show_ace
+        self._build()
+
+    def _build(self):
+        self.clear_items()
+        if self.show_ace:
+            toggle = discord.ui.Button(label="⭐ Xem Bản Ace 1", style=discord.ButtonStyle.secondary, emoji="🔄", row=0)
+        else:
+            toggle = discord.ui.Button(label="🦊 Xem Ace 2 (Cửu Vĩ Hồ)", style=discord.ButtonStyle.success, emoji="✨", row=0)
+        toggle.callback = self.on_toggle
+        self.add_item(toggle)
         back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
         back.callback = self.on_back
         self.add_item(back)
@@ -17899,31 +18011,62 @@ class KanaeCardView(discord.ui.View):
         lvl = player.get("level", 1) if player else 1
         owned = player.get("inventory", {}).get("t6", 0) if player else 0
         shards = player.get("shards", {}).get("kanae", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = card["power"] + (ACE_POWER_BUFF if ace else 0)
+        hp = card["hp"] + (ACE_HP_BUFF if ace else 0)
+        spd_base = get_card_speed("t6", 1, evo)
+        spd_team = get_card_speed("t6", lvl, evo)
         embed = discord.Embed(
-            title="🌸 [THẺ ĐẶC BIỆT NHÓM T] #t6 KANAE WASUKO – BOM ANH ĐÀO",
-            description="✨ Mở khóa bằng **10 Kanae Shards** (`/t translate loai_shard:kanae`).",
-            color=0xF472B6
+            title="🦊 [Ace 2 ⭐⭐] #t6 KANAE WASUKO – CỬU VĨ HỒ" if ace else "🌸 [THẺ ĐẶC BIỆT NHÓM T] #t6 KANAE WASUKO – BOM ANH ĐÀO",
+            description=(
+                f"🔥 **Đang xem: ACE 2 ⭐⭐** *(+{ACE_POWER_BUFF} ATK / +{ACE_HP_BUFF} HP)*\n"
+                f"👑 Yêu cầu tiến hóa: **{KANAE_SHARDS_ACE2} Kanae Shards** + **Seiki (#t1) Ace 2** + **Prestige {KANAE_ACE2_PRESTIGE}+** (`/evol t6`)"
+                if ace else
+                "✨ Mở khóa bằng **10 Kanae Shards** (`/t translate loai_shard:kanae`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐ (Cửu Vĩ Hồ)!**"
+            ),
+            color=0xEC4899 if ace else 0xF472B6
         )
-        embed.set_image(url=card["image"])
+        embed.set_image(url=KANAE_EVOL_GIF if ace else card["image"])
         embed.add_field(
             name="⚔️ SỨC MẠNH & CHỈ SỐ:",
-            value=(f"• ⚔️ **ATK:** `{card['power']:,}` | ❤️ **HP:** `{card['hp']:,}`\n"
-                   f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{card['power'] + (lvl - 1) * 15:,}` ATK | `{card['hp'] + (lvl - 1) * 45:,}` HP"),
-            inline=False
-        )
-        embed.add_field(
-            name="🔮 KỸ NĂNG:",
             value=(
-                "🌸 **Dấu Ấn Anh Đào (Passive):** Mỗi lượt đánh thường tích **1 ấn** nội tại, cộng dồn.\n"
-                f"💥 **Bộc Phát Ấn Điểm ({int(KANAE_BURST_CHANCE*100)}%):** Gây **×1.5 sát thương** và thêm "
-                "**1.2x sát thương đánh thường cho mỗi tầng ấn**. Sau khi kích chiêu sẽ **reset ấn** (tối đa **3 lần/trận**)."
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_base:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_team:,}` SPD"
             ),
             inline=False
         )
+        skill_txt = (
+            "🌸 **Dấu Ấn Anh Đào (Passive):** Mỗi lượt đánh thường tích **1 ấn** nội tại, cộng dồn.\n"
+            f"💥 **Bộc Phát Ấn Điểm ({int(KANAE_BURST_CHANCE*100)}%):** Gây **×1.5 sát thương** và thêm "
+            "**1.2x sát thương đánh thường cho mỗi tầng ấn**. Sau khi kích chiêu sẽ **reset ấn** (tối đa **3 lần/trận**)."
+        )
+        if ace:
+            skill_txt += (
+                "\n🦊🔥 **Cửu Vĩ Hồ (Passive Ace 2 — HP < 35%):** Kích hoạt trạng thái Cửu Vĩ: "
+                "tích **2 ấn/lượt**, **+25% SPD**, **+15% ATK**, **+15% kháng sát thương Skill**!"
+            )
+        embed.add_field(name="🔮 KỸ NĂNG:", value=skill_txt, inline=False)
         if player:
-            embed.add_field(name="🎒 TÚI ĐỒ CỦA BẠN:", value=f"• Sở hữu: **{owned}** lá\n• 🌸 Kanae Shards: **{shards}/10**", inline=False)
+            si = is_card_ace2(player, "t1")
+            pr = int(player.get("prestige", 0) or 0)
+            ok = (owned > 0 and shards >= KANAE_SHARDS_ACE2 and si and pr >= KANAE_ACE2_PRESTIGE)
+            badge = "🌟 ĐÃ THỨC TỈNH ACE 2" if is_card_ace2(player, "t6") else (
+                "🟢 Đủ điều kiện! Dùng `/evol id_hoac_ten:t6`" if ok else
+                f"🔴 Chưa đủ (Shard {shards}/{KANAE_SHARDS_ACE2} | Seiki Ace 2: {'✅' if si else '❌'} | Prestige P{pr}/{KANAE_ACE2_PRESTIGE})"
+            )
+            embed.add_field(
+                name="🎒 TÚI ĐỒ CỦA BẠN:",
+                value=f"• Sở hữu: **{owned}** lá\n• 🌸 Kanae Shards: **{shards}**\n• Cảnh giới: **{badge}**",
+                inline=False
+            )
         embed.set_footer(text="Thẻ nhóm T đặc biệt • Hoạt động trong Raid, Battle, PvP, Story")
         return embed
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
 
     async def on_back(self, interaction: discord.Interaction):
         v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
@@ -18885,12 +19028,14 @@ def story_s3_player_turn(pc, rnd, B, logs):
         g(EVOL_CONFIG[9]["skill_gif"])
         logs.append(f"🦇 **[Ace 2] [#09] Flandre** tung **Ripples of 495 Years** (25%)! Xóa sổ **{rip:,} HP (50% HP Meiling)**!")
 
-    # ----- Remilia Ace 2: thụ động +5% Max HP -----
+    # ----- Remilia Ace 2: thụ động +5% Max HP & Hút Máu -----
     if cid == 12 and ace2:
+        _rem_norm = dmg
         bonus = int(B["max_hp"] * 0.05)
         dmg += bonus
+        _, _rem_ls = remilia_ace2_lifesteal(pc, _rem_norm, bonus)
         g(EVOL_CONFIG[12]["skill_gif"])
-        logs.append(f"🩸 **[Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (thụ động): +**{bonus:,} DMG** (3% Máu tối đa)!")
+        logs.append(f"🩸 **[Ace 2] [#12] Remilia** - **Thương Đỏ Gungnir** (thụ động): +**{bonus:,} DMG** (3% Máu tối đa)!{_rem_ls}")
 
     # ----- Reisen Ace 2 -----
     if cid == 21 and ace2 and not fl.get("reisen") and random.random() < 0.25:
@@ -18908,10 +19053,10 @@ def story_s3_player_turn(pc, rnd, B, logs):
 
     # ----- Utsuho Ace 2 -----
     if cid == 13 and ace2 and random.random() < 0.30:
-        dmg = int(dmg * 3.5)
+        dmg = int(dmg * 4.0)
         B["molten"] = 3
         g(EVOL_CONFIG[13]["skill_gif"])
-        logs.append(f"☢️ **[Ace 2] [#13] Utsuho** tung **Nuclear Spell Card** (30%)! ×3.5 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn (2% Máu Tối Đa/turn)!")
+        logs.append(f"☢️ **[Ace 2] [#13] Utsuho** tung **Nuclear Spell Card** (30%)! ×4 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn (2% Máu Tối Đa/turn)!")
 
     # ----- Hong Meiling (thẻ của người chơi) Ace 2 -----
     if cid == 24 and ace2 and not fl.get("meiling") and random.random() < 0.30:
@@ -19411,21 +19556,28 @@ def t7_combat_turn(st: dict, card: dict, target_max_hp: int, target_power: int, 
         st["poison_left"] = left - 1
         logs.append(f"☠️ **{tag}** - **Dịch miên**: độc tố ăn mòn {target_name}, gây **{d:,} DMG** ({int(pct * 100)}% Máu Tối Đa)! *(Còn {left - 1} nhịp độc)*")
 
-    # 2) Bỏng Nhiệt băng (3% máu tối đa, 2 turn)
+    # 2) Bỏng Nhiệt băng (3% máu tối đa, 3 turn) + giảm 15% SPD + giảm 25% ST đánh thường trong lượt bỏng
+    spd_debuff = 0.0
+    atk_debuff = 0.0
     left = st.get("burn_left", 0)
     if left > 0:
         d = max(1, int(target_max_hp * 0.03))
         bonus += d
         st["burn_left"] = left - 1
-        logs.append(f"🔥 **{tag}** - **Nhiệt băng**: {target_name} bị bỏng, mất **{d:,} HP** (3% Máu Tối Đa)! *(Còn {left - 1} turn)*")
-
-    # 3) Giảm 30% tốc độ của địch (Nhiệt băng, 2 turn — bỏ 40% stun)
-    spd_debuff = 0.0
-    left = st.get("noretal_left", 0)
-    if left > 0:
-        st["noretal_left"] = left - 1
-        spd_debuff = 0.30
-        logs.append(f"🧊 **{tag}** - **Nhiệt băng**: {target_name} bị **giảm 30% SPD** trong hiệp này! *(Còn {left - 1} turn)*")
+        st["noretal_left"] = max(0, st.get("noretal_left", left) - 1)
+        spd_debuff = 0.15
+        atk_debuff = 0.25
+        logs.append(
+            f"🔥❄️ **{tag}** - **Nhiệt băng**: {target_name} bị bỏng mất **{d:,} HP** (3% Máu Tối Đa), "
+            f"**giảm 15% SPD** & **giảm 25% ST đánh thường** trong hiệp này! *(Còn {left - 1} turn)*"
+        )
+    else:
+        left_nr = st.get("noretal_left", 0)
+        if left_nr > 0:
+            st["noretal_left"] = left_nr - 1
+            spd_debuff = 0.15
+            atk_debuff = 0.25
+            logs.append(f"🧊 **{tag}** - **Nhiệt băng**: {target_name} bị **giảm 15% SPD** & **-25% ST đánh thường** trong hiệp này! *(Còn {left_nr - 1} turn)*")
 
     # 4) Ảo ảnh hương: 20% địch tự đánh vào mình
     left = st.get("selfhurt_left", 0)
@@ -19466,25 +19618,25 @@ def t7_combat_turn(st: dict, card: dict, target_max_hp: int, target_power: int, 
                     logs.append(f"🌫️ **{tag}** tung **Ảo ảnh hương** (25%)! Làn hương độc khiến {target_name} choáng váng, **20% tự đánh vào mình trong 2 turn**!")
                 elif key == "nb":
                     st["nb_uses"] = st.get("nb_uses", 0) + 1
-                    st["burn_left"] = 2
-                    st["noretal_left"] = 2
+                    st["burn_left"] = 3
+                    st["noretal_left"] = 3
                     mult = 2.0
                     gif = KISAMI_GIF_NHIETBANG
-                    logs.append(f"🔥❄️ **{tag}** tung **Nhiệt băng**! Oxy cháy dữ dội rồi đóng băng đột ngột: **×2.0 DMG**, {target_name} bị bỏng **3% Máu Tối Đa** và **giảm 30% SPD trong 2 turn**!")
+                    logs.append(f"🔥❄️ **{tag}** tung **Nhiệt băng**! Oxy cháy dữ dội rồi đóng băng đột ngột: **×2.0 DMG**, {target_name} bị bỏng **3% Máu Tối Đa**, **giảm 15% SPD** & **giảm 25% ST đánh thường** trong **3 turn**!")
                 else:
                     st["kx_uses"] = st.get("kx_uses", 0) + 1
                     refract = True
                     gif = KISAMI_GIF_KHUCXA
-                    logs.append(f"🌈 **{tag}** tung **Khúc xạ ánh sáng**! Quang học của địch bị đảo lộn: **toàn đội (gồm Kisami) 40% né chiêu địch trong 3 turn** (hết tác dụng nếu Kisami chết)!")
+                    logs.append(f"🌈 **{tag}** tung **Khúc xạ ánh sáng**! Quang học của địch bị đảo lộn: **toàn đội (gồm Kisami) 60% né chiêu địch trong 2 turn** (hết tác dụng nếu Kisami chết)!")
                 break
 
-    # 6) Passive Ace 2: Cộng dồn hóa học (đã dùng cả 2 skill -> đánh thường x1.5)
+    # 6) Passive Ace 2: Cộng dồn hóa học (đã dùng cả 2 skill -> đánh thường x1.75)
     if (is_ace2 and not used and erased != "t7_cumul"
             and st.get("nb_uses", 0) >= 1 and st.get("kx_uses", 0) >= 1):
-        mult = 1.5
-        logs.append(f"⚗️ **{tag}** - **Cộng dồn hóa học**: đòn đánh thường **×1.5 sát thương**!")
+        mult = 1.75
+        logs.append(f"⚗️ **{tag}** - **Cộng dồn hóa học**: đòn đánh thường **×1.75 sát thương**!")
 
-    return {"multiplier": mult, "bonus": bonus, "noretal": noretal, "spd_debuff": spd_debuff, "refract": refract, "gif": gif, "logs": logs}
+    return {"multiplier": mult, "bonus": bonus, "noretal": noretal, "spd_debuff": spd_debuff, "atk_debuff": atk_debuff, "refract": refract, "gif": gif, "logs": logs}
 
 
 def t7_has_reduce(card: dict) -> bool:
@@ -19497,22 +19649,22 @@ def t7_has_reduce(card: dict) -> bool:
     return True
 
 
-def t7_refract_set(cards: list, owner: dict, turns: int = 3):
-    """Khúc xạ ánh sáng: đặt hiệu ứng 40% né cho cả đội (owner = thẻ Kisami)."""
+def t7_refract_set(cards: list, owner: dict, turns: int = 2):
+    """Khúc xạ ánh sáng: đặt hiệu ứng 60% né cho cả đội trong 2 turn (owner = thẻ Kisami)."""
     for k in cards:
         k["t7_refract"] = turns
         k["t7_refract_owner"] = owner
 
 
 def t7_refract_try(card: dict) -> bool:
-    """True nếu thẻ này né được (40%). Tự gỡ hiệu ứng nếu Kisami đã chết."""
+    """True nếu thẻ này né được (60%). Tự gỡ hiệu ứng nếu Kisami đã chết."""
     own = card.get("t7_refract_owner")
     if not own or card.get("t7_refract", 0) <= 0:
         return False
     if own.get("current_hp", 1) <= 0:
         card["t7_refract"] = 0
         return False
-    return random.random() < 0.40
+    return random.random() < 0.60
 
 
 def t7_duel_defend(front: dict, cards: list, incoming: int, base_power: int, attacker_stunned: bool, actions: list) -> int:
@@ -19522,14 +19674,20 @@ def t7_duel_defend(front: dict, cards: list, incoming: int, base_power: int, att
         for k in cards:
             if k.get("t7_refract", 0) > 0:
                 k["t7_refract"] -= 1
+        atk_deb = float(front.pop("t7_enemy_atk_debuff", 0.0) or 0.0)
         if attacker_stunned or incoming <= 0:
             return incoming
+        is_skill_atk = (incoming != base_power)
         if dodge:
-            actions.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{front['name']}** né hoàn toàn đòn của địch (40%)!")
+            actions.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{front['name']}** né hoàn toàn đòn của địch (60%)!")
             return 0
-        if t7_has_reduce(front) and incoming != base_power:
+        if atk_deb > 0 and (not is_skill_atk):
+            new = max(1, int(incoming * (1.0 - atk_deb)))
+            actions.append(f"🔥❄️ **[#t7] Kisami - Nhiệt băng**: địch đang bị bỏng, giảm **{int(atk_deb*100)}% sát thương đánh thường** ({incoming:,} ➜ {new:,} DMG)!")
+            incoming = new
+        if t7_has_reduce(front) and is_skill_atk:
             new = int(incoming * (1.0 - KISAMI_SKILL_REDUCE))
-            actions.append(f"🧪 **[#t7] Kisami - Dịch ma thuật**: giảm 10% sát thương từ chiêu địch ({incoming:,} ➜ {new:,} DMG)!")
+            actions.append(f"🧪 **[#t7] Kisami - Dịch ma thuật**: giảm {int(KISAMI_SKILL_REDUCE*100)}% sát thương từ chiêu địch ({incoming:,} ➜ {new:,} DMG)!")
             return new
     except Exception as e:
         print(f"[T7] lỗi duel_defend: {e}", flush=True)
@@ -19573,7 +19731,13 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
             boss_stunned = True
         if r["refract"]:
             for c2 in active:
-                t7_refract_set(c2.get("team_cards", []), ac, 3)
+                t7_refract_set(c2.get("team_cards", []), ac, 2)
+        if r.get("atk_debuff", 0) > 0:
+            for c2 in active:
+                cards2 = c2.get("team_cards", [])
+                i2 = c2.get("current_card_index", 0)
+                if i2 < len(cards2):
+                    cards2[i2]["t7_boss_atk_debuff"] = r["atk_debuff"]
         if r["gif"] and not turn_image:
             turn_image = r["gif"]
         if r["logs"]:
@@ -19591,7 +19755,7 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
 
 
 def _t7_raid_after_boss_core(active, boss_log) -> str:
-    """Gọi SAU khi Boss ra đòn: áp dụng né 40% (Khúc xạ) và giảm 10% sát thương chiêu (Dịch ma thuật)."""
+    """Gọi SAU khi Boss ra đòn: áp dụng né 60% (Khúc xạ), giảm 25% ST đánh thường (Nhiệt băng) và giảm 20% ST chiêu (Dịch ma thuật)."""
     extra = []
     try:
         txt = str(boss_log or "")
@@ -19603,6 +19767,7 @@ def _t7_raid_after_boss_core(active, boss_log) -> str:
                 continue
             ac = cards[idx]
             mark = ac.pop("t7_hp_mark", None)
+            atk_deb = float(ac.pop("t7_boss_atk_debuff", 0.0) or 0.0)
             if mark is None:
                 continue
             lost = mark - ac.get("current_hp", mark)
@@ -19610,12 +19775,17 @@ def _t7_raid_after_boss_core(active, boss_log) -> str:
                 continue
             if t7_refract_try(ac):
                 ac["current_hp"] = max(ac["current_hp"], mark)
-                extra.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{ac['name']}** ({c['username']}) né hoàn toàn đòn của Boss (40%)!")
+                extra.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{ac['name']}** ({c['username']}) né hoàn toàn đòn của Boss (60%)!")
+            elif (not is_skill) and atk_deb > 0:
+                refund = int(lost * atk_deb)
+                if refund > 0:
+                    ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + refund)
+                    extra.append(f"🔥❄️ **[#t7] Kisami - Nhiệt băng** ({c['username']}): Boss đang bị bỏng, giảm **{int(atk_deb*100)}% ST đánh thường** (hoàn **{refund:,} HP**)!")
             elif is_skill and t7_has_reduce(ac):
                 refund = int(lost * KISAMI_SKILL_REDUCE)
                 if refund > 0:
                     ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + refund)
-                    extra.append(f"🧪 **[#t7] Kisami - Dịch ma thuật** ({c['username']}): giảm 10% sát thương chiêu Boss (hoàn **{refund:,} HP**)!")
+                    extra.append(f"🧪 **[#t7] Kisami - Dịch ma thuật** ({c['username']}): giảm {int(KISAMI_SKILL_REDUCE*100)}% sát thương chiêu Boss (hoàn **{refund:,} HP**)!")
         for c in active:
             for k in c.get("team_cards", []):
                 if k.get("t7_refract", 0) > 0:
@@ -19645,7 +19815,13 @@ def t7_jt_attack(c, ac, dmg, B, notes):
         active = B.get("active", [])
         if r["refract"]:
             for c2 in active:
-                t7_refract_set(c2.get("team_cards", []), ac, 3)
+                t7_refract_set(c2.get("team_cards", []), ac, 2)
+        if r.get("atk_debuff", 0) > 0:
+            for c2 in active:
+                cards2 = c2.get("team_cards", [])
+                i2 = c2.get("current_card_index", 0)
+                if i2 < len(cards2):
+                    cards2[i2]["t7_boss_atk_debuff"] = r["atk_debuff"]
         if r["gif"] and not B.get("gif"):
             B["gif"] = r["gif"]
         notes.extend(f"({c['username']}) {l}" for l in r["logs"])
@@ -19662,7 +19838,7 @@ def t7_jt_attack(c, ac, dmg, B, notes):
 
 
 def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
-    """Story (Rumia/Cirno/Meiling). Trả về (card_dmg, guard_miễn_thương, boss_bị_stun, gif)."""
+    """Story (Rumia/Cirno/Meiling/Letty/Chen). Trả về (card_dmg, guard_miễn_thương, boss_bị_stun, gif)."""
     card_dmg = eq_fenrir_story(pc, card_dmg, boss_hp, boss_max_hp, logs)
     stun, gif = False, None
     try:
@@ -19671,8 +19847,10 @@ def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None
             card_dmg = int(card_dmg * r["multiplier"]) + r["bonus"]
             if r["noretal"]:
                 stun = True
+            if r.get("atk_debuff", 0) > 0:
+                pc["t7_story_atk_debuff"] = r["atk_debuff"]
             if r["refract"] and team is not None:
-                t7_refract_set(team, pc, 3)
+                t7_refract_set(team, pc, 2)
             gif = r["gif"]
             logs.extend(r["logs"])
         if team is not None:
@@ -19682,7 +19860,7 @@ def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None
                     k["t7_refract"] -= 1
             if dodge:
                 guard = True
-                logs.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{pc['name']}** né hoàn toàn đòn phản công (40%)!")
+                logs.append(f"🌈 **[Ace 2] [#t7] Kisami - Khúc xạ ánh sáng**: **{pc['name']}** né hoàn toàn đòn phản công (60%)!")
     except Exception as e:
         print(f"[T7] lỗi story_apply: {e}", flush=True)
     return card_dmg, guard, stun, gif
@@ -19720,9 +19898,10 @@ def execute_kisami_ace2(player):
         title="🌟 TIẾN HÓA THÀNH CÔNG: [#t7] KISAMI MIKAWA - ACE 2 ⭐⭐!",
         description=(
             "⚗️ **HÓA HỌC THỨC TỈNH - BỘ KỸ NĂNG ACE 2:**\n\n"
-            "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đòn đánh thường **×1.5 sát thương**.\n"
-            "🔥❄️ **Nhiệt băng:** **×2.0 DMG**, địch bị bỏng **3% Máu Tối Đa** và **giảm 30% SPD** (2 turn).\n"
-            "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) **40% né chiêu địch trong 3 turn**, hết tác dụng nếu Kisami chết.\n\n"
+            "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đòn đánh thường **×1.75 sát thương**.\n"
+            "🧪 **Dịch ma thuật (Passive):** Giảm **20%** sát thương nhận từ các chiêu.\n"
+            "🔥❄️ **Nhiệt băng:** **×2.0 DMG**, địch bỏng **3% Máu Tối Đa**, **giảm 15% SPD** & **-25% ST đánh thường** trong **3 turn**.\n"
+            "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) **60% né chiêu địch trong 2 turn**, hết tác dụng nếu Kisami chết.\n\n"
             f"📉 **Chi phí:** {KISAMI_SHARDS_ACE2} Kisami Shards (còn `{shards['kisami']}`)\n"
             "💪 **Buff Ace 2:** +300 ATK & +300 HP vĩnh viễn!"
         ),
@@ -19777,14 +19956,14 @@ class KisamiCardView(discord.ui.View):
         )
         if ace:
             skills = (
-                "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đánh thường ×1.5 sát thương.\n"
-                "🧪 **Dịch ma thuật (Passive):** Giảm 10% sát thương nhận từ các chiêu." + ("" if KISAMI_ACE2_KEEP_REDUCTION else " *(không áp dụng ở Ace 2)*") + "\n"
-                "🔥❄️ **Nhiệt băng:** ×2.0 DMG, địch bỏng 3% Máu Tối Đa + giảm 30% SPD (2 turn).\n"
-                "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) 40% né chiêu địch trong 3 turn, hết tác dụng nếu Kisami chết."
+                "⚗️ **Cộng dồn hóa học (Passive):** Sau khi kích hoạt được cả 2 skill, đánh thường ×1.75 sát thương.\n"
+                "🧪 **Dịch ma thuật (Passive):** Giảm 20% sát thương nhận từ các chiêu." + ("" if KISAMI_ACE2_KEEP_REDUCTION else " *(không áp dụng ở Ace 2)*") + "\n"
+                "🔥❄️ **Nhiệt băng:** ×2.0 DMG, địch bỏng 3% Máu Tối Đa + giảm 15% SPD & -25% ST đánh thường (3 turn).\n"
+                "🌈 **Khúc xạ ánh sáng:** Toàn đội (gồm Kisami) 60% né chiêu địch trong 2 turn, hết tác dụng nếu Kisami chết."
             )
         else:
             skills = (
-                "🧪 **Dịch ma thuật (Passive):** Giảm 10% sát thương nhận phải từ các chiêu (skills).\n"
+                "🧪 **Dịch ma thuật (Passive):** Giảm 20% sát thương nhận phải từ các chiêu (skills).\n"
                 "☠️ **Dịch miên (30%):** 1x DMG + độc 3 lượt (6% / 10% / 5% Máu Tối Đa). 1 lần/trận, độc dừng nếu Kisami bị hạ.\n"
                 "🌫️ **Ảo ảnh hương (25%):** Địch choáng váng, 20% tự đánh vào mình trong 2 turn."
             )
@@ -30113,7 +30292,7 @@ KJ_SW = {
         {"n": "⸮⸮⸮ : Last Word !", "ch": .25, "m": 3.5, "t": "one", "stun_one": 1}]},
     "9": {"s2": [{"n": "Ripples of 495 Years", "ch": .25, "m": 0, "t": "one", "pct_cur": .50}]},
     "12": {"p2": {"extra": .03}},
-    "13": {"s2": [{"n": "Nuclear Spell Card", "ch": .30, "m": 3.5, "t": "one", "burn": (3, .02)}]},
+    "13": {"s2": [{"n": "Nuclear Spell Card", "ch": .30, "m": 4.0, "t": "one", "burn": (3, .02)}]},
     "15": {"s2": [{"n": "Vô Tưởng Chuyển Sinh", "ch": .40, "m": 1.0, "t": "one", "guard": ("invul", 1, 0, 0)}]},
     "17": {"s2": [{"n": "Triệu Hoán Vong Cốt", "ch": .35, "m": .8, "t": "all", "guard": ("invul", 1, 0, 0)}]},
     "18": {"s2": [{"n": "Thời Gian Đóng Băng", "ch": .40, "m": 1.0, "t": "all", "stun_all": 1}]},
@@ -37129,20 +37308,9 @@ async def handle_story_t7(ctx_or_interaction):
     st     = _t7_state(player)
     name   = user.display_name
 
-    # ==== ĐÃ XONG HOÀN TOÀN STAGE 1 ====
+    # ==== ĐÃ XONG STAGE 1 -> CHUYỂN SANG STAGE 2 (MAYOHIGA - CHEN) ====
     if st["T7_s1_letty_completed"]:
-        e = discord.Embed(
-            title=f"🌨️ {T7_STAGE_LABEL}: KẾT THÚC",
-            description=(
-                f"Một phần mùa đông đã dịu lại, tuy nhiên phía trước vẫn còn dài.\n\n"
-                f"{EX_PLAYER} **{name}** cảm nhận mình vừa học thêm điều gì đó mới... "
-                f"cụ thể là **một phép thuật mới**?\n\n"
-                "📌 **Stage 2 của Touhou 7 sẽ sớm cập bến trong bản cập nhật kế tiếp!**"
-            ),
-            color=0x93C5FD
-        )
-        e.set_thumbnail(url=CARDS_DATA[32]["image"])
-        await _s3_send(ctx_or_interaction, embed=e)
+        await handle_story_t7_s2(ctx_or_interaction)
         return
 
     # ==== BƯỚC 6: Màn boss Letty ====
@@ -37693,7 +37861,7 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
         fateria_slow = True
         spd_notes.append("❄️ **[Ice spear - #t4 Fateria]** Giáo băng làm chậm Boss **-25% SPD** (60%) trong hiệp này!")
 
-    # 2) Kiểm tra Kisami Nhiệt băng (-30% SPD đang duy trì) & Patchouli (-15% vĩnh viễn)
+    # 2) Kiểm tra Kisami Nhiệt băng (-15% SPD đang duy trì) & Patchouli (-15% vĩnh viễn)
     kisami_slow = bool(ctx.get("kisami_slow_rnd") == rnd)
     if not kisami_slow:
         for c in (active or []):
@@ -37736,8 +37904,8 @@ def _raid_turn_order(active, boss_type, boss_name, phase, rnd, L=None, B=None):
             total_debuff += 0.25
             mod_parts.append("Fateria -25%")
         if kisami_slow:
-            total_debuff += 0.30
-            mod_parts.append("Kisami -30%")
+            total_debuff += 0.15
+            mod_parts.append("Kisami -15%")
 
     kj_swap = bool(boss_type == "kenjaku" and phase == 2)
     boss_spd = get_effective_boss_speed(boss_type, phase, total_debuff, kenjaku_swap=kj_swap, buff_pct=boss_buff_pct)
@@ -41813,17 +41981,63 @@ def _view_get_story_info(player: dict) -> dict:
     stage = int(st.get("current_stage", 0) or 0)
     u_lvl = calculate_level_from_xp(player.get("xp", 0), player.get("prestige", 0))
 
-    # Touhou 7 - Stage 1 (sau khi hoàn thành Extra Stage)
+    # Touhou 7 - Stage 1 & Stage 2 (sau khi hoàn thành Extra Stage)
     if st.get("EX_completed") and st.get("EX_choice") != "hesitate":
         thumb = CARDS_DATA.get(32, {}).get("image")
-        if st.get("T7_s1_letty_completed"):
+        thumb_s2 = CARDS_DATA.get(33, {}).get("image") or thumb
+        if st.get("T7S2_completed"):
             return {
-                "short": "Touhou 7 • Hoàn tất Stage 1",
-                "chapter_title": "🌨️ Touhou 7 - Stage 1: Đông Dài (Đã hoàn thành)",
-                "detail": "✅ Đã hạ gục **Cirno** & **Letty Whiterock**, hoàn tất toàn bộ nội dung cốt truyện hiện có!\n📌 Chờ cập nhật **Touhou 7 - Stage 2** trong bản tới.",
+                "short": "Touhou 7 • Hoàn tất Stage 2",
+                "chapter_title": "🐱 Touhou 7 - Stage 2: Làng Mayohiga (Đã hoàn thành)",
+                "detail": "✅ Đã vượt qua bão tuyết, hạ gục **Chen** tại Mayohiga và hoàn tất toàn bộ cốt truyện hiện có!\n📌 Chờ cập nhật **Touhou 7 - Stage 3** trong bản tới.",
+                "stage_idx": 10,
+                "extra_hesitated": False,
+                "thumb": thumb_s2,
+            }
+        if st.get("T7S2_chen_boss_done"):
+            return {
+                "short": "Touhou 7 • Stage 2 (Hậu chiến Chen)",
+                "chapter_title": "🐱 Touhou 7 - Stage 2: Tra Khảo Chen",
+                "detail": "🪢 Đã hạ gục **Chen**! Gõ `/story` để xem đoạn kết Stage 2 và nhận **×1.5 XP + 10,000 Xu**!",
                 "stage_idx": 9,
                 "extra_hesitated": False,
-                "thumb": thumb,
+                "thumb": thumb_s2,
+            }
+        if st.get("T7S2_chen_met"):
+            return {
+                "short": "Touhou 7 • Stage 2 (Boss Chen)",
+                "chapter_title": "🐱 Touhou 7 - Stage 2: Đối Đầu Boss Chen",
+                "detail": "⚔️ Đã chạm trán **Chen** tại làng Mayohiga — sẵn sàng vào trận Live Raid (giới hạn Lv.60)!",
+                "stage_idx": 9,
+                "extra_hesitated": False,
+                "thumb": thumb_s2,
+            }
+        if st.get("T7S2_quiz_passed"):
+            return {
+                "short": "Touhou 7 • Stage 2 (Làng Mayohiga)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 2: Lạc Vào Mayohiga",
+                "detail": "🔥 Nhờ Mini Hakkero đã qua cơn lạnh — gõ `/story` để tiến vào làng **Mayohiga**!",
+                "stage_idx": 9,
+                "extra_hesitated": False,
+                "thumb": thumb_s2,
+            }
+        if st.get("T7S2_blizzard_seen"):
+            return {
+                "short": "Touhou 7 • Stage 2 (Bão Tuyết)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 2: Vượt Bão Tuyết",
+                "detail": "🥶 Cơn bão tuyết ngày càng dữ dội — gõ `/story` để chọn món đồ Marisa mang theo!",
+                "stage_idx": 9,
+                "extra_hesitated": False,
+                "thumb": thumb_s2,
+            }
+        if st.get("T7_s1_letty_completed"):
+            return {
+                "short": "Touhou 7 • Stage 2 (Mở khóa)",
+                "chapter_title": "🌨️ Touhou 7 - Stage 2: Vượt Cơn Bão Tuyết",
+                "detail": "✅ Đã hoàn tất Stage 1! Gõ `/story` để bắt đầu **Touhou 7 - Stage 2 (Mayohiga)**!",
+                "stage_idx": 9,
+                "extra_hesitated": False,
+                "thumb": thumb_s2,
             }
         if st.get("T7_story2_seen") and not st.get("T7_letty_boss_done"):
             return {
@@ -47905,19 +48119,906 @@ async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
 # ===================== HẾT KHỐI BOSS DEMONBEAST MARY SUE =====================
 
 # ==============================================================================
-# [PROTECTION] CHỐNG SPAM PREFIX & BẮT LỖI HTTP 429 RATE LIMIT TOÀN CỤC
+# [STORY UPDATE] TOUHOU 7 - STAGE 2: BÃO TUYẾT, LÀNG MAYOHIGA & BOSS CHEN
+# ==============================================================================
+T7S2_STAGE_LABEL       = "Touhou 7 - Stage 2 (Mayohiga)"
+T7S2_CHEN_EMOJI        = "<:chenheh:1582324061755809903>"
+T7S2_CHEN_BOSS_HP      = 50000
+T7S2_CHEN_BOSS_ATK     = 6000
+T7S2_CHEN_BOSS_SPD     = 550
+T7S2_LEVEL_CAP         = 60
+T7S2_CHEN_SKILL_CHANCE = 0.30
+T7S2_CHEN_WIN_CARDS    = 40
+T7S2_CHEN_WIN_XP_MULT  = 1.5
+T7S2_OUTRO_XP_MULT     = 1.5
+T7S2_OUTRO_XU          = 10000
+
+
+def _t7s2_state(player: dict) -> dict:
+    st = _t7_state(player)
+    for k, v in (
+        ("T7S2_blizzard_seen", False),
+        ("T7S2_quiz_passed",   False),
+        ("T7S2_chen_met",      False),
+        ("T7S2_chen_boss_done", False),
+        ("T7S2_completed",     False),
+    ):
+        st.setdefault(k, v)
+    return st
+
+
+def _t7s2_fix(line: str) -> str:
+    """Đổi tên mặc định Meiling trong log story_s3_player_turn thành Chen (giữ nguyên thẻ #27 Hong Meiling)."""
+    s = str(line)
+    s = s.replace("kỹ năng **Rainbow Taijiquan** của", "toàn bộ kỹ năng của")
+    s = s.replace("#27] Hong Meiling", "§§A§§").replace("#27 Hong Meiling", "§§B§§")
+    s = s.replace("Hong Meiling", "Chen").replace("Meiling", "Chen")
+    return s.replace("§§A§§", "#27] Hong Meiling").replace("§§B§§", "#27 Hong Meiling")
+
+
+def _t7s2_build_team(player: dict, lvl_cap: int = T7S2_LEVEL_CAP):
+    """Xây đội hình Stage 2 với giới hạn cấp tối đa Lv.60 (tự ép xuống Lv.60 nếu cao hơn)."""
+    team_cids = [cid for cid in player.get("team", [])
+                 if cid in CARDS_DATA and not is_card_locked(player, cid)]
+    if len(team_cids) < 3:
+        owned = get_owned_card_ids(player)
+        owned.sort(key=lambda c: CARDS_DATA[c]["power"], reverse=True)
+        for cid in owned:
+            if cid not in team_cids:
+                team_cids.append(cid)
+            if len(team_cids) >= 3:
+                break
+        player["team"] = team_cids
+        save_player(player)
+    raw_lvl = int(player.get("level", 1) or 1)
+    eff_lvl = min(raw_lvl, lvl_cap)
+    p_pwr = get_level_atk_buff(eff_lvl)
+    p_hp  = get_level_hp_buff(eff_lvl)
+    cards = []
+    for cid in team_cids[:3]:
+        c   = CARDS_DATA[cid]
+        ace = is_card_ace2(player, cid)
+        cp  = c["power"] + p_pwr + (ACE_POWER_BUFF if ace else 0)
+        ch  = c["hp"]    + p_hp  + (ACE_HP_BUFF    if ace else 0)
+        cards.append({
+            "cid": cid,
+            "name": (f"[Ace 2 ⭐⭐] #{disp_id(c['id'])} {c['name']}" if ace
+                     else f"{format_card_id(c['id'])} {c['name']}"),
+            "power": cp, "max_hp": ch, "current_hp": ch, "is_ace2": ace,
+        })
+    apply_sakuya_ace3_to_cards(player, cards)
+    return cards, eff_lvl
+
+
+class StoryT7S2QuizView(discord.ui.View):
+    """Màn chọn món đồ của Marisa trong bão tuyết — xáo trộn vị trí ngẫu nhiên mỗi lần gọi/làm lại."""
+    def __init__(self, user, player):
+        super().__init__(timeout=180)
+        self.user = user
+        self.player = player
+        self.answered = False
+        choices = [
+            ("hakkero", "Mini Hakkero", "🔥"),
+            ("frog",    "Frozen frog?", "🐸"),
+            ("stone",   "The stone",    "🪨"),
+        ]
+        random.shuffle(choices)
+        self.order = [c[0] for c in choices]
+        for idx, (key, label, emo) in enumerate(choices, 1):
+            btn = discord.ui.Button(
+                label=f"{idx}. {label}",
+                emoji=emo,
+                style=discord.ButtonStyle.primary,
+                row=0,
+            )
+            btn.callback = self._make_cb(key)
+            self.add_item(btn)
+
+    def _make_cb(self, key: str):
+        async def _cb(interaction: discord.Interaction):
+            if interaction.user.id != self.user.id:
+                await interaction.response.send_message("❌ Không phải cốt truyện của bạn!", ephemeral=True)
+                return
+            if self.answered:
+                await interaction.response.send_message("⚠️ Bạn đã chọn xong câu hỏi này rồi!", ephemeral=True)
+                return
+            self.answered = True
+            for it in self.children:
+                it.disabled = True
+            player = get_player(self.user.id, self.user.display_name)
+            st = _t7s2_state(player)
+            name = self.user.display_name
+
+            if key == "hakkero":
+                st["T7S2_quiz_passed"] = True
+                save_player(player)
+                e = discord.Embed(
+                    title=f"🔥 {T7S2_STAGE_LABEL}: MINI HAKKERO!",
+                    description=(
+                        f"{EX_MARISA} **Marisa** dúi chiếc **Mini Hakkero** vào tay **{name}**.\n\n"
+                        f"✨ Sức nóng từ lò bát quái đã khiến **{name}** đỡ run vài phần!\n\n"
+                        "👉 **Gõ `/story` để tiếp tục!**"
+                    ),
+                    color=0x10B981,
+                )
+                e.set_thumbnail(url=CARDS_DATA.get(19, {}).get("image", ""))
+                await interaction.response.edit_message(embed=e, view=self)
+            elif key == "frog":
+                e = discord.Embed(
+                    title=f"💀 GAME OVER — {T7S2_STAGE_LABEL}",
+                    description=(
+                        f"{EX_MARISA} **Marisa** lôi ra một con **Frozen frog?** đưa cho **{name}**...\n\n"
+                        f"🥶 Ngay khi chạm vào **{name}**, cậu ta bị đóng băng cứng ngắc và rơi thẳng xuống phía dưới!\n"
+                        f"{EX_REIMU} **Reimu** lập tức táng 1 phát mạnh vào đầu Marisa!\n\n"
+                        "🔄 **OVER! Gõ `/story` để làm lại** *(câu hỏi sẽ tự xáo trộn lại vị trí đáp án)*!"
+                    ),
+                    color=0xEF4444,
+                )
+                await interaction.response.edit_message(embed=e, view=self)
+            else:
+                e = discord.Embed(
+                    title=f"💀 GAME OVER — {T7S2_STAGE_LABEL}",
+                    description=(
+                        f"{EX_MARISA} **Marisa** vung tay ném luôn cục đá **The stone** về phía **{name}**...\n\n"
+                        f"💥 Cục đá va thẳng vào đầu khiến **{name}** choáng váng rơi thẳng xuống dưới!\n"
+                        f"{EX_REIMU} **Reimu** lập tức táng 1 phát mạnh vào đầu Marisa!\n\n"
+                        "🔄 **OVER! Gõ `/story` để làm lại** *(câu hỏi sẽ tự xáo trộn lại vị trí đáp án)*!"
+                    ),
+                    color=0xEF4444,
+                )
+                await interaction.response.edit_message(embed=e, view=self)
+        return _cb
+
+
+class StoryT7S2ChenBattleView(discord.ui.View):
+    def __init__(self, user, player):
+        super().__init__(timeout=180)
+        self.user = user
+        self.player = player
+        self.started = False
+
+    @discord.ui.button(label="⚔️ CHIẾN ĐẤU VỚI CHEN (LIVE RAID)", style=discord.ButtonStyle.danger, emoji="🐱")
+    async def start_btn(self, interaction: discord.Interaction, button: discord.ui.Button):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Không phải cốt truyện của bạn!", ephemeral=True)
+            return
+        if self.started:
+            return
+        self.started = True
+        button.disabled = True
+        await interaction.response.edit_message(view=self)
+        await run_story_t7_s2_chen_battle(interaction.channel, self.user, get_player(self.user.id, self.user.display_name))
+
+
+async def run_story_t7_s2_chen_battle(channel, user, player):
+    """Live Raid Boss Chen (Touhou 7 Stage 2): 50k HP, 6k ATK, 550 SPD, Lv Cap 60, skill Idaten không giới hạn."""
+    st = _t7s2_state(player)
+    player_cards, eff_lvl = _t7s2_build_team(player, T7S2_LEVEL_CAP)
+    boss_img = CARDS_DATA.get(33, {}).get("image", "")
+    boss_name = "Chen"
+
+    B = {
+        "hp": T7S2_CHEN_BOSS_HP,
+        "max_hp": T7S2_CHEN_BOSS_HP,
+        "power": T7S2_CHEN_BOSS_ATK,
+        "team": player_cards,
+        "mind": 0,
+        "freeze": 0,
+        "ice": 0,
+        "molten": 0,
+        "chen_spd_buff_turns": 0,
+        "stun": False,
+        "erased": False,
+        "lock": False,
+        "sealed": False,
+        "true_accum": 0,
+        "true_cap": int(T7S2_CHEN_BOSS_HP * 0.5),
+    }
+
+    lvl_cap_note = (
+        f"*(Đã tự điều chỉnh cấp từ Lv.{player.get('level', 1)} xuống giới hạn **Lv.{eff_lvl}**)*"
+        if int(player.get("level", 1) or 1) > T7S2_LEVEL_CAP
+        else f"*(Cấp chiến đấu: **Lv.{eff_lvl}** / giới hạn tối đa Lv.{T7S2_LEVEL_CAP})*"
+    )
+    e0 = discord.Embed(
+        title=f"🐱 LIVE RAID {T7S2_STAGE_LABEL}: BOSS CHEN!",
+        description=(
+            f"{T7S2_CHEN_EMOJI} **Chen:** *\"Eh?! Ngươi dám lao thẳng vào ta à?! Meo!!\"*\n\n"
+            f"❤️ Máu Chen: `{get_hp_bar(B['hp'], B['max_hp'])}` **{B['hp']:,}/{B['max_hp']:,} HP**\n"
+            f"⚔️ ATK: **{T7S2_CHEN_BOSS_ATK:,}** | ⚡ SPD: **{T7S2_CHEN_BOSS_SPD:,}**\n"
+            f"🐾 **Flight Sign \"Idaten\" (30%, không giới hạn):** Gây ngẫu nhiên **2–3 lần** sát thương đánh thường & tăng **+25% SPD** trong 2 lượt!\n"
+            f"⚖️ {lvl_cap_note}\n\n"
+            "⚔️ Trận chiến đang bắt đầu..."
+        ),
+        color=0xF97316,
+    )
+    if boss_img:
+        e0.set_image(url=boss_img)
+    msg = await channel.send(embed=e0)
+    await asyncio.sleep(2.0)
+
+    p_idx = 0
+    rounds = 0
+    while p_idx < len(player_cards) and B["hp"] > 0 and rounds < 45:
+        rounds += 1
+        pc = player_cards[p_idx]
+        logs = []
+        turn_gif = None
+
+        # Tính SPD Boss Chen (có thể tăng +25% từ Idaten, hoặc bị giảm bởi Freeze/Kisami/t12)
+        chen_spd_mult = 1.25 if B["chen_spd_buff_turns"] > 0 else 1.0
+        boss_slow = 0.0
+        if B["freeze"] > 0:
+            boss_slow += 0.25
+        if pc.get("t7_state", {}).get("noretal_left", 0) > 0:
+            boss_slow += 0.15
+        boss_spd = max(1, int(round(T7S2_CHEN_BOSS_SPD * chen_spd_mult * max(0.10, 1.0 - boss_slow))))
+        pc_spd = get_effective_card_speed(pc, eff_lvl)
+
+        if B["chen_spd_buff_turns"] > 0:
+            B["chen_spd_buff_turns"] -= 1
+            logs.append(f"💨 **Chen** duy trì tốc độ **Idaten (+25% SPD ➜ {boss_spd:,} SPD)**!")
+
+        # Hiệu ứng đốt / ảo giác / đóng băng đầu hiệp lên Boss Chen
+        if B["molten"] > 0:
+            bd = max(1, int(B["max_hp"] * 0.02))
+            B["hp"] = max(0, B["hp"] - bd)
+            B["molten"] -= 1
+            logs.append(f"🌋 **Mặt Đất Nung Chảy:** Chen bị bỏng mất **{bd:,} HP**!")
+        if B["hp"] <= 0:
+            pass
+        else:
+            boss_self_hurt = False
+            if B["mind"] > 0:
+                B["mind"] -= 1
+                if random.random() < 0.20:
+                    boss_self_hurt = True
+                    B["hp"] = max(0, B["hp"] - B["power"])
+                    logs.append(f"🌀 **Ảo Giác Tâm Trí:** Chen tự vồ trúng mình mất **{B['power']:,} HP**!")
+
+            if B["freeze"] > 0:
+                B["freeze"] -= 1
+                logs.append(f"❄️ **Perfect Freeze:** Chen bị giảm 25% SPD! *(Còn {B['freeze']} turn)*")
+
+            player_first = (pc_spd >= boss_spd)
+            logs.append(f"⚡ **Thứ tự tốc độ:** {pc['name']} (`{pc_spd:,} SPD`) {'⏩ đánh trước' if player_first else '⏪ đánh sau'} Chen (`{boss_spd:,} SPD`)")
+
+            boss_stunned = False
+            B["stun"] = False
+            pc["_invul"] = False
+            pc["_pguard"] = False
+
+            def _do_player_phase():
+                nonlocal turn_gif, boss_stunned
+                if pc["current_hp"] <= 0 or B["hp"] <= 0:
+                    return
+                raw_logs = []
+                dmg, out = story_s3_player_turn(pc, rounds, B, raw_logs)
+                for l in raw_logs:
+                    logs.append(_t7s2_fix(l))
+                pc["_invul"] = bool(out.get("invul", False))
+                pc["_pguard"] = bool(out.get("pguard", False))
+                if B.get("stun"):
+                    boss_stunned = True
+                if out.get("gif") and not turn_gif:
+                    turn_gif = out["gif"]
+                B["hp"] = max(0, B["hp"] - dmg)
+                logs.append(f"⚔️ **{pc['name']}** tấn công **Chen** gây **{dmg:,} DMG**!")
+
+            def _do_boss_phase():
+                nonlocal turn_gif, p_idx
+                if B["hp"] <= 0 or pc["current_hp"] <= 0:
+                    return
+                if boss_stunned or boss_self_hurt:
+                    if boss_stunned:
+                        logs.append(f"💫 **Chen** bị choáng/khống chế, mất lượt phản công!")
+                    return
+                used_skill = False
+                if random.random() < T7S2_CHEN_SKILL_CHANCE:
+                    used_skill = True
+                    hits = random.randint(2, 3)
+                    boss_dmg = T7S2_CHEN_BOSS_ATK * hits
+                    B["chen_spd_buff_turns"] = 2
+                    turn_gif = CHEN_SKILL_GIF
+                    logs.append(
+                        f"🐱💨 **[KỸ NĂNG BOSS] Chen** tung **Flight Sign \"Idaten\"** (30%)! "
+                        f"Lao xé gió tung **{hits} đòn đánh liên hoàn** (**{boss_dmg:,} DMG**) và tăng **+25% SPD** trong 2 lượt!"
+                    )
+                else:
+                    boss_dmg = T7S2_CHEN_BOSS_ATK
+                _, turn_gif = _t7_boss_counter(pc, boss_dmg, used_skill, 0, logs, turn_gif, B, boss_name, rounds)
+                if pc["current_hp"] <= 0:
+                    logs.append(f"💥 **{pc['name']}** đã gục ngã!")
+                    p_idx += 1
+                    if p_idx < len(player_cards):
+                        logs.append(f"🔄 Đẩy **{player_cards[p_idx]['name']}** lên tiền tuyến!")
+
+            if player_first:
+                _do_player_phase()
+                _do_boss_phase()
+            else:
+                _do_boss_phase()
+                if p_idx < len(player_cards) and player_cards[p_idx] is pc and pc["current_hp"] > 0:
+                    _do_player_phase()
+
+        r_embed = discord.Embed(
+            title=f"⚔️ HIỆP {rounds} - LIVE RAID BOSS CHEN ({T7S2_STAGE_LABEL})",
+            description=(
+                f"❤️ Máu Chen: `{get_hp_bar(B['hp'], B['max_hp'])}` **{B['hp']:,}/{B['max_hp']:,} HP** | ⚡ SPD: **{boss_spd:,}**\n\n"
+                + "\n".join(logs)
+            )[:4000],
+            color=0xF97316 if B["hp"] > 0 else 0x10B981,
+        )
+        if turn_gif:
+            r_embed.set_image(url=turn_gif)
+        elif boss_img:
+            r_embed.set_thumbnail(url=boss_img)
+        try:
+            await msg.edit(embed=r_embed)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(2.5)
+
+    if B["hp"] <= 0:
+        inv = player.setdefault("inventory", {})
+        inv["33"] = inv.get("33", 0) + T7S2_CHEN_WIN_CARDS
+        if 33 not in player.get("unlocked_cards", []):
+            player.setdefault("unlocked_cards", []).append(33)
+        old_lvl = player.get("level", 1)
+        gain, xp_in, needed = _S4_grant_xp(player, T7S2_CHEN_WIN_XP_MULT)
+        st["T7S2_chen_boss_done"] = True
+        save_player(player)
+        new_lvl = calculate_level_from_xp(player["xp"], player.get("prestige", 0))
+        lvl_txt = f"\n🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        embed_win = discord.Embed(
+            title=f"🎉 CHIẾN THẮNG BOSS CHEN — {T7S2_STAGE_LABEL}!",
+            description=(
+                f"{T7S2_CHEN_EMOJI} **Chen:** *\"Meo... đau quá! Đừng trói ta nữa mà!!\"*\n\n"
+                "🎁 **PHẦN THƯỞNG HẠ GỤC CHEN:**\n"
+                f"• ✨ **+{gain:,} XP** (×{T7S2_CHEN_WIN_XP_MULT:g} XP [{xp_in:,}/{needed:,}]){lvl_txt}\n"
+                f"• 🎴 **+{T7S2_CHEN_WIN_CARDS} Thẻ bài [#33] Chen** (Hiện có: `{inv['33']}` lá)\n\n"
+                "👉 **Gõ `/story` để xem kết thúc Stage 2!**"
+            ),
+            color=0x10B981,
+        )
+        if boss_img:
+            embed_win.set_image(url=boss_img)
+        embed_win.set_footer(text=f"{T7S2_STAGE_LABEL} • Chen đã bị hạ gục!")
+        try:
+            await msg.edit(embed=embed_win)
+        except Exception:
+            pass
+    else:
+        embed_loss = discord.Embed(
+            title=f"💀 THẤT BẠI TRƯỚC BOSS CHEN — {T7S2_STAGE_LABEL}!",
+            description=(
+                f"Đội hình của {user.mention} *(Lv cap {T7S2_LEVEL_CAP})* đã bị **Chen** đánh bại!\n"
+                f"Chen còn lại: **{B['hp']:,}/{B['max_hp']:,} HP**\n\n"
+                "💡 *Hãy tối ưu đội hình/trang bị (`/team`, `/item`) và gõ lại `/story` để phục thù!*"
+            ),
+            color=0xEF4444,
+        )
+        if boss_img:
+            embed_loss.set_thumbnail(url=boss_img)
+        try:
+            await msg.edit(embed=embed_loss)
+        except Exception:
+            pass
+
+
+async def handle_story_t7_s2(ctx_or_interaction):
+    """Bộ điều hướng Touhou 7 - Stage 2 (Bão tuyết -> Marisa Quiz -> Gặp Chen -> Boss Chen -> Outro)."""
+    user = (ctx_or_interaction.user
+            if isinstance(ctx_or_interaction, discord.Interaction)
+            else ctx_or_interaction.author)
+    player = get_player(user.id, user.display_name)
+    st = _t7s2_state(player)
+    name = user.display_name
+    chen_img = CARDS_DATA.get(33, {}).get("image", "")
+
+    # ==== ĐÃ HOÀN TẤT STAGE 2 ====
+    if st["T7S2_completed"]:
+        e = discord.Embed(
+            title=f"🐱 {T7S2_STAGE_LABEL}: ĐÃ HOÀN THÀNH!",
+            description=(
+                f"Sau khi tra khảo Chen mà chẳng thu được manh mối nào, nhóm Reimu, Marisa và **{name}** "
+                f"đành tiếp tục tiến sâu hơn vào màn tuyết trắng của Gensokyo...\n\n"
+                "📌 **Touhou 7 - Stage 3 sẽ sớm cập bến trong bản cập nhật kế tiếp!**"
+            ),
+            color=0x10B981,
+        )
+        if chen_img:
+            e.set_thumbnail(url=chen_img)
+        await _s3_send(ctx_or_interaction, embed=e)
+        return
+
+    # ==== BƯỚC 5: OUTRO SAU KHI HẠ CHEN (NHẬN 1.5x XP + 10,000 COIN) ====
+    if st["T7S2_chen_boss_done"]:
+        old_lvl = player.get("level", 1)
+        gain, xp_in, needed = _S4_grant_xp(player, T7S2_OUTRO_XP_MULT)
+        player["xu"] = player.get("xu", 0) + T7S2_OUTRO_XU
+        st["T7S2_completed"] = True
+        save_player(player)
+        new_lvl = calculate_level_from_xp(player["xp"], player.get("prestige", 0))
+        lvl_txt = f"\n🌟 **LÊN CẤP {new_lvl}!**" if new_lvl > old_lvl else ""
+        e = discord.Embed(
+            title=f"🏁 HẾT {T7S2_STAGE_LABEL}!",
+            description=(
+                f"Bị đánh bất ngờ, Chen bị **{name}** trói chặt như trói gà, lúc này Marisa và Reimu cũng quay lại.\n\n"
+                f"{EX_REIMU} **Reimu:** *\"Cậu-cậu tự hạ nó à?\"*\n"
+                f"{EX_PLAYER} **{name}:** *\"…\"*\n"
+                f"{EX_MARISA} **Marisa** gật gù: *\"Tuyệt vời!\"*\n\n"
+                f"Sau 1 lúc tra khảo Chen, họ mới nhận ra con mèo này chả biết cái đếch gì mà đành phải tiếp tục lên đường...\n\n"
+                "🎁 **PHẦN THƯỞNG HOÀN TẤT STAGE 2 (TOUHOU 7):**\n"
+                f"• ✨ **+{gain:,} XP** (×{T7S2_OUTRO_XP_MULT:g} XP [{xp_in:,}/{needed:,}]){lvl_txt}\n"
+                f"• {XU_EMOJI} **+{T7S2_OUTRO_XU:,} Xu** (Tổng: `{player['xu']:,}`)"
+            ),
+            color=0x10B981,
+        )
+        if chen_img:
+            e.set_thumbnail(url=chen_img)
+        e.set_footer(text="Hoàn tất Touhou 7 - Stage 2 (Mayohiga)!")
+        await _s3_send(ctx_or_interaction, embed=e)
+        return
+
+    # ==== BƯỚC 4: LIVE RAID BOSS CHEN ====
+    if st["T7S2_chen_met"]:
+        eff_lvl = min(int(player.get("level", 1) or 1), T7S2_LEVEL_CAP)
+        e = discord.Embed(
+            title=f"⚔️ {T7S2_STAGE_LABEL}: ĐỐI ĐẦU BOSS CHEN!",
+            description=(
+                f"{T7S2_CHEN_EMOJI} **Chen** đang ngơ ngác trước cú lao tới bất ngờ của **{name}**!\n"
+                "Bấm nút bên dưới để khai màn **Live Raid Boss Chen**!"
+            ),
+            color=0xF97316,
+        )
+        if chen_img:
+            e.set_thumbnail(url=chen_img)
+        e.add_field(
+            name="🐱 Thông Số Boss Chen:",
+            value=(
+                f"• ❤️ Máu: **{T7S2_CHEN_BOSS_HP:,} HP** | ⚔️ ATK: **{T7S2_CHEN_BOSS_ATK:,}** | ⚡ SPD: **{T7S2_CHEN_BOSS_SPD:,}**\n"
+                f"• ⚖️ **Giới hạn cấp độ:** Tự điều chỉnh cấp người chơi xuống tối đa **Lv.{T7S2_LEVEL_CAP}** *(Bạn sẽ chiến đấu ở **Lv.{eff_lvl}**)*\n"
+                f"• 🐾 **Flight Sign \"Idaten\" (30%, không giới hạn lần):** Gây ngẫu nhiên **2–3 lần** sát thương đánh thường + **+25% SPD** trong 2 lượt!\n"
+                f"• 🎁 **Thưởng thắng:** **×{T7S2_CHEN_WIN_XP_MULT:g} XP** + **+{T7S2_CHEN_WIN_CARDS} Thẻ Chen (#33)**"
+            ),
+            inline=False,
+        )
+        await _s3_send(ctx_or_interaction, embed=e, view=StoryT7S2ChenBattleView(user, player))
+        return
+
+    # ==== BƯỚC 3: LẠC VÀO NGÔI LÀNG MAYOHIGA & CHẠM TRÁN CHEN ====
+    if st["T7S2_quiz_passed"]:
+        st["T7S2_chen_met"] = True
+        save_player(player)
+        e = discord.Embed(
+            title=f"🏘️ {T7S2_STAGE_LABEL}: NGÔI LÀNG MAYOHIGA",
+            description=(
+                "Không biết đã bao lâu cả nhóm đi lạc vào ngôi làng **Mayohiga**.\n"
+                "Vừa vào làng họ đã đụng phải đám tiên chặn đường.\n"
+                "Reimu cầm cây gậy Gohei lên cùng Marisa xông lên phía trước, "
+                f"còn **{name}** thì vẫn ôm cái Mini Hakkero trên người đứng phía sau nhìn 2 người họ.\n\n"
+                "Đột nhiên có 1 bóng dáng xuất hiện phía sau cậu...\n"
+                f"{T7S2_CHEN_EMOJI} **Chen:** *\"Meo! 1 con người ư? Ta là Chen, ta —\"*\n\n"
+                f"Chưa đợi Chen nói hết câu, **{name}** lập tức lao tới!\n"
+                f"{T7S2_CHEN_EMOJI} **Chen:** *\"Eh?\"*\n\n"
+                "👉 **Gõ `/story` để tiếp tục!**"
+            ),
+            color=0xF59E0B,
+        )
+        if chen_img:
+            e.set_thumbnail(url=chen_img)
+        await _s3_send(ctx_or_interaction, embed=e)
+        return
+
+    # ==== BƯỚC 2: CHỌN MÓN ĐỒ CỦA MARISA (XÁO VỊ TRÍ NGẪU NHIÊN MỖI LẦN) ====
+    if st["T7S2_blizzard_seen"]:
+        view = StoryT7S2QuizView(user, player)
+        e = discord.Embed(
+            title=f"🎒 {T7S2_STAGE_LABEL}: MÓN ĐỒ CỦA MARISA",
+            description=(
+                f"Nhận thấy tình trạng **{name}** đang dần xấu đi trong cơn bão tuyết, "
+                "Marisa đành lục lọi túi đồ ra vài món...\n\n"
+                "❓ **Hãy chọn đúng món đồ giúp giữ ấm cho cậu ấy!** *(Bấm nút bên dưới)*"
+            ),
+            color=0x38BDF8,
+        )
+        e.set_thumbnail(url=CARDS_DATA.get(19, {}).get("image", ""))
+        await _s3_send(ctx_or_interaction, embed=e, view=view)
+        return
+
+    # ==== BƯỚC 1: MỞ ĐẦU STAGE 2 — BÃO TUYẾT LỚN DẦN ====
+    st["T7S2_blizzard_seen"] = True
+    save_player(player)
+    e = discord.Embed(
+        title=f"🌨️ {T7S2_STAGE_LABEL}: CƠN BÃO TUYẾT",
+        description=(
+            "Bão tuyết lớn dần, nhóm Reimu phải cố vượt qua cơn bão này.\n"
+            f"Marisa quay sang bên cạnh thấy **{name}** đang run lên bần bật, cô ngơ ngác quay sang hỏi Reimu:\n\n"
+            f"{EX_MARISA} **Marisa:** *\"Nè Reimu, cậu ta sợ lạnh đến vậy à?\"*\n"
+            f"Reimu lắc đầu tỏ vẻ bất lực {EX_REIMU} **Reimu:** *\"Không biết nữa, cậu ta còn không sử dụng spell card mà là thứ phép thuật gì đó kìa.\"*\n\n"
+            "👉 **Gõ `/story` để tiếp tục!**"
+        ),
+        color=0x93C5FD,
+    )
+    e.set_thumbnail(url=CARDS_DATA.get(15, {}).get("image", ""))
+    await _s3_send(ctx_or_interaction, embed=e)
+
+
+# ==============================================================================
+# [UPDATE KANAE ACE 2 & KISAMI STORY HOOK] CỬU VĨ HỒ (#t6) & NHIỆT BĂNG (#t7)
+# ==============================================================================
+T6_ACE2_ALIASES = ("t6", "kanae", "kanaewasuko", "bomanhdao", "cuuviho")
+T_ACE2_PRESTIGE_REQ["t6"] = KANAE_ACE2_PRESTIGE
+
+if "t6" not in EVOL_ORDER:
+    if "t7" in EVOL_ORDER:
+        EVOL_ORDER.insert(EVOL_ORDER.index("t7"), "t6")
+    else:
+        EVOL_ORDER.append("t6")
+
+EVOL_CONFIG["t6"] = {
+    "id": "t6",
+    "key": "kanae",
+    "name": "Kanae Wasuko – Bom Anh Đào",
+    "title": "[#t6] Kanae Wasuko - Ace 2 ⭐⭐ (Cửu Vĩ Hồ)",
+    "ace_level": "Ace 2 ⭐⭐",
+    "required_shards": KANAE_SHARDS_ACE2,
+    "evol_gif": KANAE_EVOL_GIF,
+    "skill_name": "Cửu Vĩ Hồ (Passive <35% HP)",
+    "skill_desc": (
+        "🦊 **Cửu Vĩ Hồ (Passive Ace 2):** Kích hoạt khi HP dưới **35%** — "
+        "tăng lượng ấn tích mỗi lượt lên **2 ấn/turn**, **+25% SPD**, **+15% ATK**, **+15% kháng sát thương Skill**!"
+    ),
+    "skill_gif": KANAE_KYUUBI_GIF,
+    "bonus_power": ACE_POWER_BUFF,
+    "bonus_hp": ACE_HP_BUFF,
+}
+
+
+def execute_kanae_ace2(player):
+    """Ace 2 [#t6] Kanae Wasuko: sở hữu #t6 + 10 Kanae Shards + Seiki (#t1) Ace 2 + Prestige 3+."""
+    _blk = ace2_prestige_block(player, "t6")
+    if _blk:
+        return False, _blk, None
+    if is_card_ace2(player, "t6"):
+        return False, "⚠️ **[#t6] Kanae Wasuko** đã đạt **Ace 2 ⭐⭐** từ trước rồi!", None
+    if not is_card_unlocked(player, "t6") and player.get("inventory", {}).get("t6", 0) <= 0:
+        return False, (
+            "❌ **Bạn chưa mở khóa thẻ [#t6] Kanae Wasuko (Ace 1)!**\n"
+            "• Thu thập **10 Kanae Shards** rồi dùng `/t translate loai_shard:kanae` để đổi thẻ gốc trước."
+        ), None
+    shards = player.setdefault("shards", {})
+    cur = int(shards.get("kanae", 0) or 0)
+    prestige = int(player.get("prestige", 0) or 0)
+    problems = []
+    if not is_card_ace2(player, "t1"):
+        problems.append("• **[#t1] Seiki Đệ Pháp Toàn Năng** phải đạt **Ace 2 ⭐⭐**.")
+    if prestige < KANAE_ACE2_PRESTIGE:
+        problems.append(f"• Cần **Prestige {KANAE_ACE2_PRESTIGE}+** (hiện tại: `P{prestige}`).")
+    if cur < KANAE_SHARDS_ACE2:
+        problems.append(f"• 🌸 Kanae Shards: **{cur}/{KANAE_SHARDS_ACE2}**.")
+    if problems:
+        return False, "❌ **Chưa đủ điều kiện tiến hóa [#t6] Kanae Wasuko Ace 2!**\n" + "\n".join(problems), None
+
+    shards["kanae"] = cur - KANAE_SHARDS_ACE2
+    player.setdefault("evolutions", {})["t6"] = 2
+    save_player(player)
+
+    embed = discord.Embed(
+        title="🦊🌟 TIẾN HÓA THÀNH CÔNG: [#t6] KANAE WASUKO — ACE 2 ⭐⭐!",
+        description=(
+            "🦊 **CỬU VĨ HỒ THỨC TỈNH — NỘI TẠI ACE 2:**\n\n"
+            "• 🔥 **Cửu Vĩ Hồ (Passive — HP < 35%):**\n"
+            "  - Tích **+2 ấn/lượt** (thay vì 1 ấn)\n"
+            "  - **+25% Tốc Độ (SPD)**\n"
+            "  - **+15% Sát Thương (ATK)**\n"
+            "  - **+15% Kháng Sát Thương Skill**\n"
+            "• *(Giữ nguyên Dấu Ấn Anh Đào & Bộc Phát Ấn Điểm)*\n\n"
+            f"📉 **Chi phí:** {KANAE_SHARDS_ACE2} Kanae Shards (còn `{shards['kanae']}`)\n"
+            f"💪 **Buff Ace 2:** +{ACE_POWER_BUFF} ATK & +{ACE_HP_BUFF} HP vĩnh viễn!"
+        ),
+        color=0xEC4899,
+    )
+    embed.set_image(url=KANAE_EVOL_GIF)
+    embed.set_footer(text="Touhou Evolution System • Kanae Ace 2 (Cửu Vĩ Hồ) • Card ID #t6")
+    return True, "", embed
+
+
+_T6_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower().replace("#", "").replace(" ", "") in T6_ACE2_ALIASES:
+        return execute_kanae_ace2(player)
+    return _T6_PREV_EXEC_EVOL(player, cid)
+
+
+_T6_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t6" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        prestige = int(player.get("prestige", 0) or 0)
+        own = is_card_unlocked(player, "t6") or inv.get("t6", 0) > 0
+        have_s = int(shards.get("kanae", 0) or 0)
+        seiki_a2 = is_card_ace2(player, "t1")
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t6] Kanae Wasuko (Ace 1)"),
+            _rq(seiki_a2, "Sở hữu [#t1] Seiki Ace 2 ⭐⭐"),
+            _rq(prestige >= KANAE_ACE2_PRESTIGE, f"Prestige {KANAE_ACE2_PRESTIGE}+ (hiện tại P{prestige})"),
+            _rq(have_s >= KANAE_SHARDS_ACE2, f"Kanae Shards 🌸: {have_s}/{KANAE_SHARDS_ACE2}"),
+        ]
+        if _raw_ace2(player, "t6"):
+            return rows, ("done" if is_card_ace2(player, "t6") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _T6_PREV_EVOL_REQ(player, key, stage)
+
+
+# ---------------- HOOK TỐC ĐỘ (#t6 Ace 2 Cửu Vĩ Hồ +25% SPD) ----------------
+_T6_PREV_EFF_SPD = get_effective_card_speed
+def get_effective_card_speed(card: dict, level: int = 1) -> int:
+    spd = _T6_PREV_EFF_SPD(card, level)
+    if _t6_kyuubi_active(card):
+        spd = max(1, _spd_round_half_up(spd * (1.0 + KANAE_KYUUBI_SPD_BUFF)))
+    return spd
+
+
+# ---------------- HOOK RAID MARK HP & AFTER BOSS (#t6 Cửu Vĩ Hồ) ----------------
+_T6_PREV_MARK_HP = _raid_mark_hp_for_boss
+def _raid_mark_hp_for_boss(active):
+    _T6_PREV_MARK_HP(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards) and _t6_is(cards[idx]):
+            cards[idx]["t6_hp_mark"] = cards[idx].get("current_hp", 0)
+
+
+_T6_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _T6_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        txt = str(boss_log or "")
+        is_skill = any(k in txt for k in KISAMI_BOSS_SKILL_KEYS)
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            mark = ac.pop("t6_hp_mark", None)
+            if not _t6_is(ac):
+                continue
+            if mark is not None and ac.get("current_hp", mark) < mark and is_skill and _t6_kyuubi_active(ac):
+                lost = mark - ac["current_hp"]
+                refund = max(1, int(lost * KANAE_KYUUBI_SKILL_DR))
+                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + refund)
+                extra.append(
+                    f"🦊🛡️ **[Cửu Vĩ Hồ - #t6 Kanae]** ({c['username']}): kháng **15% sát thương chiêu Boss** (hoàn **{refund:,} HP**)!"
+                )
+            _t6_check_kyuubi(ac, extra)
+    except Exception as e:
+        print(f"[T6] lỗi after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+
+# ---------------- HOOK STORY TAKE DAMAGE (#t7 Nhiệt Băng -25% Normal ATK & #t6 Cửu Vĩ +15% Skill DR) ----------------
+_T6_PREV_TAKE_DMG = eq_take_damage
+def eq_take_damage(card, dmg, logs=None, skill=False):
+    try:
+        if isinstance(card, dict) and int(dmg) > 0:
+            if not skill:
+                atk_deb = float(card.pop("t7_story_atk_debuff", 0.0) or 0.0)
+                if atk_deb > 0:
+                    old = int(dmg)
+                    dmg = max(1, int(old * (1.0 - atk_deb)))
+                    if isinstance(logs, list):
+                        logs.append(f"🔥❄️ **[#t7] Kisami - Nhiệt băng**: địch đang bị bỏng, giảm **{int(atk_deb*100)}% ST đánh thường** ({old:,} ➜ {dmg:,} DMG)!")
+            else:
+                card.pop("t7_story_atk_debuff", None)
+                if _t6_kyuubi_active(card):
+                    old = int(dmg)
+                    dmg = max(1, int(old * (1.0 - KANAE_KYUUBI_SKILL_DR)))
+                    if isinstance(logs, list):
+                        logs.append(f"🦊🛡️ **[Cửu Vĩ Hồ - #t6 Kanae]**: kháng **15% sát thương chiêu** ({old:,} ➜ {dmg:,} DMG)!")
+    except Exception as e:
+        print(f"[T6/T7] lỗi eq_take_damage: {e}", flush=True)
+    out = _T6_PREV_TAKE_DMG(card, dmg, logs, skill)
+    try:
+        _t6_check_kyuubi(card, logs)
+    except Exception:
+        pass
+    return out
+
+
+# ---------------- HOOK BATTLE & PVP (#t6 Cửu Vĩ Hồ +15% Skill DR & Trigger <35% HP) ----------------
+_T6_PREV_DUEL_DEF = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    is_skill_atk = (incoming != base_power)
+    out = _T6_PREV_DUEL_DEF(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if (not attacker_stunned) and out > 0 and is_skill_atk and _t6_kyuubi_active(front):
+            old = out
+            out = max(1, int(old * (1.0 - KANAE_KYUUBI_SKILL_DR)))
+            if isinstance(actions, list):
+                actions.append(f"🦊🛡️ **[Cửu Vĩ Hồ - #t6 Kanae]**: kháng **15% sát thương chiêu địch** ({old:,} ➜ {out:,} DMG)!")
+    except Exception as e:
+        print(f"[T6] lỗi duel_defend: {e}", flush=True)
+    return out
+
+
+_T6_PREV_GAIA_POST = eq_gaia_post
+def eq_gaia_post(card, mark, incoming, base_power, logs):
+    try:
+        if _t6_is(card) and mark is not None and card.get("current_hp", mark) < mark:
+            _t6_check_kyuubi(card, logs)
+    except Exception as e:
+        print(f"[T6] lỗi gaia_post: {e}", flush=True)
+    return _T6_PREV_GAIA_POST(card, mark, incoming, base_power, logs)
+
+
+_T6_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _T6_PREV_RESET(c)
+    for card in c.get("team_cards", []):
+        card.pop("t6_kyuubi", None)
+        card.pop("t6_hp_mark", None)
+
+
+_T6_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t6_is(target_card) and target_card.get("is_ace2") and not target_card.get("erased_skill"):
+        pool = [("t6_mark", "Dấu Ấn Anh Đào"), ("t6_burst", "Bộc Phát Ấn Điểm"), ("t6_kyuubi", "Cửu Vĩ Hồ")]
+        key, name = random.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _T6_PREV_ERASE(target_card)
+
+
+# ==============================================================================
+# [PROTECTION] CHỐNG SPAM PREFIX, BẮT LỖI HTTP 429 & CHỐNG KẸT KÊNH CẤM BOT CHAT (403)
 # ==============================================================================
 _BATTLE_CD_WARN_TS = {}
 _RATE_LIMIT_LAST_LOG = 0.0
+_FORBIDDEN_LAST_LOG = 0.0
+
+_CHANNEL_CHECK_BYPASS_CMDS = {"sync", "dbcheck", "admin_boss_reset"}
 
 def _is_discord_429(err) -> bool:
     orig = getattr(err, "original", err)
     return isinstance(orig, discord.errors.HTTPException) and getattr(orig, "status", None) == 429
 
+def _is_discord_403(err) -> bool:
+    orig = getattr(err, "original", err)
+    forbidden_cls = getattr(discord.errors, "Forbidden", None)
+    if forbidden_cls and isinstance(orig, forbidden_cls):
+        return True
+    return isinstance(orig, discord.errors.HTTPException) and getattr(orig, "status", None) == 403
+
+def bot_can_chat_in_channel(channel) -> tuple:
+    """Kiểm tra bot có quyền xem kênh, gửi tin nhắn và gửi embed tại kênh hiện tại không.
+    Trả về (True, '') nếu dùng được, hoặc (False, 'danh sách quyền thiếu') nếu kênh cấm bot chat."""
+    if channel is None:
+        return True, ""
+    guild = getattr(channel, "guild", None)
+    if guild is None:
+        return True, ""   # DM channel
+    me = getattr(guild, "me", None)
+    if me is None and getattr(bot, "user", None) is not None and hasattr(guild, "get_member"):
+        try:
+            me = guild.get_member(bot.user.id)
+        except Exception:
+            me = None
+    if me is None or not hasattr(channel, "permissions_for"):
+        return True, ""
+    try:
+        perms = channel.permissions_for(me)
+    except Exception:
+        return True, ""
+    missing = []
+    if hasattr(perms, "view_channel") and not perms.view_channel:
+        missing.append("Xem kênh (View Channel)")
+    thread_cls = getattr(discord, "Thread", None)
+    is_thread = bool(thread_cls and isinstance(channel, thread_cls))
+    if is_thread:
+        if hasattr(perms, "send_messages_in_threads") and not perms.send_messages_in_threads:
+            missing.append("Gửi tin trong Thread (Send Messages in Threads)")
+    else:
+        if hasattr(perms, "send_messages") and not perms.send_messages:
+            missing.append("Gửi tin nhắn (Send Messages)")
+    if hasattr(perms, "embed_links") and not perms.embed_links:
+        missing.append("Nhúng liên kết/Embed (Embed Links)")
+    if missing:
+        return False, ", ".join(missing)
+    return True, ""
+
+def _cleanup_stuck_channel_locks(channel_id=None):
+    """Giải phóng các phiên Raid/Event/Train nếu bị kẹt do lỗi 403 (kênh cấm bot chat giữa chừng)."""
+    global active_raid, active_prime_raid, active_event_raid, event_raid_busy, active_train
+    def _matches(rd):
+        if not isinstance(rd, dict):
+            return False
+        if channel_id is None:
+            return True
+        ch_id = rd.get("channel_id")
+        if ch_id is None:
+            msg = rd.get("msg")
+            ch_id = getattr(getattr(msg, "channel", None), "id", None)
+        return (ch_id is None) or (ch_id == channel_id)
+    cleared = []
+    if active_raid and _matches(active_raid):
+        active_raid = None
+        cleared.append("active_raid")
+    if active_prime_raid and _matches(active_prime_raid):
+        active_prime_raid = None
+        cleared.append("active_prime_raid")
+    if active_event_raid and _matches(active_event_raid):
+        active_event_raid = None
+        event_raid_busy = False
+        cleared.append("active_event_raid")
+    if active_train and _matches(active_train):
+        active_train = None
+        event_raid_busy = False
+        cleared.append("active_train")
+    return cleared
+
+async def _global_interaction_check(interaction: discord.Interaction) -> bool:
+    """Chặn lệnh Slash ngay trước khi chạy nếu kênh hiện tại cấm bot chat (tránh kẹt phòng / trừ xu oan)."""
+    try:
+        cmd = getattr(interaction, "command", None)
+        cmd_name = getattr(cmd, "name", "") or ""
+        root_name = getattr(getattr(cmd, "root_parent", None), "name", "") or cmd_name
+        if cmd_name in _CHANNEL_CHECK_BYPASS_CMDS or root_name in _CHANNEL_CHECK_BYPASS_CMDS:
+            return True
+        ok, missing = bot_can_chat_in_channel(getattr(interaction, "channel", None))
+        if not ok:
+            msg = (
+                f"🚫 **Không thể dùng lệnh tại kênh này!**\n"
+                f"• Bot đang bị chặn quyền tại đây: `{missing}`.\n"
+                f"• 👉 Vui lòng sang kênh được phép dùng bot (ví dụ kênh `#bot-commands`) để chơi, tránh bị kẹt lệnh!"
+            )
+            try:
+                if not interaction.response.is_done():
+                    await interaction.response.send_message(msg, ephemeral=True)
+                else:
+                    await interaction.followup.send(msg, ephemeral=True)
+            except Exception:
+                pass
+            return False
+    except Exception as e:
+        print(f"⚠️ [CHANNEL CHECK] Lỗi kiểm tra quyền slash: {e}", flush=True)
+    return True
+
+if hasattr(bot, "tree") and bot.tree is not None:
+    try:
+        bot.tree.interaction_check = _global_interaction_check
+    except Exception:
+        pass
+
+if hasattr(bot, "check"):
+    @bot.check
+    async def _global_prefix_channel_check(ctx):
+        cmd_name = getattr(getattr(ctx, "command", None), "name", "") or ""
+        if cmd_name in _CHANNEL_CHECK_BYPASS_CMDS:
+            return True
+        ok, _ = bot_can_chat_in_channel(getattr(ctx, "channel", None))
+        return ok
+
 @bot.event
 async def on_command_error(ctx, error):
-    global _RATE_LIMIT_LAST_LOG
-    if isinstance(error, commands.CommandNotFound):
+    global _RATE_LIMIT_LAST_LOG, _FORBIDDEN_LAST_LOG
+    if isinstance(error, (commands.CommandNotFound, commands.CheckFailure)):
+        return
+    if _is_discord_403(error):
+        ch_id = getattr(getattr(ctx, "channel", None), "id", None)
+        cleared = _cleanup_stuck_channel_locks(ch_id)
+        now = time.time()
+        if now - _FORBIDDEN_LAST_LOG >= 10.0:
+            _FORBIDDEN_LAST_LOG = now
+            print(f"🚫 [403 FORBIDDEN] Lệnh prefix '!{getattr(ctx.command, 'name', '?')}' bị chặn gửi tin tại kênh {ch_id} (dọn khóa: {cleared}).", flush=True)
         return
     if _is_discord_429(error):
         now = time.time()
@@ -47926,16 +49027,38 @@ async def on_command_error(ctx, error):
             print(f"🚨 [429 RATE LIMIT] Lệnh prefix '!{getattr(ctx.command, 'name', '?')}' bị Discord giới hạn tạm thời (IP dùng chung Render / burst request). Bỏ qua gửi phản hồi để tránh bồi thêm request.", flush=True)
         return
     if isinstance(error, (commands.BadArgument, commands.MissingRequiredArgument)):
-        try:
-            cmd = getattr(ctx.command, "name", "?")
-            await ctx.send(f"❌ Sai cú pháp lệnh `!{cmd}`: `{error}` — Gõ `/help` hoặc dùng lệnh Slash `/{cmd}` để nhập nhanh chuẩn xác hơn!")
-        except Exception:
-            pass
+        ok, _ = bot_can_chat_in_channel(getattr(ctx, "channel", None))
+        if ok:
+            try:
+                cmd = getattr(ctx.command, "name", "?")
+                await ctx.send(f"❌ Sai cú pháp lệnh `!{cmd}`: `{error}` — Gõ `/help` hoặc dùng lệnh Slash `/{cmd}` để nhập nhanh chuẩn xác hơn!")
+            except Exception:
+                pass
         return
     print(f"⚠️ [PREFIX ERROR] !{getattr(ctx.command, 'name', '?')}: {error}", flush=True)
 
 async def on_app_command_error(interaction: discord.Interaction, error):
-    global _RATE_LIMIT_LAST_LOG
+    global _RATE_LIMIT_LAST_LOG, _FORBIDDEN_LAST_LOG
+    _app_cf = getattr(getattr(discord, "app_commands", None), "CheckFailure", None)
+    if _app_cf and isinstance(error, _app_cf):
+        return
+    if _is_discord_403(error):
+        ch_id = getattr(getattr(interaction, "channel", None), "id", None)
+        cleared = _cleanup_stuck_channel_locks(ch_id)
+        now = time.time()
+        if now - _FORBIDDEN_LAST_LOG >= 10.0:
+            _FORBIDDEN_LAST_LOG = now
+            cmd_name = getattr(getattr(interaction, "command", None), "name", "?")
+            print(f"🚫 [403 FORBIDDEN] Lệnh slash '/{cmd_name}' bị chặn gửi tin tại kênh {ch_id} (dọn khóa: {cleared}).", flush=True)
+        try:
+            notice = "🚫 **Bot bị chặn gửi tin nhắn tại kênh này!** Mọi phiên kẹt đã được tự động giải phóng — hãy sang kênh được phép chat với bot để tiếp tục."
+            if not interaction.response.is_done():
+                await interaction.response.send_message(notice, ephemeral=True)
+            else:
+                await interaction.followup.send(notice, ephemeral=True)
+        except Exception:
+            pass
+        return
     if _is_discord_429(error):
         now = time.time()
         if now - _RATE_LIMIT_LAST_LOG >= 15.0:
