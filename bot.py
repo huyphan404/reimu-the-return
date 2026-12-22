@@ -3133,39 +3133,116 @@ async def send_boss_xp_report(channel, raid_data: dict):
 # ==============================================================================
 # 6. QUẢN LÝ BOSS RAID (LIVE TURN-BY-TURN COMBAT, 15P COOLDOWN, TICKET REWARDS)
 # ==============================================================================
+def _raid_stale_reason(rd, max_lobby_sec: float = 165.0, max_battle_sec: float = 720.0) -> str:
+    """Kiểm tra phòng raid/train có bị kẹt (task chết, lỗi spawn, treo quá hạn) không."""
+    if not isinstance(rd, dict):
+        return ""
+    now = time.time()
+    created_ts = float(rd.get("created_timestamp") or 0.0)
+    if rd.get("closed"):
+        return "phòng đã đóng nhưng chưa giải phóng khóa"
+    task = rd.get("task")
+    if task is None:
+        if created_ts and (now - created_ts > 15.0):
+            return "lỗi khởi tạo phòng (không có task vòng đời)"
+    elif task.done():
+        return "task vòng đời đã kết thúc hoặc bị hủy"
+    if not rd.get("started"):
+        if created_ts and (now - created_ts > max_lobby_sec):
+            return f"quá thời gian phòng chờ ({int(now - created_ts)}s)"
+    else:
+        started_at = float(rd.get("started_at") or created_ts or 0.0)
+        if started_at and (now - started_at > max_battle_sec):
+            return f"trận đánh bị treo quá {int(max_battle_sec // 60)} phút"
+    return ""
+
+def _force_cancel_raid_dict(rd):
+    if not isinstance(rd, dict):
+        return
+    rd["closed"] = True
+    t = rd.get("task")
+    if t is not None and not t.done():
+        try:
+            t.cancel()
+        except Exception:
+            pass
+
 def check_and_clean_expired_raid():
-    global active_raid
+    """Tự động dọn sạch mọi phòng Raid / Prime Raid / Event Raid / Train bị kẹt hoặc đã kết thúc task."""
+    global active_raid, active_prime_raid, active_event_raid, event_raid_busy, active_train
+    cleaned = False
+
     if active_raid is not None:
-        created_ts = active_raid.get("created_timestamp")
-        if not active_raid.get("started") and created_ts and (time.time() - created_ts > 180):
-            if active_raid.get("task") and not active_raid["task"].done():
-                active_raid["task"].cancel()
+        reason = _raid_stale_reason(active_raid)
+        if reason:
+            print(f"🧹 [RAID WATCHDOG] Tự động giải phóng active_raid ({active_raid.get('boss_type', '?')}): {reason}", flush=True)
+            _force_cancel_raid_dict(active_raid)
             active_raid = None
-            return True
-    return False
+            cleaned = True
+
+    if active_prime_raid is not None:
+        reason = _raid_stale_reason(active_prime_raid)
+        if reason:
+            print(f"🧹 [RAID WATCHDOG] Tự động giải phóng active_prime_raid (han_seiki): {reason}", flush=True)
+            _force_cancel_raid_dict(active_prime_raid)
+            active_prime_raid = None
+            cleaned = True
+
+    if active_event_raid is not None:
+        reason = _raid_stale_reason(active_event_raid)
+        if reason:
+            print(f"🧹 [RAID WATCHDOG] Tự động giải phóng active_event_raid ({active_event_raid.get('boss_key', '?')}): {reason}", flush=True)
+            _force_cancel_raid_dict(active_event_raid)
+            active_event_raid = None
+            event_raid_busy = False
+            cleaned = True
+
+    if active_train is not None:
+        reason = _raid_stale_reason(active_train, max_lobby_sec=165.0, max_battle_sec=720.0)
+        if reason:
+            print(f"🧹 [RAID WATCHDOG] Tự động giải phóng active_train ({active_train.get('boss_key', '?')}): {reason}", flush=True)
+            _force_cancel_raid_dict(active_train)
+            active_train = None
+            event_raid_busy = False
+            cleaned = True
+
+    # Nếu event_raid_busy bị kẹt True khi không có cả event raid lẫn train
+    if event_raid_busy and active_event_raid is None and active_train is None:
+        print("🧹 [RAID WATCHDOG] Giải phóng cờ event_raid_busy mồ côi!", flush=True)
+        event_raid_busy = False
+        cleaned = True
+
+    return cleaned
 
 async def admin_reset_boss(channel_or_interaction, author):
-    global active_raid, boss_cooldown_until
-    was_stuck = (active_raid is not None)
-    if active_raid is not None:
-        if active_raid.get("task") and not active_raid["task"].done():
-            active_raid["task"].cancel()
-        if active_raid.get("view"):
-            for child in active_raid["view"].children:
-                child.disabled = True
-            if active_raid.get("msg"):
-                try: await active_raid["msg"].edit(view=active_raid["view"])
-                except Exception: pass
+    global active_raid, active_prime_raid, active_event_raid, event_raid_busy, active_train, boss_cooldown_until, prime_raid_cooldown_until
+    was_stuck = any(x is not None for x in (active_raid, active_prime_raid, active_event_raid, active_train)) or bool(event_raid_busy)
+    for rd in (active_raid, active_prime_raid, active_event_raid, active_train):
+        if rd is not None:
+            _force_cancel_raid_dict(rd)
+            if rd.get("view"):
+                for child in rd["view"].children:
+                    child.disabled = True
+                if rd.get("msg"):
+                    try:
+                        await rd["msg"].edit(view=rd["view"])
+                    except Exception:
+                        pass
     active_raid = None
+    active_prime_raid = None
+    active_event_raid = None
+    event_raid_busy = False
+    active_train = None
     boss_cooldown_until = 0
+    prime_raid_cooldown_until = 0.0
 
     embed = discord.Embed(
-        title="🧹 [ADMIN] ĐÃ RESET BOSS RAID THÀNH CÔNG!",
+        title="🧹 [ADMIN] ĐÃ RESET TOÀN BỘ BOSS RAID THÀNH CÔNG!",
         description=(
             f"👑 **Thực hiện bởi:** {author.mention}\n"
-            f"✅ **Trạng thái:** {'Đã giải phóng Boss Raid bị kẹt trước đó!' if was_stuck else 'Boss Raid đã được dọn sạch hoàn toàn.'}\n"
+            f"✅ **Trạng thái:** {'Đã giải phóng phòng Boss Raid / Prime / Event / Train bị kẹt!' if was_stuck else 'Toàn bộ khóa Boss Raid đã sạch hoàn toàn.'}\n"
             "⏱️ **Hồi chiêu:** Đã đưa thời gian hồi chiêu về **0 giây**.\n"
-            "⛩️ **Sẵn sàng:** Bạn có thể dùng `boss admin spawn` để gọi ngay tại kênh này, hoặc để boss tự xuất hiện khi chat!"
+            "⛩️ **Sẵn sàng:** Có thể dùng `/raid`, `/event raid`, `/train` hoặc `boss admin spawn` ngay!"
         ),
         color=0x10B981
     )
@@ -3201,37 +3278,51 @@ async def raid_timer_lifecycle(channel, raid_data, view):
 
         if participants:
             raid_data["started"] = True
+            raid_data["started_at"] = time.time()
             boss_cooldown_until = time.time() + BOSS_CONFIG["cooldown_seconds"]
             names_str = ", ".join(raid_data.get("names", []))
-            await channel.send(
-                f"⏰ **ĐÃ HẾT 2 PHÚT CHUẨN BỊ!**\n"
-                f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt dàn quân xuất trận!\n"
-                f"👹 **Reimu Dị Hình** gầm thét kinh thiên động địa — **TRẬN ĐẠI CHIẾN CHÍNH THỨC BẮT ĐẦU!**"
-            )
+            bname = raid_data.get("boss_config", {}).get("name", "Boss Raid")
             try:
-                await execute_raid(channel, raid_data)
-                await send_boss_xp_report(channel, raid_data)
+                await channel.send(
+                    f"⏰ **ĐÃ HẾT 2 PHÚT CHUẨN BỊ!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt dàn quân xuất trận!\n"
+                    f"👹 **{bname}** gầm thét kinh thiên động địa — **TRẬN ĐẠI CHIẾN CHÍNH THỨC BẮT ĐẦU!**"
+                )
+            except Exception as send_err:
+                print(f"⚠️ [RAID] Lỗi gửi thông báo khai màn ({bname}): {send_err}", flush=True)
+            try:
+                await asyncio.wait_for(execute_raid(channel, raid_data), timeout=600.0)
+                await asyncio.wait_for(send_boss_xp_report(channel, raid_data), timeout=30.0)
+            except asyncio.TimeoutError:
+                print(f"⏰ [RAID TIMEOUT] Trận Boss Raid ({raid_data.get('boss_type')}) vượt quá 10 phút — tự động ngắt để tránh kẹt!", flush=True)
+                try:
+                    await channel.send("⚠️ Trận Boss Raid bị gián đoạn quá 10 phút nên hệ thống đã tự động đóng phòng để tránh kẹt.")
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"Lỗi khi thực thi Boss Raid: {e}", flush=True)
                 try:
                     await channel.send(f"⚠️ Đã xảy ra sự cố kỹ thuật trong trận đánh Boss: `{e}`")
                 except Exception:
                     pass
-            finally:
-                active_raid = None
         else:
             raid_data["closed"] = True
-            active_raid = None
             boss_cooldown_until = time.time() + 60
-            await channel.send(
-                "🌌 **Dị hình đã xé toạc không gian và trốn thoát do không có pháp sư nào dám nghênh chiến!**\n"
-                "*(Đền Hakurei tạm thời tĩnh lặng, hãy chuẩn bị lực lượng cho lần dị biến tiếp theo...)*"
-            )
+            try:
+                await channel.send(
+                    "🌌 **Dị hình đã xé toạc không gian và trốn thoát do không có pháp sư nào dám nghênh chiến!**\n"
+                    "*(Đền Hakurei tạm thời tĩnh lặng, hãy chuẩn bị lực lượng cho lần dị biến tiếp theo...)*"
+                )
+            except Exception:
+                pass
     except asyncio.CancelledError:
         return
     except Exception as ex:
         print(f"Lỗi trong raid_timer_lifecycle: {ex}", flush=True)
-        active_raid = None
+    finally:
+        raid_data["closed"] = True
+        if active_raid is raid_data:
+            active_raid = None
 
 async def spawn_boss_raid(channel, author=None, boss_type=None, admin=True):
     global active_raid, boss_cooldown_until
@@ -15984,6 +16075,7 @@ async def handle_event_shop(ctx_or_interaction):
 # --- HÀM XỬ LÝ /EVENT RAID: CHỌN 1 TRONG 2 BOSS (KIZUNA / SUKUNA) ---
 def _event_raid_block_reason(player, is_adm):
     """Trả về chuỗi lý do bị chặn, hoặc None nếu được phép mở raid."""
+    check_and_clean_expired_raid()
     if event_raid_busy:
         return "🚨 Một trận Event Boss đang giao chiến! Hãy đợi trận hiện tại kết thúc."
     if active_event_raid is not None and not is_adm:
@@ -18193,32 +18285,45 @@ async def prime_raid_timer_lifecycle(channel, raid_data, view):
         participants = raid_data.get("participants", [])
         if participants:
             raid_data["started"] = True
+            raid_data["started_at"] = time.time()
             names_str = ", ".join(raid_data.get("names", []))
-            await channel.send(
-                f"⏰ **HẾT THỜI GIAN CHUẨN BỊ!**\n"
-                f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt xuất trận!\n"
-                f"⚖️ **Han Seiki the Prime One** bước ra từ hư vô — **TRẬN ĐẠI CHIẾN BẮT ĐẦU!**"
-            )
             try:
-                await execute_prime_raid(channel, raid_data)
-                await send_boss_xp_report(channel, raid_data)
+                await channel.send(
+                    f"⏰ **HẾT THỜI GIAN CHUẨN BỊ!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt xuất trận!\n"
+                    f"⚖️ **Han Seiki the Prime One** bước ra từ hư vô — **TRẬN ĐẠI CHIẾN BẮT ĐẦU!**"
+                )
+            except Exception as send_err:
+                print(f"⚠️ [PRIME RAID] Lỗi gửi thông báo khai màn: {send_err}", flush=True)
+            try:
+                await asyncio.wait_for(execute_prime_raid(channel, raid_data), timeout=600.0)
+                await asyncio.wait_for(send_boss_xp_report(channel, raid_data), timeout=30.0)
+            except asyncio.TimeoutError:
+                print("⏰ [PRIME RAID TIMEOUT] Trận Han Seiki vượt quá 10 phút — tự động ngắt để tránh kẹt!", flush=True)
+                try:
+                    await channel.send("⚠️ Trận Han Seiki bị gián đoạn quá 10 phút nên hệ thống đã tự động đóng phòng để tránh kẹt.")
+                except Exception:
+                    pass
             except Exception as e:
                 print(f"Lỗi khi thực thi Prime Raid: {e}", flush=True)
                 try:
                     await channel.send(f"⚠️ Đã xảy ra sự cố kỹ thuật trong trận đánh Boss: `{e}`")
                 except Exception:
                     pass
-            finally:
-                active_prime_raid = None
         else:
             raid_data["closed"] = True
-            active_prime_raid = None
-            await channel.send("🌌 Han Seiki đã biến mất vào hư vô vì không có ai nghênh chiến...")
+            try:
+                await channel.send("🌌 Han Seiki đã biến mất vào hư vô vì không có ai nghênh chiến...")
+            except Exception:
+                pass
     except asyncio.CancelledError:
         return
     except Exception as ex:
         print(f"Lỗi trong prime_raid_timer_lifecycle: {ex}", flush=True)
-        active_prime_raid = None
+    finally:
+        raid_data["closed"] = True
+        if active_prime_raid is raid_data:
+            active_prime_raid = None
 
 
 async def spawn_prime_raid(channel, author, is_admin=False):
@@ -18309,6 +18414,7 @@ async def handle_prime_raid_open(ctx_or_interaction):
 
     is_adm = is_authorized_admin(user)
     now = time.time()
+    check_and_clean_expired_raid()
 
     if active_prime_raid is not None:
         if is_adm:
@@ -18387,6 +18493,25 @@ def normalize_raid_boss(raw):
             return bk
     return None
 
+_RAID_OPEN_LOCK = None
+
+def _get_raid_open_lock():
+    global _RAID_OPEN_LOCK
+    if _RAID_OPEN_LOCK is None:
+        _RAID_OPEN_LOCK = asyncio.Lock()
+    return _RAID_OPEN_LOCK
+
+def _describe_active_raid(rd) -> str:
+    if not isinstance(rd, dict):
+        return "Boss Raid"
+    bname = (rd.get("boss_config") or {}).get("name") or RAID_BOSS_LABELS.get(rd.get("boss_type"), "Han Seiki the Prime One")
+    now = time.time()
+    if rd.get("started"):
+        elapsed = max(0, int(now - float(rd.get("started_at") or rd.get("created_timestamp") or now)))
+        return f"**{bname}** *(đang giao chiến {elapsed // 60}m{elapsed % 60:02d}s)*"
+    rem = max(0, int(120 - (now - float(rd.get("created_timestamp") or now))))
+    return f"**{bname}** *(đang chờ {len(rd.get('participants', []))} người, còn {rem}s)*"
+
 async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
     global active_raid, active_prime_raid
     is_inter = isinstance(ctx_or_interaction, discord.Interaction)
@@ -18395,7 +18520,10 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
 
     async def reply(msg):
         if is_inter:
-            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+            if ctx_or_interaction.response.is_done():
+                await ctx_or_interaction.followup.send(msg, ephemeral=True)
+            else:
+                await ctx_or_interaction.response.send_message(msg, ephemeral=True)
         else:
             await ctx_or_interaction.send(msg)
 
@@ -18406,81 +18534,94 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
         return
 
     is_adm = is_authorized_admin(user)
-    check_and_clean_expired_raid()
+    async with _get_raid_open_lock():
+        check_and_clean_expired_raid()
 
-    # Đang có phòng raid khác -> chặn (Admin được phép ghi đè)
-    if active_raid is not None or active_prime_raid is not None:
-        if is_adm:
-            for rd in (active_raid, active_prime_raid):
-                if rd is not None and rd.get("task") and not rd["task"].done():
-                    rd["task"].cancel()
-            active_raid = None
-            active_prime_raid = None
-        else:
-            await reply("🚨 Đang có một phòng Raid khác xuất hiện hoặc đang giao chiến! Hãy đợi trận hiện tại kết thúc (hoặc người mở bấm **Hủy Raid**).")
+        # Đang có phòng raid khác -> chặn (Admin được phép ghi đè)
+        if active_raid is not None or active_prime_raid is not None:
+            if is_adm:
+                for rd in (active_raid, active_prime_raid):
+                    _force_cancel_raid_dict(rd)
+                active_raid = None
+                active_prime_raid = None
+            else:
+                cur_rd = active_raid or active_prime_raid
+                await reply(
+                    f"🚨 Đang có phòng Raid {_describe_active_raid(cur_rd)}! "
+                    "Hãy đợi trận hiện tại kết thúc (hoặc người mở bấm **Hủy Raid**)."
+                )
+                return
+
+        player = get_player(user.id, user.display_name)
+
+        if not is_adm:
+            rem = raid_cd_remaining(player, user.id)
+            if rem > 0:
+                await reply(f"⏳ Bạn đang trong hồi chiêu raid! Cần chờ thêm **{raid_cd_text(rem)}** nữa.")
+                return
+            if key == "han_seiki" and player.get("level", 1) < 50:
+                await reply(f"⛔ **Cấp độ không đủ!** Mở Han Seiki the Prime One yêu cầu tối thiểu **Lv.50** (hiện tại: **Lv.{player.get('level', 1)}**).")
+                return
+
+        if not _prime_prepare_team(player):
+            await reply("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!")
             return
 
-    player = get_player(user.id, user.display_name)
-
-    if not is_adm:
-        rem = raid_cd_remaining(player, user.id)
-        if rem > 0:
-            await reply(f"⏳ Bạn đang trong hồi chiêu raid! Cần chờ thêm **{raid_cd_text(rem)}** nữa.")
-            return
-        if key == "han_seiki" and player.get("level", 1) < 50:
-            await reply(f"⛔ **Cấp độ không đủ!** Mở Han Seiki the Prime One yêu cầu tối thiểu **Lv.50** (hiện tại: **Lv.{player.get('level', 1)}**).")
+        entry_fee = get_raid_entry_fee(key)
+        cur_xu = int(player.get("xu", 0) or 0)
+        if cur_xu < entry_fee:
+            await reply(f"❌ **Xu không đủ, không thể mở Raid!** Mở **{RAID_BOSS_LABELS[key]}** cần **{entry_fee:,} coin** (hiện có **{cur_xu:,} coin**).")
             return
 
-    if not _prime_prepare_team(player):
-        await reply("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!")
-        return
+        # Trừ phí mở raid & tính cooldown 15 phút (tính như đã join)
+        player["xu"] = cur_xu - entry_fee
+        if not is_adm:
+            player["last_raid_join_time"] = time.time()
+        save_player(player)
 
-    entry_fee = get_raid_entry_fee(key)
-    cur_xu = int(player.get("xu", 0) or 0)
-    if cur_xu < entry_fee:
-        await reply(f"❌ **Xu không đủ, không thể mở Raid!** Mở **{RAID_BOSS_LABELS[key]}** cần **{entry_fee:,} coin** (hiện có **{cur_xu:,} coin**).")
-        return
-
-    # Trừ phí mở raid & tính cooldown 15 phút (tính như đã join)
-    player["xu"] = cur_xu - entry_fee
-    if not is_adm:
-        player["last_raid_join_time"] = time.time()
-    save_player(player)
-
-    text = f"⚔️ **{user.display_name}** đã trả **{entry_fee:,} coin** để mở nghi lễ triệu hồi raid **{RAID_BOSS_LABELS[key]}**! *(Người tham gia cũng cần **{entry_fee:,} coin**)*"
-    if is_inter:
-        await ctx_or_interaction.response.send_message(text)
-    else:
-        await ctx_or_interaction.send(text)
-
-    try:
-        if key == "han_seiki":
-            await spawn_prime_raid(channel, user, is_admin=is_adm)
-            if active_prime_raid is not None:
-                active_prime_raid["opener_id"] = user.id
-                active_prime_raid.setdefault("paid_fees", {})[user.id] = entry_fee
-        else:
-            await spawn_boss_raid(channel, user, boss_type=key, admin=is_adm)
-            rd = active_raid
-            if rd is not None:
-                rd["opener_id"] = user.id
-                rd.setdefault("paid_fees", {})[user.id] = entry_fee
-                # Người mở raid tự động có tên trong danh sách
-                if user.id not in rd["participants"]:
-                    rd["participants"].insert(0, user.id)
-                    rd["names"].insert(0, user.display_name)
-                max_p = rd.get("boss_config", {}).get("max_players", BOSS_CONFIG["max_players"])
-                await _raid_update_lobby_embed(rd.get("msg"), rd, max_p)
-    except Exception as e:
-        # Mở raid lỗi -> hoàn cooldown & phí coin cho người mở
-        print(f"Lỗi mở raid: {e}", flush=True)
+        text = f"⚔️ **{user.display_name}** đã trả **{entry_fee:,} coin** để mở nghi lễ triệu hồi raid **{RAID_BOSS_LABELS[key]}**! *(Người tham gia cũng cần **{entry_fee:,} coin**)*"
         try:
-            player["last_raid_join_time"] = 0.0
-            player["xu"] = int(player.get("xu", 0) or 0) + entry_fee
-            save_player(player)
-        except Exception:
-            pass
-        raise
+            if is_inter:
+                if ctx_or_interaction.response.is_done():
+                    await ctx_or_interaction.followup.send(text)
+                else:
+                    await ctx_or_interaction.response.send_message(text)
+            else:
+                await ctx_or_interaction.send(text)
+
+            if key == "han_seiki":
+                await spawn_prime_raid(channel, user, is_admin=is_adm)
+                if active_prime_raid is not None:
+                    active_prime_raid["opener_id"] = user.id
+                    active_prime_raid.setdefault("paid_fees", {})[user.id] = entry_fee
+            else:
+                await spawn_boss_raid(channel, user, boss_type=key, admin=is_adm)
+                rd = active_raid
+                if rd is not None:
+                    rd["opener_id"] = user.id
+                    rd.setdefault("paid_fees", {})[user.id] = entry_fee
+                    # Người mở raid tự động có tên trong danh sách
+                    if user.id not in rd["participants"]:
+                        rd["participants"].insert(0, user.id)
+                        rd["names"].insert(0, user.display_name)
+                    max_p = rd.get("boss_config", {}).get("max_players", BOSS_CONFIG["max_players"])
+                    await _raid_update_lobby_embed(rd.get("msg"), rd, max_p)
+        except Exception as e:
+            # Mở raid lỗi (429 / 403 / mất mạng...) -> DỌN KHÓA + hoàn cooldown & phí coin cho người mở!
+            print(f"❌ [RAID OPEN ERROR] Lỗi mở raid {key}: {e}", flush=True)
+            if active_raid is not None and (active_raid.get("task") is None or active_raid.get("opener_id") == user.id):
+                _force_cancel_raid_dict(active_raid)
+                active_raid = None
+            if active_prime_raid is not None and (active_prime_raid.get("task") is None or active_prime_raid.get("opener_id") == user.id):
+                _force_cancel_raid_dict(active_prime_raid)
+                active_prime_raid = None
+            try:
+                player["last_raid_join_time"] = 0.0
+                player["xu"] = int(player.get("xu", 0) or 0) + entry_fee
+                save_player(player)
+            except Exception:
+                pass
+            raise
 
 @bot.tree.command(name="raid", description="Triệu hồi Boss Raid theo tên (hoặc để trống để mở khung chọn Boss)")
 @app_commands.describe(boss="Nhập tên Boss (VD: mary, unit01, allain, kenjaku, reimu...) hoặc để trống mở menu chọn")
@@ -29837,6 +29978,7 @@ async def train_lifecycle(channel, rd, view):
             return
 
         rd["started"] = True
+        rd["started_at"] = time.time()
         key, lvl = rd["boss_key"], rd["train_level"]
         label = TRAIN_BOSSES[key][0]
         await channel.send(
@@ -30010,6 +30152,7 @@ async def prefix_train_reset(ctx):
 # --- Chặn /raid và /event raid khi đang có phòng train ---
 _TR_PREV_RAID_OPEN = handle_raid_open
 async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
+    check_and_clean_expired_raid()
     if active_train is not None:
         await _train_reply(ctx_or_interaction, "🏋️ Đang có phòng **/train**! Hãy đợi trận train kết thúc rồi mở raid.")
         return
@@ -30017,6 +30160,7 @@ async def handle_raid_open(ctx_or_interaction, boss="han_seiki"):
 
 _TR_PREV_EVENT_OPEN = handle_event_raid_open
 async def handle_event_raid_open(ctx_or_interaction):
+    check_and_clean_expired_raid()
     if active_train is not None:
         await _train_reply(ctx_or_interaction, "🏋️ Đang có phòng **/train**! Hãy đợi trận train kết thúc rồi mở Event Boss.")
         return
@@ -41596,51 +41740,59 @@ async def event_raid_timer_lifecycle(channel, raid_data, view):
         boss_key = raid_data.get("boss_key", "nightmare_miko")
         if participants:
             raid_data["started"] = True
+            raid_data["started_at"] = time.time()
             names_str = ", ".join(raid_data.get("names", []))
-            if boss_key in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
-                await channel.send(
-                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
-                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt bước vào cõi mộng!\n"
-                    f"🌙 **Nightmare Miko - Vu Nữ Ác Mộng** mở mắt — **TRẬN CHIẾN BẮT ĐẦU!**"
-                )
-            elif boss_key == "sukuna":
-                await channel.send(
-                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
-                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lãnh địa nguyền vương!\n"
-                    f"👹 **Ryomen Sukuna** — **TRẬN CHIẾN BẮT ĐẦU!**"
-                )
-            else:
-                await channel.send(
-                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
-                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lâu đài huyết tộc!\n"
-                    f"🩸 **Kizuna - Huyết Ma Đế** — **TRẬN CHIẾN BẮT ĐẦU!**"
-                )
+            try:
+                if boss_key in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
+                    await channel.send(
+                        f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                        f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt bước vào cõi mộng!\n"
+                        f"🌙 **Nightmare Miko - Vu Nữ Ác Mộng** mở mắt — **TRẬN CHIẾN BẮT ĐẦU!**"
+                    )
+                elif boss_key == "sukuna":
+                    await channel.send(
+                        f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                        f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lãnh địa nguyền vương!\n"
+                        f"👹 **Ryomen Sukuna** — **TRẬN CHIẾN BẮT ĐẦU!**"
+                    )
+                else:
+                    await channel.send(
+                        f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                        f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) tiến vào lâu đài huyết tộc!\n"
+                        f"🩸 **Kizuna - Huyết Ma Đế** — **TRẬN CHIẾN BẮT ĐẦU!**"
+                    )
+            except Exception as send_err:
+                print(f"⚠️ [EVENT RAID] Lỗi gửi thông báo khai màn: {send_err}", flush=True)
             event_raid_busy = True
             try:
                 if boss_key in ("nightmare_miko", "nightmare_miko_p1", "nightmare_miko_p2"):
-                    await execute_nightmare_miko_raid(channel, raid_data)
+                    await asyncio.wait_for(execute_nightmare_miko_raid(channel, raid_data), timeout=600.0)
                 elif boss_key == "sukuna":
-                    await execute_sukuna_raid(channel, raid_data)
+                    await asyncio.wait_for(execute_sukuna_raid(channel, raid_data), timeout=600.0)
                 else:
-                    await execute_event_raid(channel, raid_data)
+                    await asyncio.wait_for(execute_event_raid(channel, raid_data), timeout=600.0)
+            except asyncio.TimeoutError:
+                print("⏰ [EVENT RAID TIMEOUT] Trận Event Boss vượt quá 10 phút — tự động ngắt để tránh kẹt!", flush=True)
             except Exception as e:
                 print(f"Lỗi khi thực thi Event Raid: {e}", flush=True)
                 try:
                     await channel.send(f"⚠️ Sự cố kỹ thuật: `{e}`")
                 except Exception:
                     pass
-            finally:
-                active_event_raid = None
-                event_raid_busy = False
         else:
             raid_data["closed"] = True
-            active_event_raid = None
-            await channel.send(f"🌌 **{raid_data.get('boss_label', 'Event Boss')}** đã biến mất vì không có ai nghênh chiến...")
+            try:
+                await channel.send(f"🌌 **{raid_data.get('boss_label', 'Event Boss')}** đã biến mất vì không có ai nghênh chiến...")
+            except Exception:
+                pass
     except asyncio.CancelledError:
         return
     except Exception as ex:
         print(f"Lỗi trong event_raid_timer_lifecycle: {ex}", flush=True)
-        active_event_raid = None
+    finally:
+        raid_data["closed"] = True
+        if active_event_raid is raid_data:
+            active_event_raid = None
         event_raid_busy = False
 
 _XM_PREV_SPAWN_EVENT = spawn_event_boss_raid
