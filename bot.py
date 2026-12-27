@@ -238,14 +238,112 @@ def get_level_hp_buff(level: int) -> int:
     return max(0, (level - 1) * 45)  # +45 HP mỗi khi lên cấp
 
 # ==============================================================================
-# 1. WEB SERVER CHO RENDER FREE
+# 1. WEB SERVER CHO RENDER FREE + TRANG /terms & /privacy (XÁC MINH DISCORD)
 # ==============================================================================
+_LEGAL_CSS = """
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;background:#0f172a;color:#e2e8f0;margin:0;padding:24px;line-height:1.65;}
+.box{max-width:860px;margin:0 auto;background:#1e293b;border:1px solid #334155;border-radius:14px;padding:32px;box-shadow:0 10px 30px rgba(0,0,0,.35);}
+h1{color:#f43f5e;margin-top:0;font-size:28px;}
+h2{color:#38bdf8;margin-top:26px;font-size:19px;border-bottom:1px solid #334155;padding-bottom:6px;}
+.meta{color:#94a3b8;font-size:14px;margin-bottom:20px;}
+a{color:#38bdf8;text-decoration:none;} a:hover{text-decoration:underline;}
+.nav{margin-bottom:20px;font-size:14px;} .nav a{margin-right:16px;}
+ul{padding-left:20px;} li{margin:6px 0;}
+code{background:#0f172a;padding:2px 6px;border-radius:5px;color:#fbbf24;}
+"""
+
+TERMS_HTML = f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Terms of Service — Han Reimu Discord Bot</title><style>{_LEGAL_CSS}</style></head>
+<body><div class="box">
+<div class="nav"><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div>
+<h1>⛩️ Terms of Service — Han Reimu Bot</h1>
+<div class="meta">Last Updated: December 27, 2026 &bull; Điều Khoản Dịch Vụ (English &amp; Tiếng Việt)</div>
+
+<h2>1. Acceptance of Terms / Chấp Nhận Điều Khoản</h2>
+<p>By inviting or using the <strong>Han Reimu</strong> Discord bot ("the Bot"), you agree to follow these Terms of Service as well as Discord's <a href="https://discord.com/terms" target="_blank">Terms of Service</a> and <a href="https://discord.com/guidelines" target="_blank">Community Guidelines</a>.</p>
+<p>Khi mời hoặc sử dụng bot <strong>Han Reimu</strong> trên Discord, bạn đồng ý tuân thủ các điều khoản này cùng Điều khoản Dịch vụ và Nguyên tắc Cộng đồng của Discord.</p>
+
+<h2>2. Virtual Items &amp; Game Economy / Vật Phẩm &amp; Tiền Ảo Trong Game</h2>
+<ul>
+<li>All cards, shards, pets, items, tokens, tickets, XP, and coins (Xu) inside Han Reimu are purely virtual game items with <strong>zero real-world monetary value</strong>.</li>
+<li>Buying, selling, or trading virtual items for real money or external value is strictly prohibited.</li>
+<li>Mọi thẻ bài, mảnh, pet, vật phẩm, token, vé và xu trong game chỉ mang tính giải trí, không có giá trị quy đổi thành tiền thật.</li>
+</ul>
+
+<h2>3. Fair Play &amp; Prohibited Conduct / Quy Tắc Công Bằng</h2>
+<ul>
+<li>Do not use macros, self-bots, automation scripts, or bugs/exploits to farm coins, XP, or raids.</li>
+<li>Do not spam commands to disrupt Discord servers or overload the Bot.</li>
+<li>Nghiêm cấm sử dụng tool auto/macro, lợi dụng lỗi game hoặc spam lệnh gây ảnh hưởng người chơi khác.</li>
+</ul>
+
+<h2>4. Modifications &amp; Enforcement / Quyền Chỉnh Sửa &amp; Xử Lý</h2>
+<p>The Bot owner reserves the right to balance gameplay, update features, reset bugged progress, or restrict access for users who violate these terms without prior notice. The Bot is provided "as is" without warranty of uninterrupted uptime.</p>
+
+<h2>5. Contact / Liên Hệ</h2>
+<p>For support, bug reports, or inquiries, please contact the Bot Owner on Discord: <code>hanseikihuyphan_57130</code> (User ID: <code>{AUTHORIZED_ADMIN_ID}</code>).</p>
+</div></body></html>""".encode("utf-8")
+
+PRIVACY_HTML = f"""<!DOCTYPE html>
+<html lang="en">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Privacy Policy — Han Reimu Discord Bot</title><style>{_LEGAL_CSS}</style></head>
+<body><div class="box">
+<div class="nav"><a href="/terms">Terms of Service</a><a href="/privacy">Privacy Policy</a></div>
+<h1>🔒 Privacy Policy — Han Reimu Bot</h1>
+<div class="meta">Last Updated: December 27, 2026 &bull; Chính Sách Bảo Mật (English &amp; Tiếng Việt)</div>
+
+<h2>1. Information We Collect / Dữ Liệu Được Thu Thập</h2>
+<p>To provide RPG, Gacha, Battle, Raid, Story, and Pet features, <strong>Han Reimu</strong> only stores the minimum Discord and gameplay data necessary:</p>
+<ul>
+<li><strong>Discord User ID &amp; Display Name:</strong> Used solely to identify your game profile and leaderboards.</li>
+<li><strong>Gameplay Progress:</strong> Cards, evolutions, team setup, inventory items, shards, pets, level, XP, prestige, coins, quest/story progress, and cooldown timestamps.</li>
+<li><strong>Command Input:</strong> Slash commands and messages starting with the prefix <code>!</code> are processed in real time only to execute game commands.</li>
+</ul>
+<p>Bot chỉ lưu Discord User ID, tên hiển thị và dữ liệu tiến trình game (thẻ bài, vật phẩm, pet, cấp độ, xu, nhiệm vụ, cốt truyện). Bot <strong>không</strong> lưu trữ tin nhắn chat thông thường của server.</p>
+
+<h2>2. How We Use Information / Mục Đích Sử Dụng</h2>
+<ul>
+<li>Save and synchronize your game progress across Discord servers where the Bot is present.</li>
+<li>Display profiles, rankings, raids, and trades initiated by users.</li>
+<li>Prevent abuse and enforce gameplay cooldowns.</li>
+</ul>
+
+<h2>3. Data Sharing &amp; Storage / Lưu Trữ &amp; Bảo Mật</h2>
+<p>Player game data is stored securely in MongoDB Atlas (with local SQLite fallback). We <strong>never sell, rent, or share</strong> user data with third-party advertisers or external brokers.</p>
+
+<h2>4. Data Retention &amp; Deletion / Quyền Xóa Dữ Liệu</h2>
+<p>Your gameplay data is retained while you use the Bot. You may request complete deletion of your stored game profile at any time by contacting the Bot Owner on Discord: <code>hanseikihuyphan_57130</code> (User ID: <code>{AUTHORIZED_ADMIN_ID}</code>). Verified deletion requests are fulfilled promptly.</p>
+
+<h2>5. Changes to This Policy / Thay Đổi Chính Sách</h2>
+<p>We may update this Privacy Policy as new Bot features are added. Continued use of the Bot indicates acceptance of the updated policy.</p>
+</div></body></html>""".encode("utf-8")
+
 class HealthHandler(BaseHTTPRequestHandler):
+    def _route(self):
+        path = (self.path or "/").split("?", 1)[0].rstrip("/").lower()
+        if path in ("/terms", "/tos", "/terms-of-service"):
+            return 200, "text/html; charset=utf-8", TERMS_HTML
+        if path in ("/privacy", "/privacy-policy"):
+            return 200, "text/html; charset=utf-8", PRIVACY_HTML
+        return 200, "text/plain; charset=utf-8", b"Hakurei Reimu Discord Bot (Gacha + Battle + Live Raid + Pets + Admin) is online! Legal: /terms | /privacy"
+
     def do_GET(self):
-        self.send_response(200)
-        self.send_header('Content-type', 'text/plain; charset=utf-8')
+        code, ctype, body = self._route()
+        self.send_response(code)
+        self.send_header("Content-type", ctype)
+        self.send_header("Content-Length", str(len(body)))
         self.end_headers()
-        self.wfile.write(b"Hakurei Reimu Discord Bot (Gacha + Battle + Live Raid + Admin) is online!")
+        self.wfile.write(body)
+
+    def do_HEAD(self):
+        code, ctype, body = self._route()
+        self.send_response(code)
+        self.send_header("Content-type", ctype)
+        self.send_header("Content-Length", str(len(body)))
+        self.end_headers()
 
     def log_message(self, format, *args):
         pass
@@ -18381,7 +18479,8 @@ async def spawn_prime_raid(channel, author, is_admin=False):
             "💎 **Phase 2:**\n"
             "• 🎟️ **100%** nhận **30 Vé Pull** | **30%** nhận thêm **25 Vé Pull**\n"
             "• ✨ **50%** nhận XP = **×6 XP hiện tại** trong cấp\n"
-            "• 🌸 **15%** Kanae Shard | 🌪️ **10%** Kisami Shard | 🔮 **15%** Mảnh Seiki | ⏳ **15%** Fateria Shard | 🩸 **15%** Mảnh Kizuna"
+            "• 🌸 **15%** Kanae Shard | 🌪️ **10%** Kisami Shard | 🔮 **15%** Mảnh Seiki | ⏳ **15%** Fateria Shard | 🩸 **15%** Mảnh Kizuna\n"
+            f"• 🐾 **10%** nhận trực tiếp **Pet [Rank T] Han Seiki** {EX_PLAYER}"
         ),
         inline=False
     )
@@ -32191,6 +32290,15 @@ def _pr_reward(p, phase, raid_data=None):
         got.extend(eq_roll_drops(p, "han_seiki", raid_data))
         for n_ in update_daily_quest_progress(p, "raid", 1) + update_event_quest_progress(p, "raid", 1):
             got.append(n_)
+    else:
+        if random.random() < 0.10:
+            if _TRAIN_NO_DROP.get() is None:
+                _ps_hs = _pet_ensure(p)
+                _ps_hs["owned"]["han_seiki"]["s1"] = int(_ps_hs["owned"]["han_seiki"].get("s1", 0) or 0) + 1
+                _cnt_hs = _ps_hs["owned"]["han_seiki"]["s1"]
+            else:
+                _cnt_hs = int(_pet_ensure(p)["owned"]["han_seiki"].get("s1", 0) or 0)
+            got.append(f"🐾 {EX_PLAYER} **+1 Pet [Rank T] Han Seiki** (10% Drop Phase 2! Hiện có: `{_cnt_hs}` con — xem ở `/pet`)")
     return got
 
 
@@ -49819,7 +49927,7 @@ class PetCollectionView(discord.ui.View):
         if cfg.get("steal_desc"):
             req_lines.append(f"• 💸 **Hiệu ứng đặc biệt:** {cfg['steal_desc']}")
         if not cfg["in_gacha"]:
-            req_lines.append("• 🔒 **Nguồn gốc:** Pet **Rank T** *(không xuất hiện trong Gacha `/adopt`)*")
+            req_lines.append("• 🔒 **Nguồn gốc:** Pet **Rank T** *(không có trong Gacha `/adopt` — rơi trực tiếp **10%** từ **Boss Han Seiki the Prime One Phase 2**)*")
         emb.add_field(name="📋 ĐIỀU KIỆN TRƯỞNG THÀNH:", value="\n".join(req_lines), inline=False)
 
         # Hiển thị tiến trình hiện tại nếu đang chăm sóc
