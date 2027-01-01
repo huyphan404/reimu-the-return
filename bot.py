@@ -51336,7 +51336,7 @@ async def _stet_run_phase(channel, battle_msg, combatants, phase: int, all_turns
                             ac["current_hp"] = max(0, ac["current_hp"] - per)
                         action_log = f"🧧 **{boss_name}** tấn công thường gây **{base_atk:,} DMG** chia đều (**{per:,} DMG/người**)!"
                 else:
-                    # Roll 4 kỹ năng: Skill 1 (25%), Skill 2 (25%), Skill 3 (10%), Skill 4 (10%)
+                    # Roll 5 kỹ năng (cả 2 Phase): Skill 1 (25%), Skill 2 (25%), Skill 3 (10%), Skill 4 (10%), Skill 5 Phản Chuyển (20%)
                     roll = _tet_rand.random() if not B["locked_now"] else 0.99
                     if roll < 0.25:
                         # Skill 1: Thương Cung Hỷ (2.25x chia đều + 20% stun)
@@ -51386,6 +51386,17 @@ async def _stet_run_phase(channel, battle_msg, combatants, phase: int, all_turns
                         action_log = (
                             "🧧🌌 **[KỸ NĂNG BOSS] Triển Khai Lĩnh Vực! Tết Ấm No! (10%)!** "
                             "Toàn bộ bên Raid dính **choáng váng 2 turn** & mọi thẻ chậm hơn Gojo mất **5% Max HP/turn trong 2 turn**!"
+                        )
+                    elif roll < 0.90 and B["hp"] < max_hp:
+                        # Skill 5: Phản Chuyển (20% — hồi phục 15% máu tối đa của Boss, cả 2 phase)
+                        old_hp = B["hp"]
+                        heal_amt = max(1, int(max_hp * 0.15))
+                        B["hp"] = min(max_hp, B["hp"] + heal_amt)
+                        actual_heal = B["hp"] - old_hp
+                        action_log = (
+                            f"💚✨ **[KỸ NĂNG BOSS] Phản Chuyển (20%)!** "
+                            f"Satoru kích hoạt Thuật Thức Phản Chuyển, hồi phục **+{actual_heal:,} HP (15% Max HP)**! "
+                            f"*(Máu Boss: {old_hp:,} ➜ **{B['hp']:,}/{max_hp:,}**)*"
                         )
                     else:
                         per = max(1, base_atk // len(alive_now))
@@ -51680,7 +51691,8 @@ async def spawn_event_boss_raid(channel, author, boss_key="satoru_tet", is_admin
             "• 🛡️ **Vô Hạ Hạn:** Giảm **25%** mọi sát thương nhận vào\n"
             "• 🔵 **Thương Cung Hỷ (25%):** ×2.25 chia đều + 20% Stun *(P2: hạ mục tiêu → turn sau 40% Hư Thức 200% ×5)*\n"
             "• 🔴 **Hách Tài Lộc (25%):** ×2 đơn mục tiêu, sống sót → turn sau kéo + **Hắc Hiểm 30% HP**\n"
-            "• 🟣 **Hư Thức! Tài! (10%):** Gồng 2 turn → ×4 chia đều | 🌌 **Tết Ấm No! (10%):** Choáng 2t + địch chậm mất 5% HP/2t"
+            "• 🟣 **Hư Thức! Tài! (10%):** Gồng 2 turn → ×4 chia đều | 🌌 **Tết Ấm No! (10%):** Choáng 2t + địch chậm mất 5% HP/2t\n"
+            "• 💚 **Phản Chuyển (20% — cả 2 Phase):** Hồi phục **15% Máu tối đa** của Boss"
         ),
         color=0xDC2626,
     )
