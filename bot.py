@@ -8337,7 +8337,8 @@ SHARD_DISPLAY_NAMES = {
     "allain": "Allain Shards",
     "hero_of_ice": "Ice of Hero Shards",
     "unit01": "Unit 01 Shards",
-    "elisabeth": "Elisabeth Shards"
+    "elisabeth": "Elisabeth Shards",
+    "satoru": "Satoru Shards",
 }
 
 def normalize_shard_key(raw: str):
@@ -8378,6 +8379,8 @@ def normalize_shard_key(raw: str):
     if c in ("elisabeth", "elizabeth", "elisa", "elisabethshard", "elisabethshards", "elizabethshard", "elizabethshards",
              "soullady", "soulladyelisabeth", "soulladyelizabeth", "t15", "t15shard", "t15shards", "mary", "marysue"):
         return "elisabeth"
+    if c in ("satoru", "satorushard", "satorushards", "satorutet", "satorucunghi", "gojo", "gojotet", "t16", "t16shard", "t16shards"):
+        return "satoru"
     # Tìm kiếm thông minh theo một phần tên hiển thị (VD: "elisa", "unit", "chariot", "hero"...)
     for k, disp in SHARD_DISPLAY_NAMES.items():
         hay = _strip_vn(f"{k} {disp}").replace(" ", "").replace("_", "")
@@ -10141,11 +10144,14 @@ async def handle_daily(ctx_or_interaction):
 
     player["last_daily_date"] = today
     player["pull_tickets"] += 1.0
-    player["xu"] = player.get("xu", 0) + xu_gain
+    _tet_daily_bonus = int(xu_gain * 0.05) if get_active_equipment(player).get("armor") == "tet_phuc" else 0
+    _total_daily_xu = xu_gain + _tet_daily_bonus
+    player["xu"] = player.get("xu", 0) + _total_daily_xu
     xp_gain, _old_l, _new_l = grant_xp_percent(player, xp_pct)
-    dq_notifs = update_daily_quest_progress(player, "daily", 1)
+    dq_notifs = update_daily_quest_progress(player, "daily", 1) + update_event_quest_progress(player, "daily", 1)
     save_player(player)
     _lvl_up = f"\n🌟 **LÊN CẤP {_new_l}!**" if _new_l > _old_l else ""
+    _tet_xu_note = f" *(gồm +{_tet_daily_bonus:,} từ 🧧 Tết Phục +5%)*" if _tet_daily_bonus > 0 else ""
     _next_note = "🔁 Ngày mai phần quà sẽ **reset** về mức đầu!" if step == 6 else f"➡️ Ngày mai: **+{5 + 2 * (step + 1)}% XP** & **+{daily_xu_for_step(step + 1):,} Xu**"
     embed = discord.Embed(
         title="🎁 ĐIỂM DANH HÀNG NGÀY / DAILY REWARD",
@@ -10154,7 +10160,7 @@ async def handle_daily(ctx_or_interaction):
             f"🔥 **Streak:** ngày **{step + 1}/7** (chuỗi liên tục: {streak} ngày)\n\n"
             f"• 🎟️ **+1 Lượt Pull** (Tổng: **{player['pull_tickets']:.2f}**)\n"
             f"• ✨ **+{xp_pct}% XP cấp** = **+{xp_gain:,} XP**{_lvl_up}\n"
-            f"• {XU_EMOJI} **+{xu_gain} Xu công đức** (Tổng: **{player['xu']:,}**)\n\n"
+            f"• {XU_EMOJI} **+{_total_daily_xu:,} Xu công đức**{_tet_xu_note} (Tổng: **{player['xu']:,}**)\n\n"
             f"{_next_note}"
         ),
         color=0xF59E0B
@@ -10370,7 +10376,7 @@ async def slash_team(interaction: discord.Interaction, hanh_dong: app_commands.C
 async def prefix_team(ctx, action: str = "view", card_id: str = None):
     await handle_team(ctx, action, card_id)
 
-COLLECTION_T_ORDER = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t14", "t15"]
+COLLECTION_T_ORDER = ["t1", "t2", "t3", "t4", "t5", "t6", "t7", "t8", "t9", "t10", "t11", "t12", "t14", "t15", "t16"]
 COLLECTION_NORMAL_PER_PAGE = 18
 COLLECTION_T_PER_PAGE = 5
 
@@ -11036,8 +11042,10 @@ async def handle_view_shards(ctx_or_interaction):
     longinus_cnt = player.get("items", {}).get("thuong_longinus", 0)
     eli_shards = shards_dict.get("elisabeth", 0)
     ring_cnt = player.get("items", {}).get("ring_of_iron_maiden", 0)
+    sat_shards = shards_dict.get("satoru", 0)
+    mai_cnt = player.get("items", {}).get("canh_hoa_mai", 0)
     embed.add_field(
-        name="⚔️ Allain • ❄️ Ice of Hero • 🤖 Unit 01 • 🥀 Elisabeth:",
+        name="⚔️ Allain • ❄️ Ice of Hero • 🤖 Unit 01 • 🥀 Elisabeth • 🧧 Satoru Tết:",
         value=(
             f"• ⚔️ **Allain Shards:** **`{allain_shards}/{T11_SHARDS_UNLOCK}`** (Kho #t11: {player['inventory'].get('t11', 0)} lá) — `/t translate loai_shard:allain`\n"
             f"• ❄️ **Ice of Hero Shards:** **`{hoi_shards}/{T12_SHARDS_UNLOCK}`** (Kho #t12: {player['inventory'].get('t12', 0)} lá) | 📖 **Picture Book:** `{pbook_cnt}`\n"
@@ -11045,7 +11053,9 @@ async def handle_view_shards(ctx_or_interaction):
             f"• 🤖 **Unit 01 Shards:** **`{u01_shards}/{T14_SHARDS_UNLOCK}`** (Kho #t14: {player['inventory'].get('t14', 0)} lá) | 🔱 **Thương Longinus:** `{longinus_cnt}`\n"
             f"  └ Đổi Ace 1: `/t translate loai_shard:unit01` ({T14_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t14` (P3 + {T14_SHARDS_ACE2} mảnh + 1 Thương Longinus)\n"
             f"• 🥀 **Elisabeth Shards:** **`{eli_shards}/{T15_SHARDS_UNLOCK}`** (Kho #t15: {player['inventory'].get('t15', 0)} lá) | 💍 **Ring of Iron Maiden:** `{ring_cnt}`\n"
-            f"  └ Đổi Ace 1: `/t translate loai_shard:elisabeth` ({T15_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t15` (P3 + {T15_SHARDS_ACE2} mảnh + 1 Ring of Iron Maiden)"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:elisabeth` ({T15_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t15` (P3 + {T15_SHARDS_ACE2} mảnh + 1 Ring of Iron Maiden)\n"
+            f"• 🧧 **Satoru Shards:** **`{sat_shards}/{T16_SHARDS_UNLOCK}`** (Kho #t16: {player['inventory'].get('t16', 0)} lá) | 🌼 **Cành Hoa Mai:** `{mai_cnt}`\n"
+            f"  └ Đổi Ace 1: `/t translate loai_shard:satoru` ({T16_SHARDS_UNLOCK} mảnh) • Ace 2: `/evol t16` ({T16_SHARDS_ACE2} mảnh + 1 Cành Hoa Mai)"
         ),
         inline=False
     )
@@ -12649,6 +12659,10 @@ async def handle_battle(ctx_or_interaction):
     else:
         gained_xp = random.randint(30, 50)
         gained_xu = random.randint(300, 500)
+    if get_active_equipment(player).get("armor") == "tet_phuc":
+        gained_xu += int(gained_xu * 0.05)
+    # Passive ẩn của #t16 Satoru Tết: +100 coin mỗi trận /battle (không stack, không hiện thông báo)
+    _t16_hidden_xu = 100 if any(str(c.get("cid", "")).lower() == "t16" for c in player_cards) else 0
     # Prestige 6+: mỗi cấp +2 XP vào XP cơ bản của /battle
     if player.get("prestige", 0) >= 6:
         gained_xp += 2 * player.get("level", 1)
@@ -12664,7 +12678,7 @@ async def handle_battle(ctx_or_interaction):
     old_lvl = player["level"]
     player["last_battle_time"] = now
     player["xp"] += gained_xp
-    player["xu"] = player.get("xu", 0) + gained_xu
+    player["xu"] = player.get("xu", 0) + gained_xu + _t16_hidden_xu
     player["battles_total"] = player.get("battles_total", 0) + 1
     if win: player["battles_won"] = player.get("battles_won", 0) + 1
 
@@ -16468,10 +16482,11 @@ class EventAdminGroup(app_commands.Group, name="event_admin", description="[Admi
     @app_commands.command(name="start", description="[Admin] Chọn và bật sự kiện")
     @app_commands.describe(su_kien="Chọn sự kiện muốn mở")
     @app_commands.choices(su_kien=[
-        app_commands.Choice(name="❄️ Giáng Sinh Năm 2026", value="christmas_2026"),
+        app_commands.Choice(name="🧧 Tết Năm 2026 (Satoru Cung Hỉ)", value="tet_2026"),
+        app_commands.Choice(name="❄️ Giáng Sinh Năm 2026 (Cũ)", value="christmas_2026"),
         app_commands.Choice(name="🎃 Halloween 2026 (Cũ)", value="halloween_2026"),
     ])
-    async def start(self, interaction: discord.Interaction, su_kien: str = "christmas_2026"):
+    async def start(self, interaction: discord.Interaction, su_kien: str = "tet_2026"):
         await handle_event_admin_start(interaction, su_kien)
 
     @app_commands.command(name="end", description="[Admin] Đóng sự kiện hiện tại")
@@ -16543,6 +16558,10 @@ async def prefix_item_trade(ctx, user: discord.Member = None, *, args: str = Non
 # LỆNH ADMIN: /ADMIN_GIVE (ITEM • SHARD • CARD • ALLY • PULL • TOKEN • COIN • XP • PRESTIGE)
 # ==============================================================================
 ADMIN_ALL_ITEM_CHOICES = [
+    app_commands.Choice(name="Phong Bao Lì Xì 🧧 (phong_bao_li_xi)", value="phong_bao_li_xi"),
+    app_commands.Choice(name="Cành Hoa Mai 🌼 (canh_hoa_mai)", value="canh_hoa_mai"),
+    app_commands.Choice(name="Tết Phục 🧧 (tet_phuc)", value="tet_phuc"),
+    app_commands.Choice(name="Reimu Fumo 🎀 (reimu_fumo)", value="reimu_fumo"),
     app_commands.Choice(name="Thương Longinus 🔱 (thuong_longinus)", value="thuong_longinus"),
     app_commands.Choice(name="Ring of Iron Maiden 💍 (ring_of_iron_maiden)", value="ring_of_iron_maiden"),
     app_commands.Choice(name="Mảnh Băng ❄️ (ice_shard)", value="ice_shard"),
@@ -16566,6 +16585,7 @@ ADMIN_ALL_ITEM_CHOICES = [
 ]
 
 ADMIN_ALL_SHARD_CHOICES = [
+    app_commands.Choice(name="Satoru Shards (#t16 • satoru)", value="satoru"),
     app_commands.Choice(name="Elisabeth Shards (#t15 • elisabeth)", value="elisabeth"),
     app_commands.Choice(name="Unit 01 Shards (#t14 • unit01)", value="unit01"),
     app_commands.Choice(name="Ice of Hero Shards (#t12 • hero_of_ice)", value="hero_of_ice"),
@@ -16615,6 +16635,10 @@ def _resolve_admin_item_key(raw: str) -> Optional[str]:
         "iceshard": "ice_shard", "manhbang": "ice_shard", "bang": "ice_shard", "ice": "ice_shard",
         "picturebook": "picture_book", "book": "picture_book", "sach": "picture_book", "sachtranh": "picture_book",
         "cirnofumo": "cirno_fumo", "fumo": "cirno_fumo", "fumocirno": "cirno_fumo",
+        "reimufumo": "reimu_fumo", "fumoreimu": "reimu_fumo",
+        "tetphuc": "tet_phuc", "aotet": "tet_phuc", "giaptet": "tet_phuc",
+        "phongbaolixi": "phong_bao_li_xi", "phongbao": "phong_bao_li_xi", "lixi": "phong_bao_li_xi", "baolixi": "phong_bao_li_xi",
+        "canhhoamai": "canh_hoa_mai", "hoamai": "canh_hoa_mai", "mai": "canh_hoa_mai", "t16": "canh_hoa_mai", "satoruitem": "canh_hoa_mai",
         "thuonglonginus": "thuong_longinus", "longinus": "thuong_longinus", "longnius": "thuong_longinus",
         "thuonglongnius": "thuong_longinus", "spear": "thuong_longinus", "thuong": "thuong_longinus", "t14": "thuong_longinus",
         "ringofironmaiden": "ring_of_iron_maiden", "ringofmaiden": "ring_of_iron_maiden",
@@ -16647,8 +16671,12 @@ async def admin_item_autocomplete(interaction: discord.Interaction, current: str
     )
     out = []
     # Đưa các vật phẩm evol mới nhất (#t15 Ring of Iron Maiden, #t14 Thương Longinus...) lên đầu
-    top_keys = ["ring_of_iron_maiden", "thuong_longinus", "picture_book", "ice_shard", "cirno_fumo", "thanh_loi"]
+    top_keys = ["canh_hoa_mai", "phong_bao_li_xi", "tet_phuc", "reimu_fumo", "ring_of_iron_maiden", "thuong_longinus", "picture_book", "ice_shard", "cirno_fumo", "thanh_loi"]
     extra_kw = {
+        "canh_hoa_mai": "canh cành hoa mai t16 satoru gojo tet tết evol",
+        "phong_bao_li_xi": "phong bao li xi lì xì tet tết 2026 event",
+        "tet_phuc": "tet tết phuc phục giap giáp coin 5%",
+        "reimu_fumo": "reimu fumo giap giáp hp 5%",
         "ring_of_iron_maiden": "nhan nhẫn iron maiden t15 elisabeth elizabeth mary sue evol",
         "thuong_longinus": "thuong thương longinus longnius spear eva unit01 t14 evol",
         "picture_book": "sach sách tranh hero of ice t12 cirno evol",
@@ -26457,15 +26485,17 @@ def _pick_armor(player: dict, raw=None) -> str:
     if equipped:
         return equipped
     items = player.get("items", {})
-    have = [a for a in ("giap_gaia", CHAIN_ID, "cirno_fumo") if items.get(a, 0) >= 1]
+    have = [a for a in ("giap_gaia", CHAIN_ID, "cirno_fumo", "reimu_fumo", "tet_phuc") if items.get(a, 0) >= 1]
     return have[0] if have else "giap_gaia"
 
-@bot.tree.command(name="defend", description="Mặc / tháo / đổi giáp (Giáp Gaia 🛡️, Chain Armor 🔗 hoặc Cirno Fumo ❄️)")
+@bot.tree.command(name="defend", description="Mặc / tháo / đổi giáp (Giáp Gaia, Chain Armor, Cirno/Reimu Fumo, Tết Phục)")
 @app_commands.describe(giap="Chọn giáp (để trống = tự chọn / tháo món đang mặc)")
 @app_commands.choices(giap=[
     app_commands.Choice(name="Giáp Gaia 🛡️", value="giap_gaia"),
     app_commands.Choice(name="Chain Armor 🔗", value="chain_armor"),
     app_commands.Choice(name="Cirno Fumo ❄️", value="cirno_fumo"),
+    app_commands.Choice(name="Reimu Fumo 🎀 (+5% Max HP)", value="reimu_fumo"),
+    app_commands.Choice(name="Tết Phục 🧧 (+5% Coin)", value="tet_phuc"),
 ])
 async def slash_defend(interaction: discord.Interaction, giap: Optional[str] = None):
     player = get_player(interaction.user.id, interaction.user.display_name)
@@ -50338,6 +50368,2011 @@ def eq_take_damage(card, dmg, logs=None, skill=False):
     return out
 
 # ===================== HẾT KHỐI PET SYSTEM (/adopt, /pet, /throw away) =====================
+
+# ==============================================================================
+# [UPDATE TẾT 2026] SỰ KIỆN TẾT NĂM 2026 • BOSS SATORU CUNG HỈ • PET ITADORI
+#                   • GIÁP REIMU FUMO & TẾT PHỤC • THẺ [T] #t16 SATORU TẾT
+# ==============================================================================
+import random as _tet_rand, sys as _tet_sys
+from datetime import timezone as _tet_tz
+
+TET_BOSS_IMG        = "https://media.discordapp.net/attachments/1527157582115111077/1588392872976064662/image.png?ex=6b3869a3&is=6b371823&hm=e110202306693808e23dc00ffccac7e7b8eca9b2fb5aace4a95e863522532676&format=webp&quality=lossless"
+TET_BLUE_GIF        = "https://static2.klipy.com/ii/e293a233a303a98e471f78d04e13a1b0/f7/d5/DhXhE31l.gif"
+TET_RED_GIF         = "https://static2.klipy.com/ii/a15b48460c436e1e92c85ffc680932cc/9b/e1/4XYfgXXR.gif"
+TET_BLACKFLASH_GIF  = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/c8/84/hR09WBG3HVjpUt.gif"
+TET_HOLLOW_GIF      = "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f92f4/44/9c/LPWaSqou.gif"
+TET_DOMAIN_GIF      = "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f92f4/93/d5/TI4MrdAL.gif"
+TET_HOLLOW200_GIF   = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/44/41/GUnd81y3pSHoiz.gif"
+
+T16_CARD_GIF        = "https://static2.klipy.com/ii/925f17378dd1893b674a723c07535afe/37/49/buJTYBIj.gif"
+T16_EVOL_GIF        = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/dc/04/SuZcictEasngED82UuX.gif"
+
+T16_BASE_HP         = 7000
+T16_BASE_ATK        = 700
+T16_BASE_SPEED      = 550
+T16_SHARDS_UNLOCK   = 10
+T16_SHARDS_ACE2     = 10
+T16_SHARD_ALIASES   = ("t16", "satoru", "satorutet", "satoru_tet", "satorucunghi", "gojotet", "gojo_tet")
+
+# ==============================================================================
+# 1. VẬT PHẨM & GIÁP MỚI: PHONG BAO LÌ XÌ, CÀNH HOA MAI, REIMU FUMO, TẾT PHỤC
+# ==============================================================================
+ITEMS_DATABASE["phong_bao_li_xi"] = {
+    "id": "phong_bao_li_xi",
+    "name": "Phong Bao Lì Xì 🧧",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Đơn vị tiền tệ sự kiện Tết Năm 2026, dùng đổi quà tại `/event shop`.",
+}
+ITEMS_DATABASE["canh_hoa_mai"] = {
+    "id": "canh_hoa_mai",
+    "name": "Cành Hoa Mai 🌼",
+    "usable": False,
+    "tradeable": True,
+    "desc": "Vật phẩm tiến hóa dùng để `/evol` thẻ **[#t16] Satoru Tết** lên **Ace 2 ⭐⭐**. Nhận khi hoàn thành 5/5 nhiệm vụ Tết 2026.",
+}
+
+EQUIPMENT_DB["reimu_fumo"] = {
+    "id": "reimu_fumo",
+    "name": f"Reimu Fumo {EX_REIMU}",
+    "slot": "armor",
+    "slot_name": "Giáp phòng thủ",
+    "image": None,
+    "color": 0xEF4444,
+    "desc": f"{EX_REIMU} **+5% Máu tối đa (Max HP)** cho mỗi thẻ bài trong đội hình khi trang bị *(thuộc nhóm Giáp — thay thế giáp khác)*.",
+}
+EQUIP_ALIASES.update({
+    "reimu_fumo": "reimu_fumo", "reimufumo": "reimu_fumo", "fumoreimu": "reimu_fumo",
+})
+ITEMS_DATABASE["reimu_fumo"] = {
+    "id": "reimu_fumo",
+    "name": f"Reimu Fumo {EX_REIMU}",
+    "usable": True,
+    "tradeable": True,
+    "desc": EQUIPMENT_DB["reimu_fumo"]["desc"] + " (Dùng `/defend` hoặc `/item use reimu_fumo` để mặc; mỗi đội 1 giáp)",
+}
+
+EQUIPMENT_DB["tet_phuc"] = {
+    "id": "tet_phuc",
+    "name": "Tết Phục 🧧",
+    "slot": "armor",
+    "slot_name": "Giáp phòng thủ",
+    "image": None,
+    "color": 0xDC2626,
+    "desc": "🧧 **+5% Coin** nhận được sau `/battle`, `/raid` (khi có coin drop), `/story` và `/daily` *(thuộc nhóm Giáp — thay thế giáp khác)*.",
+}
+EQUIP_ALIASES.update({
+    "tet_phuc": "tet_phuc", "tetphuc": "tet_phuc", "aotet": "tet_phuc", "giaptet": "tet_phuc",
+})
+ITEMS_DATABASE["tet_phuc"] = {
+    "id": "tet_phuc",
+    "name": "Tết Phục 🧧",
+    "usable": True,
+    "tradeable": True,
+    "desc": EQUIPMENT_DB["tet_phuc"]["desc"] + " (Dùng `/defend` hoặc `/item use tet_phuc` để mặc; mỗi đội 1 giáp)",
+}
+
+# Hook Reimu Fumo (+5% Max HP cho từng thẻ trong team)
+_TET_PREV_APPLY_EQ = apply_equipment_to_cards
+def apply_equipment_to_cards(player: dict, cards: list):
+    _TET_PREV_APPLY_EQ(player, cards)
+    try:
+        if player and get_active_equipment(player).get("armor") == "reimu_fumo":
+            for card in (cards or []):
+                if not card.get("_reimu_fumo_applied"):
+                    card["_reimu_fumo_applied"] = True
+                    mhp = int(card.get("max_hp") or card.get("hp") or 0)
+                    if mhp > 0:
+                        bonus_hp = max(1, int(round(mhp * 0.05)))
+                        card["max_hp"] = mhp + bonus_hp
+                        if "hp" in card:
+                            card["hp"] = int(card["hp"]) + bonus_hp
+                        card["current_hp"] = int(card.get("current_hp", mhp)) + bonus_hp
+    except Exception as e:
+        print(f"[TET_EQ] lỗi apply Reimu Fumo: {e}", flush=True)
+
+
+def tet_phuc_apply_xu_bonus(player: dict, base_xu: int) -> int:
+    """Trả về lượng coin cộng thêm (+5%) nếu người chơi đang mặc giáp Tết Phục."""
+    try:
+        if player and base_xu > 0 and get_active_equipment(player).get("armor") == "tet_phuc":
+            return max(1, int(base_xu * 0.05))
+    except Exception:
+        pass
+    return 0
+
+
+_TET_PHUC_STORY_GUARD = contextvars.ContextVar("_tet_phuc_story_guard", default=False)
+
+def _wrap_story_tet_phuc_xu(fn):
+    """Tự động cộng thêm +5% coin cho người mặc Tết Phục khi nhận thưởng Xu từ Story."""
+    async def _wrapped(*args, **kwargs):
+        if _TET_PHUC_STORY_GUARD.get():
+            return await fn(*args, **kwargs)
+        uid = None
+        for a in args:
+            if isinstance(a, dict) and "user_id" in a and "xu" in a:
+                uid = a["user_id"]
+                break
+            u = getattr(a, "user", None) or getattr(a, "author", None)
+            if u is not None and hasattr(u, "id"):
+                uid = u.id
+                break
+            if hasattr(a, "id") and hasattr(a, "display_name"):
+                uid = a.id
+                break
+        before_xu = int(get_player(uid).get("xu", 0) or 0) if uid else None
+        tok = _TET_PHUC_STORY_GUARD.set(True)
+        try:
+            out = await fn(*args, **kwargs)
+        finally:
+            _TET_PHUC_STORY_GUARD.reset(tok)
+        if uid is not None and before_xu is not None:
+            try:
+                p = get_player(uid)
+                after_xu = int(p.get("xu", 0) or 0)
+                if after_xu > before_xu:
+                    bonus = tet_phuc_apply_xu_bonus(p, after_xu - before_xu)
+                    if bonus > 0:
+                        p["xu"] = after_xu + bonus
+                        save_player(p)
+            except Exception:
+                pass
+        return out
+    return _wrapped
+
+for _st_fn_name in (
+    "handle_story",
+    "handle_story_stage3",
+    "handle_story_stage4",
+    "handle_story_stage5",
+    "handle_story_stage6",
+    "handle_story_extra",
+    "handle_story_t7",
+    "handle_story_t7_s2",
+    "run_story_rumia_battle",
+    "run_story_cirno_battle",
+    "run_story_meiling_battle",
+    "run_story_patchouli_battle",
+    "run_story_sakuya_battle",
+    "run_story_remilia_battle",
+    "run_story_flandre_battle",
+    "run_story_t7_cirno_battle",
+    "run_story_t7_letty_battle",
+    "run_story_t7_s2_chen_battle",
+):
+    if _st_fn_name in globals() and callable(globals()[_st_fn_name]):
+        globals()[_st_fn_name] = _wrap_story_tet_phuc_xu(globals()[_st_fn_name])
+
+
+# ==============================================================================
+# 2. PET RANK T MỚI: ITADORI (/pet, /adopt Sell, /throw away, /admin_give_pet)
+# ==============================================================================
+if "itadori" not in PET_ORDER:
+    PET_ORDER.append("itadori")
+
+PETS_DATA["itadori"] = {
+    "id": "itadori",
+    "rank": "T",
+    "in_gacha": False,
+    "emoji": "🥊",
+    "name_s1": "Itadori",
+    "name_s2": "Itadori (Trưởng Thành)",
+    "quote_s1": "Helooo",
+    "quote_s2": "black flash!",
+    "gif_s1": None,
+    "gif_s2": None,
+    "grow_seconds": 86400,
+    "grow_label": "24 giờ (1 ngày)",
+    "quest_type": "sukuna_or_satoru_ace1",
+    "quest_target": 1,
+    "quest_desc": "Phải sở hữu **Sukuna (#t8) Ace 1** hoặc **Satoru Tết (#t16) Ace 1**",
+    "steal_interval": 0,
+    "steal_pct": 0.0,
+    "sell_s1": 66000,
+    "sell_s2": 666000,
+    "sell_s2_label": "666,000 coin",
+    "aliases": ("itadori", "yuji", "yuuji", "itadoriyuji", "blackflash"),
+    "color": 0xF43F5E,
+}
+
+_TET_PREV_PET_QUEST = _pet_quest_status
+def _pet_quest_status(player: dict, pid: str, act: dict):
+    if pid == "itadori":
+        inv = player.get("inventory", {}) or {}
+        has_t8 = is_card_unlocked(player, "t8") or int(inv.get("t8", 0) or 0) > 0
+        has_t16 = is_card_unlocked(player, "t16") or int(inv.get("t16", 0) or 0) > 0
+        ok = has_t8 or has_t16
+        return ok, f"{'✅' if ok else '❌'} Sở hữu **Sukuna (#t8) Ace 1** hoặc **Satoru Tết (#t16) Ace 1**"
+    return _TET_PREV_PET_QUEST(player, pid, act)
+
+
+# ==============================================================================
+# 3. ĐĂNG KÝ THẺ [T] #t16 SATORU TẾT (ACE 1 & ACE 2) + SHARD + /COLLECTION
+# ==============================================================================
+SHARD_DISPLAY_NAMES["satoru"] = "Satoru Shards 🧧 (#t16)"
+for _al_c16 in ("t16", "satoru", "satorutet", "satoru_tet", "satoru tết", "satoru cung hi", "gojotet", "gojo tet"):
+    CARD_ALIASES[_al_c16] = "t16"
+
+CARDS_DATA["t16"] = {
+    "id": "t16",
+    "name": "Satoru Tết",
+    "rank": "T",
+    "power": T16_BASE_ATK,
+    "hp": T16_BASE_HP,
+    "image": T16_CARD_GIF,
+    "unlock_gif": T16_CARD_GIF,
+    "passive": {
+        "name": "Vô Hạ Hạn",
+        "desc": "Mọi sát thương nhận phải giảm đi 25%. (Passive ẩn: +100 coin/battle & +1,000 coin/raid — không stack)",
+    },
+    "skills": {
+        "thuong_cung_hy": {"name": "Thương Cung Hỷ", "chance": 0.25, "gif": TET_BLUE_GIF},
+        "hach_tai_loc": {"name": "Hách Tài Lộc", "chance": 0.25, "gif": TET_RED_GIF},
+    },
+}
+CARD_SPEED["t16"] = T16_BASE_SPEED
+CARD_SPEED["T16"] = T16_BASE_SPEED
+CHARACTER_DETAILS["t16"] = {
+    "title": "Cung Hỷ Phát Lộc Năm Mới",
+    "skill_name": "Vô Hạ Hạn • Thương Cung Hỷ • Hách Tài Lộc • Hư Thức! Tài! • Tết Ấm No!",
+    "skill_desc": (
+        "Thẻ [T] #t16 Satoru Tết (700 ATK / 7,000 HP / 550 SPD). "
+        "Vô Hạ Hạn: giảm 25% mọi sát thương nhận vào. "
+        "Thương Cung Hỷ (25%, max 2): ×2.25 ATK + 20% Stun. "
+        "Hách Tài Lộc (25%, max 3): ×2 ATK, mục tiêu còn sống thì turn sau kéo lại tung Hắc Hiểm 15% Max HP! "
+        "[Ace 2]: Thêm Hư Thức! Tài! (15%, gồng 1 turn → ×4 ATK) & Triển Khai Lĩnh Vực! Tết Ấm No! (10%, choáng 2 bên 2 turn + địch chậm hơn Gojo mất 5% Max HP/turn trong 2 turn)."
+    ),
+}
+
+if "t16" not in EVOL_ORDER:
+    EVOL_ORDER.append("t16")
+
+EVOL_CONFIG["t16"] = {
+    "id": "t16",
+    "key": "satoru",
+    "name": "Satoru Tết",
+    "title": "[#t16] Satoru Tết - Ace 2 ⭐⭐",
+    "ace_level": "Ace 2 ⭐⭐",
+    "required_shards": T16_SHARDS_ACE2,
+    "required_item": "canh_hoa_mai",
+    "evol_gif": T16_EVOL_GIF,
+    "skill_name": "Hư Thức! Tài! • Triển Khai Lĩnh Vực! Tết Ấm No!",
+    "skill_desc": (
+        "Giữ toàn bộ kỹ năng Ace 1 + mở khóa:\n"
+        "• 🟣 **Hư Thức! Tài! (15%):** Gồng mình 1 turn rồi tung đòn Hollow gây **×4.0 ATK**!\n"
+        "• 🧧 **Triển Khai Lĩnh Vực! Tết Ấm No! (10%):** Toàn bộ lá bài 2 bên dính **choáng váng 2 turn**, "
+        "và kẻ địch có SPD thấp hơn Gojo mất **5% Max HP/turn trong 2 turn** *(bleed chỉ áp dụng kẻ thù)*!"
+    ),
+    "skill_gif": TET_DOMAIN_GIF,
+    "bonus_power": ACE_POWER_BUFF,
+    "bonus_hp": ACE_HP_BUFF,
+}
+
+
+# ==============================================================================
+# 4. SỰ KIỆN TẾT NĂM 2026: /event info • /event shop • /event raid • /event_admin
+# ==============================================================================
+EVENT_PRESETS["tet_2026"] = {
+    "id": "tet_2026",
+    "name": "Tết Năm 2026 — Sự Kiện Đặc Biệt",
+    "active": True,
+    "start_date": "2027-01-01",
+    "end_date": "2027-02-01",
+    "banner": TET_BOSS_IMG,
+    "quote": f'{EX_REIMU} **"Thu thập những phong bao lì xì để đổi lấy tài lộc nào!"**',
+    "quests": {
+        "battle":     {"target": 100, "name": "Chiến đấu PvE (/battle) 100 lần"},
+        "pvp":        {"target": 50,  "name": "Đại chiến PvP (/pvp) 50 lần"},
+        "raid":       {"target": 30,  "name": "Đánh Boss Raid Thường 30 lần"},
+        "event_raid": {"target": 30,  "name": "Đánh Event Boss Satoru Cung Hỉ 30 lần"},
+        "daily":      {"target": 7,   "name": "Daily đủ 7 lần"},
+    },
+    "reward": {
+        "canh_hoa_mai": 1,
+        "tokens": 250,
+    },
+}
+
+# Đóng sự kiện Giáng Sinh cũ -> Bật mặc định sự kiện Tết Năm 2026
+_apply_event_preset("tet_2026", active=True)
+
+
+def _tet_countdown_text() -> str:
+    vn_tz = _tet_tz(timedelta(hours=7))
+    now = datetime.now(vn_tz)
+    start_dt = datetime(2027, 1, 1, 0, 0, 0, tzinfo=vn_tz)
+    end_dt   = datetime(2027, 2, 1, 23, 59, 59, tzinfo=vn_tz)
+    if now < start_dt:
+        diff = start_dt - now
+        d = diff.days
+        h, rem = divmod(diff.seconds, 3600)
+        m = rem // 60
+        return f"`01/01/2027` ➔ `01/02/2027` *(⏳ Mở sau {d} ngày {h} giờ {m} phút)*"
+    if now <= end_dt:
+        diff = end_dt - now
+        d = diff.days
+        h, rem = divmod(diff.seconds, 3600)
+        m = rem // 60
+        return f"`01/01/2027` ➔ `01/02/2027` *(⏳ Còn **{d} ngày {h} giờ {m} phút**)*"
+    return "`01/01/2027` ➔ `01/02/2027` *(🏁 Đã kết thúc)*"
+
+
+_TET_PREV_UPDATE_QUEST = update_event_quest_progress
+def update_event_quest_progress(player: dict, quest_type: str, amount: int = 1) -> list:
+    if _TRAIN_NO_DROP.get() is not None:
+        return []
+    if not EVENT_CONFIG.get("active", True):
+        return []
+    if EVENT_CONFIG.get("id") != "tet_2026":
+        return _TET_PREV_UPDATE_QUEST(player, quest_type, amount)
+
+    qset = _ACTIVE_RAID_QSET.get()
+    if qset is not None and quest_type in ("raid", "event_raid"):
+        uid_key = (quest_type, str(player.get("user_id", "")))
+        if uid_key in qset:
+            return []
+        qset.add(uid_key)
+
+    ep = player.setdefault("tet2026_progress", {
+        "battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "daily": 0, "claimed": False
+    })
+    if ep.get("claimed", False):
+        return []
+    quests = EVENT_CONFIG.get("quests", {})
+    if quest_type not in quests:
+        return []
+
+    notifs = []
+    target = quests[quest_type]["target"]
+    name = quests[quest_type]["name"]
+    old_val = int(ep.get(quest_type, 0) or 0)
+    if old_val < target:
+        new_val = min(target, old_val + amount)
+        ep[quest_type] = new_val
+        if new_val >= target:
+            notifs.append(f"🧧 **Hoàn thành Nhiệm vụ Tết 2026:** *{name}* ({target}/{target})! 🎉")
+
+        if all(int(ep.get(qk, 0) or 0) >= qcfg["target"] for qk, qcfg in quests.items()) and not ep.get("claimed", False):
+            ep["claimed"] = True
+            p_items = player.setdefault("items", {})
+            p_items["canh_hoa_mai"] = int(p_items.get("canh_hoa_mai", 0) or 0) + 1
+            player["tokens"] = int(player.get("tokens", 0) or 0) + 250
+            notifs.append(
+                "🧧 **HOÀN THÀNH TOÀN BỘ 5/5 NHIỆM VỤ SỰ KIỆN TẾT NĂM 2026!**\n"
+                "🎁 Nhận ngay phần thưởng tối thượng: **+1 Cành Hoa Mai 🌼** *(dùng `/evol` Satoru Tết Ace 2)* và **+250 Tokens 💎**!"
+            )
+    return notifs
+
+
+class TetQuestRedoView(discord.ui.View):
+    def __init__(self, user_id: int, can_redo: bool):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        btn = discord.ui.Button(
+            label="🔄 Làm Lại Nhiệm Vụ (Redo)",
+            style=discord.ButtonStyle.success,
+            disabled=not can_redo,
+            row=0,
+        )
+        btn.callback = self.on_redo
+        self.add_item(btn)
+
+    async def on_redo(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user_id:
+            await interaction.response.send_message("❌ Đây không phải bảng nhiệm vụ của bạn!", ephemeral=True)
+            return
+        if not EVENT_CONFIG.get("active", True) or EVENT_CONFIG.get("id") != "tet_2026":
+            await interaction.response.send_message("🚫 Sự kiện Tết Năm 2026 hiện không hoạt động!", ephemeral=True)
+            return
+        p = get_player(interaction.user.id, interaction.user.display_name)
+        ep = p.get("tet2026_progress") or {}
+        if not ep.get("claimed"):
+            await interaction.response.send_message("⚠️ Bạn chưa hoàn thành & nhận thưởng 5/5 nhiệm vụ nên chưa thể Redo!", ephemeral=True)
+            return
+        p["tet2026_progress"] = {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "daily": 0, "claimed": False}
+        p["tet_redo_count"] = int(p.get("tet_redo_count", 0) or 0) + 1
+        save_player(p)
+        for ch in self.children:
+            ch.disabled = True
+        await interaction.response.edit_message(view=self)
+        await interaction.followup.send(
+            f"🔄 **{interaction.user.display_name}** đã làm mới 5 nhiệm vụ Tết 2026 (lần Redo thứ {p['tet_redo_count']})!\n"
+            "Hoàn thành lại 5/5 để nhận tiếp **+1 Cành Hoa Mai 🌼** và **+250 Tokens 💎**."
+        )
+
+
+def _build_tet_info_embed(user, player: dict) -> discord.Embed:
+    ep = player.setdefault("tet2026_progress", {
+        "battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "daily": 0, "claimed": False
+    })
+    envelopes = int(player.get("items", {}).get("phong_bao_li_xi", 0) or 0)
+    st_b  = "✅ ĐÃ HOÀN THÀNH" if ep.get("battle", 0) >= 100     else f"🔴 Đang làm ({ep.get('battle', 0)}/100)"
+    st_p  = "✅ ĐÃ HOÀN THÀNH" if ep.get("pvp", 0) >= 50         else f"🔴 Đang làm ({ep.get('pvp', 0)}/50)"
+    st_r  = "✅ ĐÃ HOÀN THÀNH" if ep.get("raid", 0) >= 30        else f"🔴 Đang làm ({ep.get('raid', 0)}/30)"
+    st_er = "✅ ĐÃ HOÀN THÀNH" if ep.get("event_raid", 0) >= 30  else f"🔴 Đang làm ({ep.get('event_raid', 0)}/30)"
+    st_d  = "✅ ĐÃ HOÀN THÀNH" if ep.get("daily", 0) >= 7        else f"🔴 Đang làm ({ep.get('daily', 0)}/7)"
+    reward_st = "✅ ĐÃ HOÀN THÀNH & NHẬN THƯỞNG!" if ep.get("claimed") else "⏳ Đang thực hiện"
+
+    embed = discord.Embed(
+        title="🧧 TẾT NĂM 2026 — SỰ KIỆN ĐẶC BIỆT",
+        description=(
+            f'{EX_REIMU} **"Thu thập những phong bao lì xì để đổi lấy tài lộc nào!"**\n\n'
+            f"📅 **Thời gian diễn ra:** {_tet_countdown_text()}\n"
+            f"🧧 **Số phong bao lì xì bạn có:** **`{envelopes:,}` phong bao**\n"
+            f"━━━━━━━━━━━━━━━━━━━━━━\n"
+            f"📜 **TIẾN TRÌNH NHIỆM VỤ SỰ KIỆN (EVENT QUESTS):**\n"
+            f"• ⚔️ **Chiến đấu PvE (`/battle`) 100 lần:** {st_b}\n"
+            f"• 🥊 **Đại chiến PvP (`/pvp`) 50 lần:** {st_p}\n"
+            f"• 👺 **Đánh Boss Raid Thường 30 lần:** {st_r}\n"
+            f"• 🧧 **Đánh Event Boss Satoru Cung Hỉ 30 lần:** {st_er}\n"
+            f"• 🎁 **Daily đủ 7 lần:** {st_d}\n\n"
+            f"🎁 **PHẦN THƯỞNG HOÀN THÀNH 5/5 NHIỆM VỤ:**\n"
+            f"• 🌼 **+1 Cành Hoa Mai** *(vật phẩm `/evol` Ace 2 cho Satoru Tết #t16)*\n"
+            f"• 💎 **+250 Tokens**\n"
+            f"• Trạng thái nhận quà: **{reward_st}**"
+        ),
+        color=0xDC2626,
+    )
+    embed.set_image(url=TET_BOSS_IMG)
+    embed.add_field(
+        name="🧧 EVENT BOSS (dùng `/event raid` để chọn Boss):",
+        value=(
+            "• 🧧 **Satoru Cung Hỉ** *(2 Phase: 100K HP / 250K HP • Power Scaling theo Lv & số người)*\n"
+            "  └ Rơi **Phong Bao Lì Xì 🧧**, **Satoru Shard**, **Tết Phục 🧧**, **XP**, **Coin**!\n"
+            "• ⏳ **Hồi lệnh mở `/event raid`: 1 tiếng**"
+        ),
+        inline=False,
+    )
+    embed.set_footer(text="Dùng /event shop để đổi phong bao lì xì lấy quà • Dùng /event raid để săn Satoru Cung Hỉ!")
+    return embed
+
+
+class TetEventInfoPickerView(discord.ui.View):
+    def __init__(self, user):
+        super().__init__(timeout=120)
+        self.user = user
+        ev_id = EVENT_CONFIG.get("id", "tet_2026")
+        if ev_id == "tet_2026":
+            opts = [discord.SelectOption(
+                label="🧧 Tết Năm 2026 — Sự Kiện Đặc Biệt",
+                value="tet_2026",
+                description="01/01/2027 ➔ 01/02/2027 • Săn Satoru Cung Hỉ & đổi phong bao lì xì",
+            )]
+        elif ev_id == "christmas_2026":
+            opts = [discord.SelectOption(
+                label="❄️ Giáng Sinh Năm 2026",
+                value="christmas_2026",
+                description="Xem nhiệm vụ Giáng Sinh 2026",
+            )]
+        else:
+            opts = [discord.SelectOption(
+                label="🎃 Halloween Event 2026",
+                value="halloween_2026",
+                description="Xem nhiệm vụ Halloween 2026",
+            )]
+        sel = discord.ui.Select(placeholder="🧧 Chọn sự kiện muốn xem...", options=opts)
+        sel.callback = self.on_select
+        self.add_item(sel)
+
+    async def on_select(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Hãy tự gõ `/event info` để xem nhiệm vụ của bạn!", ephemeral=True)
+            return
+        choice = interaction.data["values"][0]
+        if choice == "tet_2026":
+            p = get_player(self.user.id, self.user.display_name)
+            ep = p.setdefault("tet2026_progress", {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "daily": 0, "claimed": False})
+            await interaction.response.edit_message(
+                embed=_build_tet_info_embed(self.user, p),
+                view=TetQuestRedoView(self.user.id, bool(ep.get("claimed"))),
+            )
+        elif choice == "christmas_2026":
+            p = get_player(self.user.id, self.user.display_name)
+            ep = p.setdefault("xmas2026_progress", {"battle": 0, "pvp": 0, "raid": 0, "event_raid": 0, "claimed": False})
+            await interaction.response.edit_message(
+                embed=_build_xmas_info_embed(self.user, p),
+                view=XmasQuestRedoView(self.user.id, bool(ep.get("claimed"))),
+            )
+        else:
+            await interaction.response.defer()
+            await _XM_PREV_EVENT_INFO(interaction)
+
+
+_TET_PREV_EVENT_INFO = handle_event_info
+async def handle_event_info(ctx_or_interaction):
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    if EVENT_CONFIG.get("id") != "tet_2026":
+        return await _TET_PREV_EVENT_INFO(ctx_or_interaction)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    emb = discord.Embed(
+        title="🧧 CHỌN SỰ KIỆN ĐANG DIỄN RA",
+        description=(
+            "Hãy chọn sự kiện bên dưới để xem thông tin chi tiết và tiến trình nhiệm vụ:\n\n"
+            f"🧧 **Tết Năm 2026 — Sự Kiện Đặc Biệt** — {_tet_countdown_text()}\n"
+            "*(Sự kiện Giáng Sinh 2026 & Halloween 2026 đã kết thúc)*"
+        ),
+        color=0xDC2626,
+    )
+    emb.set_thumbnail(url=TET_BOSS_IMG)
+    view = TetEventInfoPickerView(user)
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb, view=view)
+    else:
+        await ctx_or_interaction.send(embed=emb, view=view)
+
+
+# ---------------- /event shop (CỬA HÀNG TẾT NĂM 2026 CỦA MARISA) ----------------
+TET_SHOP_ITEMS = [
+    {
+        "num": 1, "id": "sukuna_shard", "name": "Sukuna Shard", "emoji": "🫳",
+        "price": 200, "kind": "shard", "key": "sukuna",
+        "desc": "Mảnh quy đổi thẻ [T] #t8 Ryomen Sukuna.",
+    },
+    {
+        "num": 2, "id": "satoru_shard", "name": "Satoru Shard", "emoji": "🧧",
+        "price": 99, "kind": "shard", "key": "satoru",
+        "desc": "Mảnh quy đổi thẻ [T] #t16 Satoru Tết (10 mảnh Ace 1 / 10 mảnh + Cành Hoa Mai Ace 2).",
+    },
+    {
+        "num": 3, "id": "coin_10k", "name": "10,000 Coin", "emoji": XU_EMOJI,
+        "price": 25, "kind": "coin", "key": "xu", "amount": 10000,
+        "desc": "Đổi ngay 10,000 Xu công đức / Coin trực tiếp vào ví.",
+    },
+    {
+        "num": 4, "id": "itadori_pet", "name": "Itadori Pet (Rank T)", "emoji": "🥊",
+        "price": 100, "kind": "pet", "key": "itadori",
+        "desc": "Pet Rank T Itadori (Stage 1) cho hệ thống `/pet` — yêu cầu Sukuna hoặc Satoru Ace 1 + 1 ngày.",
+    },
+    {
+        "num": 5, "id": "reimu_fumo", "name": f"Reimu Fumo {EX_REIMU}", "emoji": EX_REIMU,
+        "price": 110, "kind": "item", "key": "reimu_fumo",
+        "desc": "Giáp `/defend` / `/item`: **+5% Máu tối đa (Max HP)** cho mỗi thẻ bài trong đội hình.",
+    },
+]
+TET_SHOP_PER_PAGE = 3
+
+
+class TetEventShopView(discord.ui.View):
+    def __init__(self, user, page: int = 0):
+        super().__init__(timeout=180)
+        self.user = user
+        self.page = page
+        self.total_pages = max(1, (len(TET_SHOP_ITEMS) + TET_SHOP_PER_PAGE - 1) // TET_SHOP_PER_PAGE)
+        self._build_ui()
+
+    def build_embed(self) -> discord.Embed:
+        p = get_player(self.user.id, self.user.display_name)
+        env_cnt = int(p.get("items", {}).get("phong_bao_li_xi", 0) or 0)
+        start = self.page * TET_SHOP_PER_PAGE
+        chunk = TET_SHOP_ITEMS[start:start + TET_SHOP_PER_PAGE]
+        rows = []
+        for it in chunk:
+            rows.append(
+                f"**{it['num']}. {it['emoji']} {it['name']}** — **`{it['price']:,}` phong bao**\n"
+                f"   └ *{it['desc']}*"
+            )
+        emb = discord.Embed(
+            title="🧧 CỬA HÀNG TẾT NĂM 2026 (EVENT SHOP)",
+            description=(
+                f'{EX_MARISA} **Marisa:** *"Năm mới thịnh vượng! Mua chút lộc không quý nhân?"*\n\n'
+                f"🧧 **Số phong bao lì xì hiện tại:** **`{env_cnt:,}` phong bao**\n\n"
+                f"━━━━━━━━━━━━━━━━━━━━━━\n"
+                f"🏷️ **DANH MỤC ĐỔI LỘC (Trang {self.page + 1}/{self.total_pages}):**\n\n"
+                + "\n\n".join(rows)
+            ),
+            color=0xDC2626,
+        )
+        emb.set_image(url=TET_BOSS_IMG)
+        emb.set_footer(text=f"Trang {self.page + 1}/{self.total_pages} • Dùng ◀️ / ▶️ để chuyển trang & bấm nút để đổi!")
+        return emb
+
+    def _build_ui(self):
+        self.clear_items()
+        start = self.page * TET_SHOP_PER_PAGE
+        chunk = TET_SHOP_ITEMS[start:start + TET_SHOP_PER_PAGE]
+        for it in chunk:
+            clean_name = re.sub(r"<a?:\w+:\d+>", "", it["name"]).strip()
+            btn = discord.ui.Button(label=f"{it['num']}. {clean_name} ({it['price']})"[:80], style=discord.ButtonStyle.primary, row=0)
+            btn.callback = self._make_buy_cb(it)
+            self.add_item(btn)
+
+        prev_b = discord.ui.Button(label="◀️ Trang Trước", style=discord.ButtonStyle.secondary, disabled=(self.page <= 0), row=1)
+        prev_b.callback = self.on_prev
+        self.add_item(prev_b)
+        mid_b = discord.ui.Button(label=f"Trang {self.page + 1}/{self.total_pages}", style=discord.ButtonStyle.secondary, disabled=True, row=1)
+        self.add_item(mid_b)
+        next_b = discord.ui.Button(label="Trang Sau ▶️", style=discord.ButtonStyle.secondary, disabled=(self.page >= self.total_pages - 1), row=1)
+        next_b.callback = self.on_next
+        self.add_item(next_b)
+
+    def _make_buy_cb(self, item_cfg: dict):
+        async def _cb(interaction: discord.Interaction):
+            if interaction.user.id != self.user.id:
+                await interaction.response.send_message("❌ Hãy tự gõ `/event shop` để mở cửa hàng của riêng bạn!", ephemeral=True)
+                return
+            if not EVENT_CONFIG.get("active", True) or EVENT_CONFIG.get("id") != "tet_2026":
+                await interaction.response.send_message("🚫 **Sự kiện Tết 2026 đã đóng!**", ephemeral=True)
+                return
+            p = get_player(self.user.id, self.user.display_name)
+            p_items = p.setdefault("items", {})
+            p_shards = p.setdefault("shards", {})
+            cur = int(p_items.get("phong_bao_li_xi", 0) or 0)
+            price = item_cfg["price"]
+            if cur < price:
+                await interaction.response.send_message(
+                    f"❌ Bạn không đủ **phong bao lì xì**! Cần **{price:,}**, hiện có **{cur:,}** phong bao.",
+                    ephemeral=True,
+                )
+                return
+            p_items["phong_bao_li_xi"] = cur - price
+            k = item_cfg["key"]
+            extra_tip = ""
+            if item_cfg["kind"] == "shard":
+                p_shards[k] = int(p_shards.get(k, 0) or 0) + 1
+                have_txt = f"Kho shard: `{p_shards[k]}`"
+            elif item_cfg["kind"] == "coin":
+                amt = int(item_cfg.get("amount", 10000))
+                p["xu"] = int(p.get("xu", 0) or 0) + amt
+                have_txt = f"Số dư: `{p['xu']:,}` coin"
+            elif item_cfg["kind"] == "pet":
+                ps = _pet_ensure(p)
+                ps["owned"][k]["s1"] = int(ps["owned"][k].get("s1", 0) or 0) + 1
+                have_txt = f"Pet Stage 1: `{ps['owned'][k]['s1']}` con"
+                extra_tip = " *(Dùng `/pet` để xem và bấm **Chăm sóc** Itadori!)*"
+            else:
+                p_items[k] = int(p_items.get(k, 0) or 0) + 1
+                have_txt = f"Kho: `{p_items[k]}` cái"
+                if k == "reimu_fumo":
+                    extra_tip = " *(Thuộc nhóm Giáp — dùng `/defend` hoặc `/item use reimu_fumo` để mặc!)*"
+            save_player(p)
+            await interaction.response.edit_message(embed=self.build_embed(), view=self)
+            await interaction.followup.send(
+                f"✅ Đã đổi thành công **{item_cfg['name']}** (-`{price:,}` phong bao | Còn lại: **`{p_items['phong_bao_li_xi']:,}`** | {have_txt})!{extra_tip}",
+                ephemeral=True,
+            )
+        return _cb
+
+    async def on_prev(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Không phải cửa hàng của bạn!", ephemeral=True)
+            return
+        self.page = max(0, self.page - 1)
+        self._build_ui()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+    async def on_next(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Không phải cửa hàng của bạn!", ephemeral=True)
+            return
+        self.page = min(self.total_pages - 1, self.page + 1)
+        self._build_ui()
+        await interaction.response.edit_message(embed=self.build_embed(), view=self)
+
+
+_TET_PREV_EVENT_SHOP = handle_event_shop
+async def handle_event_shop(ctx_or_interaction):
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    if EVENT_CONFIG.get("id") != "tet_2026":
+        return await _TET_PREV_EVENT_SHOP(ctx_or_interaction)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    view = TetEventShopView(user, page=0)
+    emb = view.build_embed()
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb, view=view)
+    else:
+        await ctx_or_interaction.send(embed=emb, view=view)
+
+
+_TET_PREV_EVENT_ADMIN_START = handle_event_admin_start
+async def handle_event_admin_start(ctx_or_interaction, su_kien: str = "tet_2026"):
+    key = str(su_kien or "tet_2026").lower().strip()
+    if key in ("tet", "tet_2026", "tet2026", "newyear", "nammoi", "satoru"):
+        is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+        user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+        async def _send(msg, eph=False):
+            if is_inter:
+                await ctx_or_interaction.response.send_message(msg, ephemeral=eph)
+            else:
+                await ctx_or_interaction.send(msg)
+        if not is_authorized_admin(user.id):
+            await _send("⛔ Không có quyền!", eph=True)
+            return
+        _apply_event_preset("tet_2026", active=True)
+        await _send(
+            f"🧧 **Đã BẬT sự kiện {EVENT_CONFIG['name']}!**\n"
+            "Các lệnh `/event info`, `/event shop`, `/event raid` đã mở và đồng bộ theo sự kiện Tết 2026 (đóng Giáng Sinh & Halloween)."
+        )
+        return
+    return await _TET_PREV_EVENT_ADMIN_START(ctx_or_interaction, su_kien)
+
+
+# ==============================================================================
+# 5. EVENT BOSS 2 PHASE: SATORU CUNG HỈ (POWER SCALING + TURN-BASED SPD)
+# ==============================================================================
+SATORU_TET_P1_CONFIG = _ScaledBossCfg({
+    "id": "satoru_tet",
+    "name": "Satoru Cung Hỉ (Phase 1)",
+    "desc": "Chú thuật sư mạnh nhất trong trang phục đón Tết! Vô Hạ Hạn giảm 25% mọi sát thương nhận vào.",
+    "reimu_quote": "Cung hỷ phát lộc năm mới! Có mang lì xì theo không đấy?",
+    "image": TET_BOSS_IMG,
+    "hp": 100000,
+    "power": 9000,
+    "speed": 5000,
+    "max_players": 6,
+    "cooldown_seconds": 3600,
+})
+SATORU_TET_P2_CONFIG = _ScaledBossCfg({
+    "id": "satoru_tet",
+    "name": "Satoru Cung Hỉ (Phase 2 — Hư Thức 200%)",
+    "desc": "Toàn lực Vô Hạ Hạn! Khi Thương Cung Hỉ hạ mục tiêu, lượt kế tiếp có 40% kích Hư Thức 200% (×5 ATK)!",
+    "reimu_quote": "Ngươi vừa nói gì cơ? Không có lì xì ư?",
+    "image": TET_BOSS_IMG,
+    "hp": 250000,
+    "power": 16000,
+    "speed": 6250,
+    "max_players": 6,
+    "cooldown_seconds": 3600,
+})
+BOSS_SPEED["satoru_tet"] = 5000
+SATORU_TET_MAX_ROUNDS = 40
+
+
+def _stet_roll_drops(p: dict, phase: int) -> list:
+    """Phát thưởng Phase 1 hoặc Phase 2 của Boss Satoru Cung Hỉ."""
+    got = []
+    if _TRAIN_NO_DROP.get() is not None:
+        return ["🏋️ *(Chế độ /train: không cộng thưởng thật)*"]
+    items = p.setdefault("items", {})
+    shards = p.setdefault("shards", {})
+
+    env_gain = _tet_rand.randint(2, 15)
+    items["phong_bao_li_xi"] = int(items.get("phong_bao_li_xi", 0) or 0) + env_gain
+    got.append(f"🧧 **+{env_gain} Phong Bao Lì Xì** (100% | Kho: `{items['phong_bao_li_xi']:,}`)")
+
+    if phase == 1:
+        shard_rate, armor_rate, xp_mult, flat_xp, coin_rate, coin_amt = 0.05, 0.02, 1.5, 3333, 0.10, 10000
+    else:
+        shard_rate, armor_rate, xp_mult, flat_xp, coin_rate, coin_amt = 0.10, 0.05, 2.0, 6666, 0.12, 12000
+
+    # XP nhân theo XP hiện tại trong cấp (100%)
+    _, xp_in, needed, _ = get_level_progress(p.get("xp", 0), p.get("prestige", 0))
+    mult_gain = max(1, int(xp_in * xp_mult))
+    p["xp"] = int(p.get("xp", 0) or 0) + mult_gain
+    got.append(f"✨ **+{mult_gain:,} XP** (×{xp_mult:g} XP hiện tại [{xp_in:,}/{needed:,}])")
+
+    if _tet_rand.random() < 0.50:
+        p["xp"] = int(p.get("xp", 0) or 0) + flat_xp
+        got.append(f"✨ **+{flat_xp:,} XP** (50%)")
+
+    if _tet_rand.random() < shard_rate:
+        shards["satoru"] = int(shards.get("satoru", 0) or 0) + 1
+        got.append(f"🧧 **+1 Satoru Shard** ({int(shard_rate * 100)}%! Kho: `{shards['satoru']}`)")
+
+    if _tet_rand.random() < armor_rate:
+        items["tet_phuc"] = int(items.get("tet_phuc", 0) or 0) + 1
+        got.append(f"👘 **+1 Tết Phục (Giáp)** ({int(armor_rate * 100)}%! Kho: `{items['tet_phuc']}`)")
+
+    if _tet_rand.random() < coin_rate:
+        tp_bonus = tet_phuc_apply_xu_bonus(p, coin_amt)
+        total_c = coin_amt + tp_bonus
+        p["xu"] = int(p.get("xu", 0) or 0) + total_c
+        tp_txt = f" *(+{tp_bonus:,} từ Tết Phục)*" if tp_bonus > 0 else ""
+        got.append(f"{XU_EMOJI} **+{total_c:,} Coin** ({int(coin_rate * 100)}%!{tp_txt})")
+
+    return got
+
+
+async def _stet_run_phase(channel, battle_msg, combatants, phase: int, all_turns: list):
+    cfg = SATORU_TET_P1_CONFIG if phase == 1 else SATORU_TET_P2_CONFIG
+    max_hp = int(cfg["hp"])
+    base_atk = int(cfg["power"])
+    color = 0xDC2626 if phase == 1 else 0x7C3AED
+    boss_name = cfg["name"]
+
+    B = {
+        "hp": max_hp, "max_hp": max_hp, "stunned": False, "mind": 0, "freeze": 0,
+        "molten": 0, "erased": None, "fate": 0, "locked_now": False,
+        "ice": 0, "sealed": False, "gif": None, "boss_name": boss_name,
+        "boss_type": "satoru_tet", "true_accum": 0, "true_cap": int(max_hp * 0.5),
+        "hollow_charge": 0,
+        "red_pull_uid": None,
+        "domain_stun_turns": 0,
+        "domain_bleed_turns": 0,
+        "p2_blue_kill_ready": False,
+    }
+    rounds = 0
+
+    while B["hp"] > 0 and rounds < SATORU_TET_MAX_ROUNDS:
+        active = [c for c in combatants if c["is_alive"] and c["current_card_index"] < len(c["team_cards"])]
+        if not active:
+            break
+        rounds += 1
+        B["stunned"] = False
+        B["gif"] = None
+        B["active"] = active
+        B["locked_now"] = False
+        notes, push_logs, boss_fx = [], [], []
+        round_dmg = 0
+        turn_atk_lines = []
+
+        # Hiệu ứng đầu hiệp lên Boss (Dung nham / Ảo giác / Đóng băng)
+        if B["molten"] > 0:
+            bd = max(1, int(max_hp * 0.02))
+            B["hp"] = max(0, B["hp"] - bd)
+            B["molten"] -= 1
+            boss_fx.append(f"🌋 **Mặt Đất Nung Chảy:** thiêu đốt Boss mất **{bd:,} HP**! *(còn {B['molten']} lượt)*")
+            if B["hp"] <= 0:
+                break
+        if B["mind"] > 0:
+            B["mind"] -= 1
+            if _tet_rand.random() < 0.20:
+                B["hp"] = max(0, B["hp"] - base_atk)
+                boss_fx.append(f"🌀 **Ảo Giác Tâm Trí:** Satoru tự đánh trúng bản thân mất **{base_atk:,} HP**!")
+                if B["hp"] <= 0:
+                    break
+        if B["freeze"] > 0:
+            B["freeze"] -= 1
+            B["cirno_spd_active"] = True
+            boss_fx.append(f"❄️ **Perfect Freeze:** Satoru bị giảm **25% SPD**! *(còn {B['freeze']} lượt)*")
+        else:
+            B["cirno_spd_active"] = False
+
+        _ord = _raid_turn_order(active, "satoru_tet", boss_name, phase, rounds, B=B)
+        boss_spd = int(_ord.get("boss_spd", cfg["speed"]))
+        if _ord["notes"]:
+            boss_fx.extend(_ord["notes"])
+        if _ord["pre_stun"]:
+            B["stunned"] = True
+
+        # Hiệu ứng Lĩnh Vực Tết Ấm No đang duy trì (choáng 2 turn + bleed 5% cho lá chậm hơn Gojo)
+        domain_stun_now = False
+        if B["domain_stun_turns"] > 0:
+            B["domain_stun_turns"] -= 1
+            domain_stun_now = True
+            boss_fx.append(f"🧧🌀 **[Lĩnh Vực: Tết Ấm No!]** Toàn bộ đội Raid đang bị **choáng váng** mất lượt! *(còn {B['domain_stun_turns']} lượt)*")
+        if B["domain_bleed_turns"] > 0:
+            B["domain_bleed_turns"] -= 1
+            bleed_cnt = 0
+            for c in active:
+                ac = c["team_cards"][c["current_card_index"]]
+                if ac["current_hp"] > 0 and get_effective_card_speed(ac, c.get("level", 1)) < boss_spd:
+                    bd = max(1, int(ac["max_hp"] * 0.05))
+                    ac["current_hp"] = max(0, ac["current_hp"] - bd)
+                    bleed_cnt += 1
+            if bleed_cnt > 0:
+                boss_fx.append(f"🩸 **[Lĩnh Vực: Tết Ấm No!]** **{bleed_cnt}** lá bài chậm hơn Gojo mất **5% Max HP**! *(còn {B['domain_bleed_turns']} lượt)*")
+
+        def _run_stet_raider(c, is_slow=False):
+            nonlocal round_dmg
+            if B["hp"] <= 0:
+                return
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                return
+            if domain_stun_now or ac.pop("_stet_stun_now", False):
+                turn_atk_lines.append(f"• 💫 **{c['username']}** (`{ac['name']}`) bị choáng, mất lượt!")
+                return
+            raw_d = _jt_player_attack(c, ac, rounds, B, notes)
+            # Passive Vô Hạ Hạn: giảm 25% mọi sát thương nhận phải!
+            d = max(1, int(raw_d * 0.75)) if raw_d > 0 else 0
+            B["hp"] = max(0, B["hp"] - d)
+            c["total_dmg"] += d
+            round_dmg += d
+            tag_spd = "⏪" if is_slow else "⏩"
+            turn_atk_lines.append(f"• {tag_spd} **{c['username']}** (`{ac['name']}`): **{d:,} DMG** *(Vô Hạ Hạn -25%)*")
+
+        # 1) Nhóm raider NHANH HƠN Boss đánh trước
+        for c in _ord["fast"]:
+            _run_stet_raider(c, is_slow=False)
+
+        # 2) Lượt phản kích của Boss Satoru Cung Hỉ
+        action_log = ""
+        if B["hp"] <= 0:
+            action_log = f"💥 **{boss_name}** đã bị hạ gục!"
+        elif B["stunned"]:
+            action_log = f"💫 **{boss_name}** bị khống chế, không thể hành động trong hiệp này!"
+        else:
+            alive_now = [c for c in active if c["team_cards"][c["current_card_index"]]["current_hp"] > 0]
+            if not alive_now:
+                action_log = "💀 Toàn bộ tiền tuyến đã gục ngã!"
+            else:
+                _raid_mark_hp_for_boss(alive_now)
+                extra_actions = []
+
+                # Kéo đối thủ từ Hách Tài Lộc turn trước -> tung Hắc Hiểm 30% Max HP!
+                pull_uid = B.pop("red_pull_uid", None)
+                if pull_uid is not None:
+                    for c in alive_now:
+                        if c["uid"] == pull_uid:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            if ac["current_hp"] > 0:
+                                bf_dmg = max(1, int(ac["max_hp"] * 0.30))
+                                ac["current_hp"] = max(0, ac["current_hp"] - bf_dmg)
+                                B["gif"] = TET_BLACKFLASH_GIF
+                                extra_actions.append(
+                                    f"⚡🖤 **[Hách Tài Lộc ➜ Hắc Hiểm!]** Satoru kéo **{ac['name']}** ({c['username']}) lại và giáng **Hắc Hiểm** mất **{bf_dmg:,} HP (30% Max HP)**!"
+                                )
+                            break
+
+                # Kiểm tra đang gồng Hư Thức! Tài! (2 turn -> turn thứ 3 tung 4x!)
+                if B["hollow_charge"] > 0:
+                    B["hollow_charge"] -= 1
+                    if B["hollow_charge"] > 0:
+                        action_log = f"🟣 **[KỸ NĂNG BOSS] Hư Thức! Tài!** Satoru đang gồng mình tích tụ năng lượng... *(còn {B['hollow_charge']} turn sẽ bắn!)*"
+                        B["gif"] = TET_HOLLOW_GIF
+                    else:
+                        total_h = int(base_atk * 4.0)
+                        per = max(1, total_h // len(alive_now))
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            ac["current_hp"] = max(0, ac["current_hp"] - per)
+                        B["gif"] = TET_HOLLOW_GIF
+                        action_log = f"🟣💥 **[KỸ NĂNG BOSS] Hư Thức! Tài! (×4.0)** Satoru giải phóng Hollow gây **{total_h:,} DMG** chia đều (**{per:,} DMG/người**)!"
+                # Phase 2 Passive Skill 1+2: Thương hạ mục tiêu -> turn kế 40% Hư Thức 200% (×5)!
+                elif phase == 2 and B["p2_blue_kill_ready"]:
+                    B["p2_blue_kill_ready"] = False
+                    if (not B["locked_now"]) and _tet_rand.random() < 0.40:
+                        total_200 = int(base_atk * 5.0)
+                        per = max(1, total_200 // len(alive_now))
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            ac["current_hp"] = max(0, ac["current_hp"] - per)
+                        B["gif"] = TET_HOLLOW200_GIF
+                        action_log = (
+                            f"🟣🔥 **[NỘI TẠI PHASE 2 — HƯ THỨC TỬ 200% (40%)]** "
+                            f"Satoru tung Hách kết hợp Thương kích nổ **Hư Thức 200% (×5.0)** gây **{total_200:,} DMG** chia đều (**{per:,} DMG/người**)!"
+                        )
+                    else:
+                        boss_fx.append("💨 **[Nội tại Skill 1+2]** Hách trượt kích hoạt Hư Thức 200% (60%) — nội tại tạm tắt đến khi Thương hạ mục tiêu kế tiếp!")
+                        # Đánh bình thường trong lượt này
+                        per = max(1, base_atk // len(alive_now))
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            ac["current_hp"] = max(0, ac["current_hp"] - per)
+                        action_log = f"🧧 **{boss_name}** tấn công thường gây **{base_atk:,} DMG** chia đều (**{per:,} DMG/người**)!"
+                else:
+                    # Roll 4 kỹ năng: Skill 1 (25%), Skill 2 (25%), Skill 3 (10%), Skill 4 (10%)
+                    roll = _tet_rand.random() if not B["locked_now"] else 0.99
+                    if roll < 0.25:
+                        # Skill 1: Thương Cung Hỷ (2.25x chia đều + 20% stun)
+                        total_s1 = int(base_atk * 2.25)
+                        per = max(1, total_s1 // len(alive_now))
+                        stunned_names = []
+                        killed_any = False
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            ac["current_hp"] = max(0, ac["current_hp"] - per)
+                            if ac["current_hp"] <= 0:
+                                killed_any = True
+                            elif _tet_rand.random() < 0.20:
+                                ac["_stet_stun_now"] = True
+                                stunned_names.append(c["username"])
+                        if phase == 2 and killed_any:
+                            B["p2_blue_kill_ready"] = True
+                        B["gif"] = TET_BLUE_GIF
+                        st_txt = f" • 💫 Choáng (20%): {', '.join(stunned_names)}" if stunned_names else ""
+                        p2_txt = " • ⚡ **Hạ mục tiêu → Lượt sau 40% kích Hư Thức 200%!**" if (phase == 2 and killed_any) else ""
+                        action_log = f"🔵 **[KỸ NĂNG BOSS] Thương Cung Hỷ (25%)!** Gây **×2.25 ({total_s1:,} DMG)** chia đều (**{per:,} DMG/người**)!{st_txt}{p2_txt}"
+                    elif roll < 0.50:
+                        # Skill 2: Hách Tài Lộc (2x đơn mục tiêu, sống -> turn sau Hắc Hiểm 30% HP)
+                        tgt_c = _tet_rand.choice(alive_now)
+                        tgt_ac = tgt_c["team_cards"][tgt_c["current_card_index"]]
+                        d_s2 = int(base_atk * 2.0)
+                        tgt_ac["current_hp"] = max(0, tgt_ac["current_hp"] - d_s2)
+                        B["gif"] = TET_RED_GIF
+                        if tgt_ac["current_hp"] > 0:
+                            B["red_pull_uid"] = tgt_c["uid"]
+                            pull_txt = " → **Mục tiêu sống sót: turn sau sẽ bị kéo & ăn Hắc Hiểm 30% Max HP!**"
+                        else:
+                            pull_txt = " → **Hạ gục ngay lập tức!**"
+                        action_log = f"🔴 **[KỸ NĂNG BOSS] Hách Tài Lộc (25%)!** Bắn thẳng **{tgt_ac['name']}** ({tgt_c['username']}) gây **{d_s2:,} DMG (×2.0)**!{pull_txt}"
+                    elif roll < 0.60:
+                        # Skill 3: Hư Thức! Tài! (gồng 2 turn -> 4x chia đều)
+                        B["hollow_charge"] = 2
+                        B["gif"] = TET_HOLLOW_GIF
+                        action_log = "🟣 **[KỸ NĂNG BOSS] Hư Thức! Tài! (10%)!** Satoru bắt đầu gồng mình tụ lực trong **2 turn** trước khi tung Hollow **×4.0**!"
+                    elif roll < 0.70:
+                        # Skill 4: Triển Khai Lĩnh Vực! Tết Ấm No! (2 turn choáng + slow bleed 5%/2t)
+                        B["domain_stun_turns"] = 2
+                        B["domain_bleed_turns"] = 2
+                        B["gif"] = TET_DOMAIN_GIF
+                        for c in alive_now:
+                            c["team_cards"][c["current_card_index"]]["_stet_stun_now"] = True
+                        action_log = (
+                            "🧧🌌 **[KỸ NĂNG BOSS] Triển Khai Lĩnh Vực! Tết Ấm No! (10%)!** "
+                            "Toàn bộ bên Raid dính **choáng váng 2 turn** & mọi thẻ chậm hơn Gojo mất **5% Max HP/turn trong 2 turn**!"
+                        )
+                    else:
+                        per = max(1, base_atk // len(alive_now))
+                        for c in alive_now:
+                            ac = c["team_cards"][c["current_card_index"]]
+                            ac["current_hp"] = max(0, ac["current_hp"] - per)
+                        action_log = f"🧧 **{boss_name}** tấn công thường gây **{base_atk:,} DMG** chia đều (**{per:,} DMG/người**)!"
+
+                if extra_actions:
+                    action_log = "\n".join(extra_actions) + "\n" + action_log
+                action_log += t7_raid_after_boss(alive_now, action_log)
+
+        _raid_post_boss_revive(active, push_logs, B=B)
+
+        # 3) Nhóm raider CHẬM HƠN Boss đánh sau
+        if B["hp"] > 0:
+            for c in _ord["slow"]:
+                _run_stet_raider(c, is_slow=True)
+
+        # Cập nhật thẻ gục
+        for c in active:
+            ac = c["team_cards"][c["current_card_index"]]
+            if ac["current_hp"] <= 0:
+                ac["current_hp"] = 0
+                if not ac.pop("_checked_revive", False):
+                    _g = sakuya3_raid_revive(c, push_logs)
+                    if _g:
+                        B["gif"] = _g
+                        continue
+                c["current_card_index"] += 1
+                if c["current_card_index"] < len(c["team_cards"]):
+                    push_logs.append(f"💀 **{ac['name']}** gục! ➡️ Đẩy **{c['team_cards'][c['current_card_index']]['name']}** lên!")
+                else:
+                    c["is_alive"] = False
+                    push_logs.append(f"☠️ **{c['username']}** đã hết thẻ bài và tử trận!")
+
+        fields = [
+            ("⚡ Thứ Tự Lượt (Turn-Based SPD):", _jt_cut(_ord["order_str"], 900), False),
+            ("💥 Tiền Tuyến Tấn Công:", _jt_cut(f"Tổng ST (sau Vô Hạ Hạn -25%): **{round_dmg:,} DMG**\n" + "\n".join(turn_atk_lines), 800), False),
+        ]
+        if notes:
+            fields.append(("✨ Kỹ Năng Thẻ Bài:", _jt_cut("\n".join(notes), 900), False))
+        if boss_fx:
+            fields.append(("🌀 Hiệu Ứng / Passive:", _jt_cut("\n".join(boss_fx), 600), False))
+        fields.append(("🧧 Hành Động Của Satoru Cung Hỉ:", _jt_cut(action_log, 1000), False))
+        if push_logs:
+            fields.append(("🔄 Thay Đổi Tiền Tuyến:", _jt_cut("\n".join(push_logs), 600), False))
+        fields.append(("🛡️ Tình Trạng Tiền Tuyến:", _jt_cut(_pr_status_lines(combatants), 800), False))
+
+        desc = f"❤️ **Máu Boss:** `{get_hp_bar(B['hp'], max_hp)}` **{B['hp']:,}/{max_hp:,} HP** | ⚡ SPD: **{boss_spd:,}**"
+        r_emb = discord.Embed(title=f"🧧 HIỆP {rounds} — {boss_name.upper()}", description=desc, color=color)
+        for fn_, fv_, fi_ in fields:
+            r_emb.add_field(name=fn_, value=fv_, inline=fi_)
+        if B["gif"]:
+            r_emb.set_image(url=B["gif"])
+        else:
+            r_emb.set_thumbnail(url=TET_BOSS_IMG)
+
+        all_turns.append({
+            "round": rounds, "phase": phase, "title": f"P{phase} H{rounds}: {boss_name}",
+            "short_label": f"P{phase}-H{rounds}", "short_desc": f"Boss còn {B['hp']:,} HP",
+            "desc": desc, "color": color, "image": B["gif"], "fields": fields,
+        })
+        try:
+            await battle_msg.edit(embed=r_emb)
+        except Exception:
+            pass
+        if B["hp"] <= 0:
+            break
+        await asyncio.sleep(2.5)
+
+    return B["hp"], rounds, max_hp
+
+
+async def execute_satoru_tet_raid(channel, raid_data):
+    participants = raid_data.get("participants", [])
+    if not participants:
+        await channel.send("🧧 Satoru Cung Hỉ bỏ đi vì không có ai nghênh chiến...")
+        return
+
+    n = len(participants)
+    lv = _bs_top_level(raid_data)
+    multi = n >= 2
+    f = boss_scale_factor(n)
+    tok_lv = _BOSS_LVL.set(lv)
+    tok_m = _BOSS_MULTI.set(multi)
+    tok_s = _BOSS_SCALE.set(f)
+    tok_r = _RG_RAID_CTX.set(True)
+    try:
+        if lv > 1:
+            try:
+                emb = _lv_notice_embed(raid_data, lv)
+                if multi:
+                    emb.description += f"\n👥 Raid có **từ 2 người**: buff máu Boss **×{BOSS_LV_HP_MULT_MULTI:g}** (+{int(get_level_hp_buff(lv) * BOSS_LV_HP_MULT_MULTI):,} HP)!"
+                await channel.send(embed=emb)
+            except Exception:
+                pass
+        if f > 1.0:
+            try:
+                await channel.send(embed=_bs_notice_embed(raid_data, n, f))
+            except Exception:
+                pass
+
+        combatants = _sk_make_combatants(participants)
+        p1_hp_max = int(SATORU_TET_P1_CONFIG["hp"])
+        init_emb = discord.Embed(
+            title="🧧 ĐẠI CHIẾN EVENT BOSS: SATORU CUNG HỈ (PHASE 1)",
+            description=(
+                f'🧧 **Satoru Cung Hỉ:** *"{SATORU_TET_P1_CONFIG["reimu_quote"]}"*\n\n'
+                f"🔥 **{len(combatants)} Dũng Giả** xuất trận! Theo dõi từng hiệp trực tiếp bên dưới!"
+            ),
+            color=0xDC2626,
+        )
+        init_emb.set_image(url=TET_BOSS_IMG)
+        init_emb.add_field(name="❤️ Máu Phase 1:", value=f"`{get_hp_bar(p1_hp_max, p1_hp_max)}` **{p1_hp_max:,}/{p1_hp_max:,} HP** | ⚡ SPD **{SATORU_TET_P1_CONFIG['speed']:,}**", inline=False)
+        battle_msg = await channel.send(embed=init_emb)
+        await asyncio.sleep(2.0)
+
+        all_turns = []
+        hp1, r1, mx1 = await _stet_run_phase(channel, battle_msg, combatants, 1, all_turns)
+        if hp1 > 0:
+            fail = discord.Embed(
+                title="❌ THẤT THỦ TRƯỚC SATORU CUNG HỈ (PHASE 1)!",
+                description=f"Đội hình đã gục ngã sau **{r1} hiệp**! Boss còn **{hp1:,}/{mx1:,} HP**.",
+                color=0xEF4444,
+            )
+            fail.set_thumbnail(url=TET_BOSS_IMG)
+            await channel.send(embed=fail, view=OpenDetailsView(all_turns))
+            return
+
+        # Thưởng Phase 1 (thắng phase nào nhận thưởng phase đó!)
+        p1_lines = []
+        for uid in participants:
+            p = get_player(uid)
+            got = _stet_roll_drops(p, 1)
+            for qn in update_event_quest_progress(p, "event_raid", 1):
+                got.append(qn)
+            save_player(p)
+            p1_lines.append(f"🏆 **{p['username']}**:\n   └ " + "\n   └ ".join(got))
+        if p1_lines:
+            await channel.send(embed=discord.Embed(
+                title="🎁 PHẦN THƯỞNG PHASE 1: SATORU CUNG HỈ (ĐÃ TRAO)",
+                description=_jt_cut("\n".join(p1_lines), 3800),
+                color=0xF59E0B,
+            ))
+
+        # Chuyển Phase 2
+        p2_hp_max = int(SATORU_TET_P2_CONFIG["hp"])
+        p2_atk = int(SATORU_TET_P2_CONFIG["power"])
+        alert = discord.Embed(
+            title="🚨 SATORU CUNG HỈ THỨC TỈNH PHASE 2 — HƯ THỨC 200%!",
+            description=(
+                f'🧧 **Satoru:** *"{SATORU_TET_P2_CONFIG["reimu_quote"]}"*\n\n'
+                f"❤️ **Máu:** **`{p2_hp_max:,} HP`** | ⚔️ **ATK:** **`{p2_atk:,}`** *(chia đều)* | ⚡ **SPD:** **`6,250`** *(+25%)*\n"
+                "🟣 **Nội tại Skill 1+2:** Khi Thương Cung Hỉ hạ mục tiêu → turn kế tiếp **40%** kích **Hư Thức 200% (×5 ATK)**!\n"
+                "✨ Toàn bộ thẻ bài của dũng giả được **hồi sinh và hồi 100% HP**!"
+            ),
+            color=0x7C3AED,
+        )
+        alert.set_image(url=TET_BOSS_IMG)
+        battle_msg = await channel.send(embed=alert)
+        await asyncio.sleep(2.5)
+        _sk_reset_phase(combatants)
+
+        hp2, r2, mx2 = await _stet_run_phase(channel, battle_msg, combatants, 2, all_turns)
+        if hp2 > 0:
+            fail2 = discord.Embed(
+                title="❌ THẤT THỦ TRƯỚC SATORU CUNG HỈ (PHASE 2)!",
+                description=f"**Phase 1:** 🎉 Hạ gục sau **{r1} hiệp** (đã nhận quà Phase 1!)\n**Phase 2:** ❌ Thất thủ sau **{r2} hiệp** — Boss còn **{hp2:,}/{mx2:,} HP**.",
+                color=0xEF4444,
+            )
+            fail2.set_thumbnail(url=TET_BOSS_IMG)
+            await channel.send(embed=fail2, view=OpenDetailsView(all_turns))
+            return
+
+        # Thưởng Phase 2
+        p2_lines = []
+        for uid in participants:
+            p = get_player(uid)
+            got = _stet_roll_drops(p, 2)
+            save_player(p)
+            p2_lines.append(f"🏆 **{p['username']}**:\n   └ " + "\n   └ ".join(got))
+        final = discord.Embed(
+            title="🎉 TOÀN THẮNG EVENT BOSS: SATORU CUNG HỈ (TẾT 2026)!",
+            description=f"**Phase 1:** 🎉 {r1} hiệp | **Phase 2:** 🎉 {r2} hiệp\n💥 **Tổng sát thương:** **{sum(c['total_dmg'] for c in combatants):,} DMG**",
+            color=0x10B981,
+        )
+        final.set_thumbnail(url=TET_BOSS_IMG)
+        final.add_field(name="💎 Phần Thưởng Phase 2:", value=_jt_cut("\n".join(p2_lines), 1000), inline=False)
+        await channel.send(embed=final, view=OpenDetailsView(all_turns))
+    finally:
+        _RG_RAID_CTX.reset(tok_r)
+        _BOSS_SCALE.reset(tok_s)
+        _BOSS_MULTI.reset(tok_m)
+        _BOSS_LVL.reset(tok_lv)
+
+execute_satoru_tet_raid = _wrap_raid_quest_guarantee(execute_satoru_tet_raid, "event_raid")
+
+# Hook event_raid_timer_lifecycle & spawn_event_boss_raid & /event raid dropdown cho Satoru Cung Hỉ
+_TET_PREV_EV_LIFECYCLE = event_raid_timer_lifecycle
+async def event_raid_timer_lifecycle(channel, raid_data, view):
+    global active_event_raid, event_raid_busy
+    if raid_data.get("boss_key") != "satoru_tet":
+        return await _TET_PREV_EV_LIFECYCLE(channel, raid_data, view)
+    try:
+        try:
+            await asyncio.wait_for(raid_data["start_event"].wait(), timeout=120.0)
+        except asyncio.TimeoutError:
+            pass
+        for child in view.children:
+            child.disabled = True
+        if raid_data.get("msg"):
+            try:
+                await raid_data["msg"].edit(view=view)
+            except Exception:
+                pass
+        if raid_data.get("started") or raid_data.get("closed"):
+            return
+        participants = raid_data.get("participants", [])
+        if participants:
+            raid_data["started"] = True
+            raid_data["started_at"] = time.time()
+            names_str = ", ".join(raid_data.get("names", []))
+            try:
+                await channel.send(
+                    f"⏰ **HẾT 2 PHÚT CHUẨN BỊ EVENT RAID!**\n"
+                    f"⚔️ **{len(participants)} Dũng Giả** ({names_str}) đồng loạt nghênh chiến!\n"
+                    "🧧 **Satoru Cung Hỉ** tháo bịt mắt — **TRẬN CHIẾN BẮT ĐẦU!**"
+                )
+            except Exception:
+                pass
+            event_raid_busy = True
+            try:
+                await asyncio.wait_for(execute_satoru_tet_raid(channel, raid_data), timeout=600.0)
+            except asyncio.TimeoutError:
+                print("⏰ [EVENT RAID TIMEOUT] Satoru Cung Hỉ vượt 10 phút!", flush=True)
+            except Exception as e:
+                print(f"Lỗi thực thi Satoru Cung Hỉ: {e}", flush=True)
+                try:
+                    await channel.send(f"⚠️ Sự cố kỹ thuật: `{e}`")
+                except Exception:
+                    pass
+        else:
+            raid_data["closed"] = True
+            try:
+                await channel.send("🌌 **Satoru Cung Hỉ** đã biến mất vì không có ai nghênh chiến...")
+            except Exception:
+                pass
+    except asyncio.CancelledError:
+        return
+    finally:
+        raid_data["closed"] = True
+        if active_event_raid is raid_data:
+            active_event_raid = None
+        event_raid_busy = False
+
+
+_TET_PREV_SPAWN_EV = spawn_event_boss_raid
+async def spawn_event_boss_raid(channel, author, boss_key="satoru_tet", is_admin=False):
+    global active_event_raid
+    if boss_key != "satoru_tet":
+        return await _TET_PREV_SPAWN_EV(channel, author, boss_key=boss_key, is_admin=is_admin)
+    if active_event_raid is not None:
+        _force_cancel_raid_dict(active_event_raid)
+        active_event_raid = None
+    raid_data = {
+        "channel_id": channel.id,
+        "boss_key": "satoru_tet",
+        "boss_type": "satoru_tet",
+        "boss_label": "Satoru Cung Hỉ",
+        "boss_config": SATORU_TET_P1_CONFIG,
+        "max_players": 6,
+        "participants": [author.id],
+        "names": [author.display_name],
+        "opener_id": author.id,
+        "created_timestamp": time.time(),
+        "start_event": asyncio.Event(),
+        "started": False,
+        "closed": False,
+        "msg": None,
+        "view": None,
+        "task": None,
+    }
+    active_event_raid = raid_data
+    emb = discord.Embed(
+        title="🧧 EVENT BOSS TẾT 2026: SATORU CUNG HỈ (2 PHASE)!",
+        description=(
+            f"👑 **Khởi xướng bởi:** {author.mention}\n"
+            f'🧧 **Satoru:** *"{SATORU_TET_P1_CONFIG["reimu_quote"]}"*\n\n'
+            f"• ❤️ **Máu (P1 / P2):** **100,000** / **250,000 HP** *(Power Scaling theo Lv & số người)*\n"
+            f"• ⚔️ **ATK (P1 / P2):** **9,000** / **16,000 DMG** *(chia đều)* | ⚡ **SPD:** **5,000** / **6,250**\n"
+            "• 🛡️ **Vô Hạ Hạn:** Giảm **25%** mọi sát thương nhận vào\n"
+            "• 🔵 **Thương Cung Hỷ (25%):** ×2.25 chia đều + 20% Stun *(P2: hạ mục tiêu → turn sau 40% Hư Thức 200% ×5)*\n"
+            "• 🔴 **Hách Tài Lộc (25%):** ×2 đơn mục tiêu, sống sót → turn sau kéo + **Hắc Hiểm 30% HP**\n"
+            "• 🟣 **Hư Thức! Tài! (10%):** Gồng 2 turn → ×4 chia đều | 🌌 **Tết Ấm No! (10%):** Choáng 2t + địch chậm mất 5% HP/2t"
+        ),
+        color=0xDC2626,
+    )
+    emb.set_image(url=TET_BOSS_IMG)
+    emb.add_field(
+        name="📊 Thông Số Chiến Đấu:",
+        value="• **Phase 1:** 100,000 HP | 9,000 ATK | 5,000 SPD\n• **Phase 2:** 250,000 HP | 16,000 ATK | 6,250 SPD *(+25%)*",
+        inline=False,
+    )
+    emb.add_field(
+        name="🎁 Phần Thưởng:",
+        value=(
+            "• **Phase 1:** 2–15 🧧 Phong Bao | ×1.5 XP | 50% +3,333 XP | 5% Satoru Shard | 2% Tết Phục | 10% 10,000 Coin\n"
+            "• **Phase 2:** 2–15 🧧 Phong Bao | ×2.0 XP | 50% +6,666 XP | 10% Satoru Shard | 5% Tết Phục | 12% 12,000 Coin"
+        ),
+        inline=False,
+    )
+    emb.add_field(name="👥 Người Tham Gia (1/6):", value=author.display_name, inline=False)
+    emb.set_footer(text="Bấm Tham Gia trong 2 phút (tối đa 6 người) • Hồi lệnh mở: 1 tiếng")
+    view = EventRaidJoinView(raid_data)
+    raid_data["view"] = view
+    msg = await channel.send(embed=emb, view=view)
+    raid_data["msg"] = msg
+    raid_data["task"] = asyncio.create_task(event_raid_timer_lifecycle(channel, raid_data, view))
+
+
+class TetEventBossDropdownView(discord.ui.View):
+    def __init__(self, user, is_admin: bool):
+        super().__init__(timeout=90)
+        self.user = user
+        self.is_admin = is_admin
+        self.msg = None
+        opts = [
+            discord.SelectOption(
+                label="🧧 Satoru Cung Hỉ (Tết 2026 — Đang mở!)",
+                value="satoru_tet",
+                description="2 Phase (100K / 250K HP) • Rơi Phong Bao Lì Xì, Satoru Shard, Tết Phục",
+            ),
+            discord.SelectOption(
+                label="🌙 Nightmare Miko (Giáng Sinh 2026 — Đã kết thúc)",
+                value="nightmare_miko",
+                description="Sự kiện Giáng Sinh đã kết thúc",
+            ),
+            discord.SelectOption(
+                label="🩸 Kizuna - Huyết Ma Đế (Halloween — Đã kết thúc)",
+                value="kizuna",
+                description="Sự kiện Halloween đã kết thúc",
+            ),
+            discord.SelectOption(
+                label="👹 Ryomen Sukuna (Halloween — Đã kết thúc)",
+                value="sukuna",
+                description="Sự kiện Halloween đã kết thúc",
+            ),
+        ]
+        sel = discord.ui.Select(placeholder="🧧 Chọn Event Boss muốn khiêu chiến...", options=opts)
+        sel.callback = self.on_select
+        self.add_item(sel)
+
+    async def on_select(self, interaction: discord.Interaction):
+        if interaction.user.id != self.user.id:
+            await interaction.response.send_message("❌ Hãy tự gõ `/event raid` để chọn Boss!", ephemeral=True)
+            return
+        boss_key = interaction.data["values"][0]
+        if boss_key != "satoru_tet":
+            await interaction.response.edit_message(
+                content="🚫 **Sự kiện của Boss này đã kết thúc!** Hãy gõ lại `/event raid` và chọn **🧧 Satoru Cung Hỉ** nhé!",
+                embed=None, view=None,
+            )
+            self.stop()
+            return
+        player = get_player(self.user.id, self.user.display_name)
+        reason = _event_raid_block_reason(player, self.is_admin)
+        if reason:
+            await interaction.response.send_message(reason, ephemeral=True)
+            return
+        if not _prime_prepare_team(player):
+            await interaction.response.send_message("⚠️ Bạn chưa sở hữu thẻ bài nào! Hãy gõ `/pull` trước nhé!", ephemeral=True)
+            return
+        player["last_event_raid_time"] = time.time()
+        save_player(player)
+        for ch in self.children:
+            ch.disabled = True
+        await interaction.response.edit_message(
+            content=f"🧧 **{self.user.display_name}** đã kích hoạt nghi lễ mở phòng **Event Boss Satoru Cung Hỉ**!",
+            embed=None, view=self,
+        )
+        self.stop()
+        await spawn_event_boss_raid(interaction.channel, self.user, "satoru_tet", is_admin=self.is_admin)
+
+
+_TET_PREV_EV_RAID_OPEN = handle_event_raid_open
+async def handle_event_raid_open(ctx_or_interaction):
+    check_and_clean_expired_raid()
+    if active_train is not None:
+        await _train_reply(ctx_or_interaction, "🏋️ Đang có phòng **/train**! Hãy đợi trận train kết thúc rồi mở Event Boss.")
+        return
+    if not await check_event_is_active(ctx_or_interaction):
+        return
+    if EVENT_CONFIG.get("id") != "tet_2026":
+        return await _TET_PREV_EV_RAID_OPEN(ctx_or_interaction)
+
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    is_adm = is_authorized_admin(user.id)
+    reason = _event_raid_block_reason(player, is_adm)
+    if reason:
+        if is_inter:
+            await ctx_or_interaction.response.send_message(reason, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(reason)
+        return
+
+    emb = discord.Embed(
+        title="🧧 CHỌN EVENT BOSS — /EVENT RAID (TẾT 2026)",
+        description=(
+            "Hãy chọn Boss trong menu bên dưới để mở phòng chờ (2 phút):\n\n"
+            "• 🧧 **Satoru Cung Hỉ** *(Tết 2026 — Đang mở!)*\n"
+            "• 🌙 **Nightmare Miko** *(Giáng Sinh 2026 — Đã kết thúc)*\n"
+            "• 🩸 **Kizuna - Huyết Ma Đế** *(Halloween — Đã kết thúc)*\n"
+            "• 👹 **Ryomen Sukuna** *(Halloween — Đã kết thúc)*\n\n"
+            "⏳ **Hồi lệnh mở `/event raid`: 1 tiếng** • Power Scaling theo Lv & số người."
+        ),
+        color=0xDC2626,
+    )
+    emb.set_image(url=TET_BOSS_IMG)
+    view = TetEventBossDropdownView(user, is_adm)
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb, view=view)
+    else:
+        await ctx_or_interaction.send(embed=emb, view=view)
+
+
+# ==============================================================================
+# 6. CƠ CHẾ CHIẾN ĐẤU + /t translate + /evol + /check CHO THẺ [T] #t16 SATORU TẾT
+# ==============================================================================
+def _t16_is(card) -> bool:
+    return isinstance(card, dict) and str(card.get("cid", "")).lower() == "t16"
+
+
+def _t16_get_state(card: dict) -> dict:
+    return card.setdefault("t16_state", {
+        "blue_uses": 0,
+        "red_uses": 0,
+        "red_pull_pending": False,
+        "hollow_charge": 0,
+        "domain_self_stun": 0,
+        "domain_enemy_stun": 0,
+        "domain_bleed": 0,
+    })
+
+
+def t16_combat_turn(card: dict, target_max_hp: int, target_name: str, target_spd: int = 0, self_spd: int = 999,
+                    cap_fn=None, skills_locked: bool = False) -> dict:
+    """Xử lý lượt tấn công của [#t16] Satoru Tết (Ace 1 & Ace 2) dùng chung Raid / Battle / PvP / Story."""
+    st = _t16_get_state(card)
+    ace2 = bool(card.get("is_ace2"))
+    erased = card.get("erased_skill")
+    tag = "[Ace 2 🧧] [#t16] Satoru Tết" if ace2 else "[Nhóm T 🧧] [#t16] Satoru Tết"
+    res = {
+        "multiplier": 1.0,
+        "bonus_dmg": 0,
+        "skip_attack": False,
+        "stun_enemy": False,
+        "gif": None,
+        "logs": [],
+    }
+
+    # 1) Bleed từ Lĩnh Vực Tết Ấm No (chỉ áp dụng kẻ thù chậm hơn Gojo!)
+    if st.get("domain_bleed", 0) > 0:
+        st["domain_bleed"] -= 1
+        if target_spd < self_spd:
+            raw_b = max(1, int(target_max_hp * 0.05))
+            bd = cap_fn(raw_b, "Tết Ấm No Bleed") if cap_fn else raw_b
+            res["bonus_dmg"] += bd
+            res["logs"].append(f"🩸 **{tag}** - **Tết Ấm No (Lĩnh Vực):** {target_name} chậm hơn Gojo, mất **{bd:,} HP (5% Max HP)**! *(còn {st['domain_bleed']} turn)*")
+
+    # 2) Choáng váng tự thân từ Lĩnh Vực (2 bên đều choáng 2 turn)
+    if st.get("domain_self_stun", 0) > 0:
+        st["domain_self_stun"] -= 1
+        res["skip_attack"] = True
+        res["stun_enemy"] = True
+        res["logs"].append(f"🧧🌀 **{tag}** - **Tết Ấm No:** Cả 2 bên đang bị **choáng váng** trong hiệp này! *(còn {st['domain_self_stun']} turn)*")
+        return res
+
+    # 3) Kéo mục tiêu từ Hách Tài Lộc turn trước -> tung Hắc Hiểm 15% Max HP!
+    if st.get("red_pull_pending"):
+        st["red_pull_pending"] = False
+        raw_bf = max(1, int(target_max_hp * 0.15))
+        bf = cap_fn(raw_bf, "Hắc Hiểm (Satoru Tết)") if cap_fn else raw_bf
+        res["bonus_dmg"] += bf
+        res["gif"] = TET_BLACKFLASH_GIF
+        res["logs"].append(f"⚡🖤 **{tag}** kéo {target_name} lại từ **Hách Tài Lộc** và tung **Hắc Hiểm** gây **+{bf:,} DMG (15% Max HP)**!")
+
+    # 4) Đang gồng Hư Thức! Tài! (Ace 2: gồng 1 turn -> turn sau bắn 4x!)
+    if st.get("hollow_charge", 0) > 0:
+        st["hollow_charge"] = 0
+        res["multiplier"] = 4.0
+        res["gif"] = TET_HOLLOW_GIF
+        res["logs"].append(f"🟣💥 **{tag}** giải phóng **Hư Thức! Tài!** — đòn Hollow gây **×4.0 sát thương** lên {target_name}!")
+        return res
+
+    if skills_locked:
+        return res
+
+    # 5) Roll kỹ năng chủ động
+    opts = []
+    if erased != "t16_blue" and st.get("blue_uses", 0) < 2:
+        opts.append(("blue", 0.25))
+    if erased != "t16_red" and st.get("red_uses", 0) < 3:
+        opts.append(("red", 0.25))
+    if ace2:
+        if erased != "t16_hollow":
+            opts.append(("hollow", 0.15))
+        if erased != "t16_domain":
+            opts.append(("domain", 0.10))
+
+    roll, acc = _tet_rand.random(), 0.0
+    for sk_key, ch in opts:
+        acc += ch
+        if roll < acc:
+            if sk_key == "blue":
+                st["blue_uses"] += 1
+                res["multiplier"] = 2.25
+                res["gif"] = TET_BLUE_GIF
+                st_txt = ""
+                if _tet_rand.random() < 0.20:
+                    res["stun_enemy"] = True
+                    st_txt = " + **💫 CHOÁNG (20%)**!"
+                res["logs"].append(f"🔵 **{tag}** tung **Thương Cung Hỷ** (25%) gây **×2.25 ATK** lên {target_name}!{st_txt} *(Lần {st['blue_uses']}/2)*")
+            elif sk_key == "red":
+                st["red_uses"] += 1
+                res["multiplier"] = 2.0
+                st["red_pull_pending"] = True
+                res["gif"] = TET_RED_GIF
+                res["logs"].append(f"🔴 **{tag}** bắn **Hách Tài Lộc** (25%) gây **×2.0 ATK** lên {target_name}! *(Nếu sống sót, turn sau kéo lại tung Hắc Hiểm 15% Max HP • Lần {st['red_uses']}/3)*")
+            elif sk_key == "hollow":
+                st["hollow_charge"] = 1
+                res["skip_attack"] = True
+                res["gif"] = TET_HOLLOW_GIF
+                res["logs"].append(f"🟣 **{tag}** bắt đầu gồng **Hư Thức! Tài!** (15%) trong 1 turn — lượt kế tiếp sẽ tung Hollow **×4.0 ATK**!")
+            else:
+                st["domain_self_stun"] = 2
+                st["domain_enemy_stun"] = 2
+                st["domain_bleed"] = 2
+                res["stun_enemy"] = True
+                res["gif"] = TET_DOMAIN_GIF
+                res["logs"].append(
+                    f"🧧🌌 **{tag}** kích hoạt **Triển Khai Lĩnh Vực! Tết Ấm No!** (10%)! "
+                    f"Toàn bộ 2 bên bị **choáng váng 2 turn** & kẻ địch chậm hơn Gojo bị mất **5% Max HP/turn trong 2 turn**!"
+                )
+            break
+    return res
+
+
+# Hook Raid / Battle / PvP / Story cho #t16 (Vô Hạ Hạn -25% ST + Skills + Passive Ẩn +1,000 coin Raid)
+_T16_PREV_MARK_HP = _raid_mark_hp_for_boss
+def _raid_mark_hp_for_boss(active):
+    _T16_PREV_MARK_HP(active)
+    for c in (active or []):
+        cards = c.get("team_cards", [])
+        idx = c.get("current_card_index", 0)
+        if idx < len(cards) and _t16_is(cards[idx]):
+            cards[idx]["t16_hp_mark"] = int(cards[idx].get("current_hp", 0) or 0)
+
+
+_T16_PREV_RAID_ATK = t7_raid_attack
+def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
+    card_dmg, boss_stunned, turn_image, notif = _T16_PREV_RAID_ATK(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L)
+    try:
+        if _t16_is(ac):
+            tmax = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
+            cap_total = int(tmax * 0.50)
+            def cap_fn(amt, lbl):
+                used = int(L.get("t16_true_used", 0) or 0)
+                ok = max(0, min(int(amt), cap_total - used))
+                L["t16_true_used"] = used + ok
+                return ok
+            self_spd = get_effective_card_speed(ac, c.get("level", 1))
+            b_spd = int(L.get("boss_spd_now", 4000) or 4000)
+            r = t16_combat_turn(ac, tmax, "Boss", target_spd=b_spd, self_spd=self_spd, cap_fn=cap_fn)
+            card_dmg = r["bonus_dmg"] if r["skip_attack"] else (int(card_dmg * r["multiplier"]) + r["bonus_dmg"])
+            if r["stun_enemy"]:
+                boss_stunned = True
+            if r["gif"] and not turn_image:
+                turn_image = r["gif"]
+            if r["logs"]:
+                notif = (notif + "\n" if notif else "") + "\n".join(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t16_hp_mark"] = int(ac.get("current_hp", 0) or 0)
+    except Exception as e:
+        print(f"[T16] lỗi raid_attack: {e}", flush=True)
+    return card_dmg, boss_stunned, turn_image, notif
+
+
+_T16_PREV_JT_ATK = t7_jt_attack
+def t7_jt_attack(c, ac, dmg, B, notes):
+    dmg = _T16_PREV_JT_ATK(c, ac, dmg, B, notes)
+    try:
+        if _t16_is(ac):
+            tmax = int(B.get("max_hp", 100000) or 100000)
+            def cap_fn(amt, lbl):
+                applied, B["true_accum"], _ = apply_raid_true_damage(int(amt), B.get("true_accum", 0), B.get("true_cap", int(tmax * 0.5)), lbl)
+                return applied
+            self_spd = get_effective_card_speed(ac, c.get("level", 1))
+            b_spd = get_boss_speed(B.get("boss_type", ""), 1)
+            r = t16_combat_turn(ac, tmax, "Boss", target_spd=b_spd, self_spd=self_spd, cap_fn=cap_fn)
+            dmg = r["bonus_dmg"] if r["skip_attack"] else (int(dmg * r["multiplier"]) + r["bonus_dmg"])
+            if r["stun_enemy"]:
+                B["stunned"] = True
+            if r["gif"] and not B.get("gif"):
+                B["gif"] = r["gif"]
+            notes.extend(f"({c['username']}) {l}" for l in r["logs"])
+            ac["t16_hp_mark"] = int(ac.get("current_hp", 0) or 0)
+    except Exception as e:
+        print(f"[T16] lỗi jt_attack: {e}", flush=True)
+    return dmg
+
+
+_T16_PREV_AFTER_BOSS = t7_raid_after_boss
+def t7_raid_after_boss(active, boss_log) -> str:
+    res = _T16_PREV_AFTER_BOSS(active, boss_log)
+    extra = []
+    try:
+        for c in (active or []):
+            cards = c.get("team_cards", [])
+            idx = c.get("current_card_index", 0)
+            if idx >= len(cards):
+                continue
+            ac = cards[idx]
+            mark = ac.pop("t16_hp_mark", None)
+            if _t16_is(ac) and ac.get("erased_skill") != "t16_infinity" and mark is not None and ac.get("current_hp", mark) < mark:
+                lost = mark - ac["current_hp"]
+                saved = max(1, int(lost * 0.25))
+                ac["current_hp"] = min(ac["max_hp"], ac["current_hp"] + saved)
+                extra.append(f"♾️ **[Vô Hạ Hạn - #t16 Satoru Tết]** ({c['username']}): giảm **25% sát thương** (hoàn **+{saved:,} HP**)!")
+    except Exception as e:
+        print(f"[T16] lỗi after_boss: {e}", flush=True)
+    return res + (("\n" + "\n".join(extra)) if extra else "")
+
+
+_T16_PREV_STORY = t7_story_apply
+def t7_story_apply(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team=None, boss_hp=None):
+    card_dmg, guard, stun, gif = _T16_PREV_STORY(pc, card_dmg, guard, boss_max_hp, boss_power, logs, team, boss_hp)
+    try:
+        if _t16_is(pc):
+            r = t16_combat_turn(pc, boss_max_hp, "Boss", target_spd=400, self_spd=550)
+            card_dmg = r["bonus_dmg"] if r["skip_attack"] else (int(card_dmg * r["multiplier"]) + r["bonus_dmg"])
+            if r["stun_enemy"]:
+                stun = True
+            gif = gif or r["gif"]
+            logs.extend(r["logs"])
+    except Exception as e:
+        print(f"[T16] lỗi story_apply: {e}", flush=True)
+    return card_dmg, guard, stun, gif
+
+
+_T16_PREV_TAKE_DMG = eq_take_damage
+def eq_take_damage(card, dmg, logs=None, skill=False):
+    try:
+        if _t16_is(card) and card.get("erased_skill") != "t16_infinity" and int(dmg) > 0:
+            old = int(dmg)
+            dmg = max(1, int(old * 0.75))
+            if isinstance(logs, list):
+                logs.append(f"♾️ **[Vô Hạ Hạn - #t16 Satoru Tết]**: giảm **25% sát thương** ({old:,} ➜ {dmg:,} DMG)!")
+    except Exception:
+        pass
+    return _T16_PREV_TAKE_DMG(card, dmg, logs, skill)
+
+
+_T16_PREV_DUEL_DEF = t7_duel_defend
+def t7_duel_defend(front, cards, incoming, base_power, attacker_stunned, actions):
+    out = _T16_PREV_DUEL_DEF(front, cards, incoming, base_power, attacker_stunned, actions)
+    try:
+        if _t16_is(front) and (not attacker_stunned) and out > 0 and front.get("erased_skill") != "t16_infinity":
+            old = out
+            out = max(1, int(old * 0.75))
+            if isinstance(actions, list):
+                actions.append(f"♾️ **[Vô Hạ Hạn - #t16 Satoru Tết]**: giảm **25% sát thương** ({old:,} ➜ {out:,} DMG)!")
+        if _t16_is(front):
+            fr = _tet_sys._getframe(1)
+            try:
+                fn_nm = fr.f_code.co_name
+                loc = fr.f_locals
+                enemy, own_stun = None, False
+                if fn_nm == "handle_battle" and loc.get("pc") is front:
+                    enemy, own_stun = loc.get("oc"), bool(loc.get("stunned_pc"))
+                elif fn_nm == "run_pvp_match":
+                    if loc.get("cc") is front:
+                        enemy, own_stun = loc.get("tc"), bool(loc.get("c_stunned"))
+                    elif loc.get("tc") is front:
+                        enemy, own_stun = loc.get("cc"), bool(loc.get("t_stunned"))
+                if enemy is not None and not own_stun:
+                    tmax = int(enemy.get("max_hp") or enemy.get("hp") or 5000)
+                    r = t16_combat_turn(front, tmax, f"**{enemy['name']}**",
+                                        target_spd=int(enemy.get("speed", 400) or 400),
+                                        self_spd=T16_BASE_SPEED)
+                    actions.extend(r["logs"])
+                    if r["skip_attack"]:
+                        enemy["current_hp"] = min(tmax, enemy.get("current_hp", 0) + front.get("power", 0))
+                        if r["bonus_dmg"] > 0:
+                            enemy["current_hp"] = max(0, enemy["current_hp"] - r["bonus_dmg"])
+                    else:
+                        extra = int(front.get("power", 0) * (r["multiplier"] - 1.0)) + r["bonus_dmg"]
+                        if extra > 0 and enemy.get("current_hp", 0) > 0:
+                            enemy["current_hp"] = max(0, enemy["current_hp"] - extra)
+                    if r["stun_enemy"]:
+                        out = 0
+            finally:
+                del fr
+    except Exception as e:
+        print(f"[T16] lỗi duel_defend: {e}", flush=True)
+    return out
+
+
+_T16_PREV_RESET = reset_sakuya3_phase
+def reset_sakuya3_phase(c: dict):
+    _T16_PREV_RESET(c)
+    for card in c.get("team_cards", []):
+        card.pop("t16_state", None)
+        card.pop("t16_hp_mark", None)
+
+
+_T16_PREV_ERASE = apply_bong_khai_niem_card
+def apply_bong_khai_niem_card(target_card: dict):
+    if _t16_is(target_card) and not target_card.get("erased_skill"):
+        pool = [("t16_infinity", "Vô Hạ Hạn"), ("t16_blue", "Thương Cung Hỷ"), ("t16_red", "Hách Tài Lộc")]
+        if target_card.get("is_ace2"):
+            pool += [("t16_hollow", "Hư Thức! Tài!"), ("t16_domain", "Tết Ấm No!")]
+        key, name = _tet_rand.choice(pool)
+        target_card["erased_skill"] = key
+        target_card["erased_skill_name"] = name
+        return f"🌑 **[Bóng Khái Niệm]** Đã xóa ngẫu nhiên 1 kỹ năng **[{name}]** của **{target_card['name']}**!"
+    return _T16_PREV_ERASE(target_card)
+
+
+# Passive ẩn #t16 Satoru Tết khi Raid: +1,000 coin (KHÔNG stack, CÓ hiện thông báo khi raid!)
+def _t16_grant_raid_hidden_coin(raid_data: dict) -> list:
+    if _TRAIN_NO_DROP.get() is not None:
+        return []
+    lines = []
+    for uid in ((raid_data or {}).get("participants") or []):
+        p = get_player(uid)
+        team = [str(cid).lower() for cid in (p.get("team") or [])]
+        if "t16" in team:
+            base_c = 1000
+            tp_b = tet_phuc_apply_xu_bonus(p, base_c)
+            tot = base_c + tp_b
+            p["xu"] = int(p.get("xu", 0) or 0) + tot
+            save_player(p)
+            tp_s = f" *(+{tp_b:,} từ Tết Phục)*" if tp_b > 0 else ""
+            lines.append(f"🧧 **[Passive Ẩn — #t16 Satoru Tết]** **{p['username']}** nhận thêm **+{tot:,} Coin**{tp_s}!")
+    return lines
+
+
+def _wrap_t16_raid_coin(fn):
+    async def _w(channel, raid_data):
+        out = await fn(channel, raid_data)
+        try:
+            c_lines = _t16_grant_raid_hidden_coin(raid_data)
+            if c_lines:
+                await channel.send("\n".join(c_lines)[:1900])
+        except Exception:
+            pass
+        return out
+    return _w
+
+execute_raid = _wrap_t16_raid_coin(execute_raid)
+execute_prime_raid = _wrap_t16_raid_coin(execute_prime_raid)
+execute_satoru_tet_raid = _wrap_t16_raid_coin(execute_satoru_tet_raid)
+execute_nightmare_miko_raid = _wrap_t16_raid_coin(execute_nightmare_miko_raid)
+execute_event_raid = _wrap_t16_raid_coin(execute_event_raid)
+execute_sukuna_raid = _wrap_t16_raid_coin(execute_sukuna_raid)
+
+
+# ---------------- /t translate, /evol, /check CHO #t16 SATORU TẾT ----------------
+_T16_PREV_TRANSLATE = handle_translate_shard
+async def handle_translate_shard(ctx_or_interaction, loai_shard: str = "seiki"):
+    key = str(loai_shard or "").lower().strip().replace("#", "").replace(" ", "")
+    if key not in T16_SHARD_ALIASES:
+        return await _T16_PREV_TRANSLATE(ctx_or_interaction, loai_shard)
+    is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+    user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+    player = get_player(user.id, user.display_name)
+    shards = player.setdefault("shards", {})
+    cur = int(shards.get("satoru", 0) or 0)
+    if cur < T16_SHARDS_UNLOCK:
+        msg = f"❌ **Không đủ mảnh!** Bạn có **{cur}/{T16_SHARDS_UNLOCK} Satoru Shards** *(rơi từ Event Boss Satoru Cung Hỉ hoặc đổi trong `/event shop`)*."
+        if is_inter:
+            await ctx_or_interaction.response.send_message(msg, ephemeral=True)
+        else:
+            await ctx_or_interaction.send(msg)
+        return
+    shards["satoru"] = cur - T16_SHARDS_UNLOCK
+    unl = player.setdefault("unlocked_cards", [])
+    if "t16" not in unl:
+        unl.append("t16")
+    inv = player.setdefault("inventory", {})
+    inv["t16"] = int(inv.get("t16", 0) or 0) + 1
+    save_player(player)
+    emb = discord.Embed(
+        title="🧧 QUY ĐỔI THÀNH CÔNG: [#t16] SATORU TẾT (ACE 1)!",
+        description=(
+            f'🧧 **Satoru Tết:** *"Cung hỷ phát lộc năm mới!"*\n\n'
+            f"✨ **Chúc mừng {user.mention}!** Đã dung hợp **{T16_SHARDS_UNLOCK} Satoru Shards**!\n"
+            f"• ⚔️ ATK **{T16_BASE_ATK:,}** | ❤️ HP **{T16_BASE_HP:,}** | ⚡ SPD **{T16_BASE_SPEED:,}**\n"
+            "• ♾️ **Vô Hạ Hạn (Passive):** Giảm **25%** mọi sát thương nhận phải\n"
+            "• 🔵 **Thương Cung Hỷ (25%, max 2):** ×2.25 ATK + 20% Stun\n"
+            "• 🔴 **Hách Tài Lộc (25%, max 3):** ×2 ATK, mục tiêu sống sót → turn sau kéo + **Hắc Hiểm 15% Max HP**\n\n"
+            f"📦 **Mảnh còn lại:** `{shards['satoru']}` | 🎒 **Kho thẻ:** `{inv['t16']}` lá"
+        ),
+        color=0xDC2626,
+    )
+    emb.set_image(url=T16_CARD_GIF)
+    emb.set_footer(text="Dùng /team add id_the:t16 để xếp đội hình • /evol t16 để tiến hóa Ace 2!")
+    if is_inter:
+        await ctx_or_interaction.response.send_message(embed=emb)
+    else:
+        await ctx_or_interaction.send(embed=emb)
+
+
+def execute_satoru_tet_ace2(player):
+    if is_card_ace2(player, "t16"):
+        return False, "⚠️ **[#t16] Satoru Tết** đã đạt **Ace 2 ⭐⭐** từ trước rồi!", None
+    if not is_card_unlocked(player, "t16") and player.get("inventory", {}).get("t16", 0) <= 0:
+        return False, "❌ **Bạn chưa sở hữu thẻ [#t16] Satoru Tết (Ace 1)!** Hãy dùng `/t translate satoru` trước.", None
+    shards = player.setdefault("shards", {})
+    items = player.setdefault("items", {})
+    cur_s = int(shards.get("satoru", 0) or 0)
+    cur_m = int(items.get("canh_hoa_mai", 0) or 0)
+    missing = []
+    if cur_s < T16_SHARDS_ACE2:
+        missing.append(f"• 🧧 Satoru Shards: `{cur_s}/{T16_SHARDS_ACE2}`")
+    if cur_m < 1:
+        missing.append(f"• 🌼 Cành Hoa Mai: `{cur_m}/1` *(hoàn thành 5/5 nhiệm vụ Tết 2026)*")
+    if missing:
+        return False, "❌ **Chưa đủ điều kiện tiến hóa [#t16] Satoru Tết Ace 2!**\n" + "\n".join(missing), None
+    shards["satoru"] = cur_s - T16_SHARDS_ACE2
+    items["canh_hoa_mai"] = cur_m - 1
+    player.setdefault("evolutions", {})["t16"] = 2
+    save_player(player)
+    emb = discord.Embed(
+        title="🌟 TIẾN HÓA THÀNH CÔNG: [#t16] SATORU TẾT — ACE 2 ⭐⭐!",
+        description=(
+            '🧧 **Satoru Tết:** *"Ngươi vừa nói gì cơ? Không có lì xì ư?"*\n\n'
+            "• 🟣 **Skill 3 — Hư Thức! Tài! (15%):** Gồng mình 1 turn rồi tung đòn Hollow gây **×4.0 ATK**!\n"
+            "• 🧧 **Skill 4 — Triển Khai Lĩnh Vực! Tết Ấm No! (10%):** Toàn bộ lá bài 2 bên dính **choáng váng 2 turn** & kẻ địch chậm hơn Gojo mất **5% Max HP/turn trong 2 turn**!\n"
+            "• *(Giữ nguyên Vô Hạ Hạn -25%, Thương Cung Hỷ, Hách Tài Lộc & Passive ẩn +coin)*\n\n"
+            f"📉 **Chi phí:** {T16_SHARDS_ACE2} Satoru Shards (còn `{shards['satoru']}`) + 1 Cành Hoa Mai 🌼 (còn `{items['canh_hoa_mai']}`)\n"
+            f"💪 **Buff Ace 2:** +{ACE_POWER_BUFF} ATK & +{ACE_HP_BUFF} HP vĩnh viễn!"
+        ),
+        color=0xDC2626,
+    )
+    emb.set_image(url=T16_EVOL_GIF)
+    emb.set_footer(text="Touhou Evolution System • Satoru Tết Ace 2 Activated • Card ID #t16")
+    return True, "", emb
+
+
+_T16_PREV_EXEC_EVOL = execute_card_evolution
+def execute_card_evolution(player, cid):
+    if str(cid).strip().lower().replace("#", "").replace(" ", "") in T16_SHARD_ALIASES:
+        return execute_satoru_tet_ace2(player)
+    return _T16_PREV_EXEC_EVOL(player, cid)
+
+
+_T16_PREV_EVOL_REQ = evol_req_data
+def evol_req_data(player, key, stage):
+    if key == "t16" and stage == 2:
+        inv = player.get("inventory", {}) or {}
+        shards = player.get("shards", {}) or {}
+        items = player.get("items", {}) or {}
+        own = is_card_unlocked(player, "t16") or inv.get("t16", 0) > 0
+        have_s = int(shards.get("satoru", 0) or 0)
+        have_m = int(items.get("canh_hoa_mai", 0) or 0)
+        rows = [
+            _rq(own, "Sở hữu thẻ [#t16] Satoru Tết (Ace 1)"),
+            _rq(have_s >= T16_SHARDS_ACE2, f"Satoru Shards 🧧: {have_s}/{T16_SHARDS_ACE2}"),
+            _rq(have_m >= 1, f"Cành Hoa Mai 🌼: {have_m}/1"),
+        ]
+        if _raw_ace2(player, "t16"):
+            return rows, ("done" if is_card_ace2(player, "t16") else "locked")
+        return rows, ("ready" if all(x[0] for x in rows) else "no")
+    return _T16_PREV_EVOL_REQ(player, key, stage)
+
+
+class SatoruTetCardView(discord.ui.View):
+    def __init__(self, user_id=None, back_index: int = 0, show_ace: bool = False):
+        super().__init__(timeout=180)
+        self.user_id = user_id
+        self.back_index = back_index
+        self.show_ace = show_ace
+        self._build_ui()
+
+    def _build_ui(self):
+        self.clear_items()
+        tog = discord.ui.Button(
+            label="⭐ Xem Bản Ace 1" if self.show_ace else "🧧 Xem Ace 2 (Tết Ấm No)",
+            style=discord.ButtonStyle.secondary if self.show_ace else discord.ButtonStyle.success,
+            emoji="🔄" if self.show_ace else "🌟",
+            row=0,
+        )
+        tog.callback = self.on_toggle
+        self.add_item(tog)
+        back = discord.ui.Button(label="📖 Quay lại danh sách nhân vật", style=discord.ButtonStyle.primary, row=0)
+        back.callback = self.on_back
+        self.add_item(back)
+
+    def get_embed(self):
+        player = get_player(self.user_id) if self.user_id else None
+        lvl = player.get("level", 1) if player else 1
+        owned = player.get("inventory", {}).get("t16", 0) if player else 0
+        shards = player.get("shards", {}).get("satoru", 0) if player else 0
+        mai = player.get("items", {}).get("canh_hoa_mai", 0) if player else 0
+        ace = self.show_ace
+        evo = 2 if ace else 0
+        pw = T16_BASE_ATK + (ACE_POWER_BUFF if ace else 0)
+        hp = T16_BASE_HP + (ACE_HP_BUFF if ace else 0)
+        spd_b = get_card_speed("t16", 1, evo)
+        spd_t = get_card_speed("t16", lvl, evo)
+        quote = '"Ngươi vừa nói gì cơ? Không có lì xì ư?"' if ace else '"Cung hỷ phát lộc năm mới!"'
+        emb = discord.Embed(
+            title="🌟 [Ace 2 ⭐⭐] #t16 SATORU TẾT" if ace else "🧧 [THẺ ĐẶC BIỆT NHÓM T] #t16 SATORU TẾT",
+            description=(
+                f"🧧 *{quote}*\n"
+                + (
+                    f"🌼 Yêu cầu tiến hóa: **Satoru Ace 1** + **{T16_SHARDS_ACE2} Satoru Shards** + **1 Cành Hoa Mai 🌼** (`/evol t16`)"
+                    if ace else
+                    f"✨ Mở khóa bằng **{T16_SHARDS_UNLOCK} Satoru Shards** (`/t translate satoru`).\n✨ **Có thể tiến hóa Ace 2 ⭐⭐!**"
+                )
+            ),
+            color=0xDC2626,
+        )
+        emb.set_image(url=T16_EVOL_GIF if ace else T16_CARD_GIF)
+        emb.add_field(
+            name="⚔️ SỨC MẠNH & CHỈ SỐ:",
+            value=(
+                f"• ⚔️ **ATK:** `{pw:,}` | ❤️ **HP:** `{hp:,}` | ⚡ **SPD:** `{spd_b:,}`\n"
+                f"• 🛡️ **Trong đội hình (Lv.{lvl}):** `{pw + (lvl - 1) * 15:,}` ATK | `{hp + (lvl - 1) * 45:,}` HP | `{spd_t:,}` SPD"
+            ),
+            inline=False,
+        )
+        sk_txt = (
+            "• ♾️ **Vô Hạ Hạn (Passive):** Mọi sát thương nhận phải giảm **25%**.\n"
+            "• 🔵 **Thương Cung Hỷ (25%, max 2):** Gây **×2.25 ATK** + **20% Stun** trong lượt.\n"
+            "• 🔴 **Hách Tài Lộc (25%, max 3):** Gây **×2.0 ATK**, nếu mục tiêu còn sống thì turn sau kéo lại tung **Hắc Hiểm 15% Max HP**."
+        )
+        if ace:
+            sk_txt += (
+                "\n• 🟣 **Hư Thức! Tài! (15%):** Gồng mình 1 turn rồi tung đòn Hollow gây **×4.0 ATK**!\n"
+                "• 🧧 **Triển Khai Lĩnh Vực! Tết Ấm No! (10%):** Toàn bộ lá bài 2 bên dính **choáng váng 2 turn** & kẻ địch chậm hơn Gojo mất **5% Max HP/turn trong 2 turn**!"
+            )
+        emb.add_field(name="🔮 KỸ NĂNG:", value=sk_txt, inline=False)
+        if player:
+            ok = (owned > 0 and shards >= T16_SHARDS_ACE2 and mai >= 1)
+            badge = "🌟 ĐÃ THỨC TỈNH ACE 2" if is_card_ace2(player, "t16") else (
+                "🟢 Đủ điều kiện! Dùng `/evol t16`" if ok else
+                f"🔴 Chưa đủ (Shard {shards}/{T16_SHARDS_ACE2} | Cành Hoa Mai {mai}/1)"
+            )
+            emb.add_field(
+                name="🎒 TÚI ĐỒ CỦA BẠN:",
+                value=f"• Sở hữu: **{owned}** lá | 🧧 Satoru Shards: **{shards}** | 🌼 Cành Hoa Mai: **{mai}**\n• Cảnh giới: **{badge}**",
+                inline=False,
+            )
+        emb.set_footer(text="Thẻ nhóm T đặc biệt Sự kiện Tết 2026 • Hoạt động trong Raid, Battle, PvP, Story")
+        return emb
+
+    async def on_toggle(self, interaction: discord.Interaction):
+        self.show_ace = not self.show_ace
+        self._build_ui()
+        await interaction.response.edit_message(embed=self.get_embed(), view=self)
+
+    async def on_back(self, interaction: discord.Interaction):
+        v = CharacterCheckView(current_index=self.back_index, user_id=self.user_id)
+        await interaction.response.edit_message(embed=v.get_current_embed(), view=v)
+
+
+_T16_PREV_CHECK = handle_check_character
+async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
+    if nhan_vat:
+        raw = str(nhan_vat).strip().lower().replace("#", "").replace(" ", "")
+        if raw in T16_SHARD_ALIASES or "satoru" in raw or raw == "t16":
+            is_inter = isinstance(ctx_or_interaction, discord.Interaction)
+            user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
+            view = SatoruTetCardView(user_id=user.id, show_ace=False)
+            emb = view.get_embed()
+            if is_inter:
+                await ctx_or_interaction.response.send_message(embed=emb, view=view)
+            else:
+                await ctx_or_interaction.send(embed=emb, view=view)
+            return
+    return await _T16_PREV_CHECK(ctx_or_interaction, nhan_vat)
+
+# ===================== HẾT KHỐI SỰ KIỆN TẾT 2026 & #t16 SATORU TẾT =====================
 
 # ==============================================================================
 # [PROTECTION] CHỐNG SPAM PREFIX, BẮT LỖI HTTP 429 & CHỐNG KẸT KÊNH CẤM BOT CHAT (403)
