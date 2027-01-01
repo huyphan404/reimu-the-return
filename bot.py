@@ -1444,7 +1444,7 @@ EVOL_CONFIG["t1"] = {
     "skill_name": "Tứ Đại Tuyệt Kỹ Thức Tỉnh (Cleave • Technobabble • Lore Bloat • Bóng Khái Niệm)",
     "skill_desc": (
         "🪓 **Cleave (Nội Tại - 100%):** Mọi đòn đánh thường gây thêm **2% Máu Tối Đa** của mục tiêu! "
-        "⚡ **Technobabble (25%, 2 lần/trận):** Đòn nghịch khái niệm gây **×1.75 Sát Thương** (×2.0 nếu mục tiêu dưới 50% máu)! "
+        "⚡ **Technobabble (25%, 2 lần/trận):** Đòn nghịch khái niệm gây **×1.75 Sát Thương** (×2.0 nếu <50% máu) • **Trong Raid: ×3.0 Sát Thương (×4.0 nếu Boss dưới 50% máu)**! "
         "📖 **Lore Bloat (25%, 1 lần/trận):** Nhồi phản khái niệm vào đối phương, gây **15% Máu Tối Đa** ngay lập tức + **chảy máu 3% Máu Tối Đa/lượt trong 3 turn**; trong Raid nếu dính limit cap chuyển thành **Stun 1 turn**! "
         "🌑 **Bóng Khái Niệm (20%):** Gây **×1.5 Sát Thương** kèm **10% Máu Tối Đa** mục tiêu và **lập tức xóa kỹ năng của đối phương**, 1 lần/trận."
     ),
@@ -1530,7 +1530,7 @@ CHARACTER_DETAILS = {
     10: {"title": "Tiểu Thư Tâm Trí Khép Kín", "skill_name": "Tâm Linh Cảm Ứng (Subconscious)", "skill_desc": "Em gái của Satori Komeiji, tự khép kín trái tim để thoát khỏi sự dị nghị của thế gian. Lướt đi vô thức khắp Gensokyo và tung những đòn đánh lén từ tiềm thức mà không một ai kịp lường trước (600 ATK / 6,060 HP)."},
     11: {"title": "Công Chúa Ánh Trăng", "skill_name": "Vĩnh Cửu & Tức Thời", "skill_desc": "Công chúa Nguyệt Cung lưu đày tại Eientei, điều khiển dòng chảy thời gian vĩnh cửu và tức thời cùng thần bảo quý giá (590 ATK / 6,400 HP)."},
     12: {"title": "Chúa Tể Hồng Ma Quán", "skill_name": "Thương Đỏ Gungnir (Vận Mệnh)", "skill_desc": "Ma cà rồng kiêu hãnh bẻ cong số mệnh kẻ thù, phóng ra ngọn giáo ánh sáng đỏ Gungnir xuyên thủng phòng ngự (560 ATK / 5,600 HP). [Ace 2 ⭐⭐]: Thương Đỏ Gungnir — kỹ năng THỤ ĐỘNG: mọi đòn đánh gây thêm sát thương chuẩn bằng 3% Máu Tối Đa mục tiêu, đồng thời hút máu bằng 10% sát thương đánh thường + 3% sát thương chuẩn!"},
-    13: {"title": "Mặt Trời Địa Ngục", "skill_name": "Hạch Tâm Phản Ứng (Nuclear)", "skill_desc": "Mang sức mạnh thần mặt trời Yatagarasu, thi triển hạch tâm nhiệt hạch thiêu đốt toàn bộ chiến trường (550 ATK / 5,300 HP). [Ace 2 ⭐⭐]: Nuclear Spell Card (30%) — Gây 4x sát thương và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn!"},
+    13: {"title": "Mặt Trời Địa Ngục", "skill_name": "Hạch Tâm Phản Ứng (Nuclear)", "skill_desc": "Mang sức mạnh thần mặt trời Yatagarasu, thi triển hạch tâm nhiệt hạch thiêu đốt toàn bộ chiến trường (550 ATK / 5,300 HP). [Ace 2 ⭐⭐]: Nuclear Spell Card (30%) — Gây 4x sát thương (5x trong Raid) và khiến mặt đất nung chảy gây bỏng 2% Máu Tối Đa cho những lá bài địch ra sân sau đó trong 3 turn!"},
     14: {"title": "Cánh Tay Quỷ Bị Phong Ấn", "skill_name": "Quỷ Khí Trảm Thiết", "skill_desc": "Cánh tay phải bị chém đứt của Đại Quỷ Ibaraki-Douji, ẩn chứa ma lực quỷ giới cuồng bạo và sức công phá kinh thiên động địa (500 ATK / 4,800 HP)."},
     15: {"title": "Vu Nữ Đền Hakurei", "skill_name": "Bùa Chú Vô Tưởng Chuyển Sinh", "skill_desc": "Bay lượn khỏi thực tại và trừ tà ma thuật. [Ace 2 ⭐⭐]: Miễn toàn bộ sát thương 1 lần trong trận và phản đòn 1x ATK (Tỷ lệ đồng nhất 40% cả trong Raid Boss và Battle/PvP)!"},
     16: {"title": "Phượng Hoàng Bất Tử", "skill_name": "Phượng Hoàng Bất Diệt", "skill_desc": "Cơ thể bất tử do uống tiên dược Hourai, triệu hồi ngọn lửa phượng hoàng thiêu đốt kẻ địch mà không hề sợ chết (490 ATK / 5,200 HP)."},
@@ -2606,16 +2606,20 @@ def t1_ace2_attack(t1_flags, ac, round_no, target_max_hp, target_desc, is_boss=F
         # --- TECHNOBABBLE ---
         t1_flags["tech_uses"] = tech_uses + 1
         t1_flags["used_turn"] = round_no
-        # Kiểm tra máu mục tiêu
+        # Kiểm tra máu mục tiêu (<50% máu)
         cur_hp = target_current_hp if target_current_hp is not None else target_max_hp
         below_half = cur_hp < target_max_hp * 0.5
-        mult = tech_cfg["half_hp_multiplier"] if below_half else tech_cfg["multiplier"]
+        _in_raid = bool(is_boss and (("_RG_RAID_CTX" in globals() and _RG_RAID_CTX.get()) or (target_desc not in ("Boss Rumia", "Boss Cirno", "Boss Hong Meiling"))))
+        if _in_raid:
+            mult = 4.0 if below_half else 3.0
+        else:
+            mult = tech_cfg["half_hp_multiplier"] if below_half else tech_cfg["multiplier"]
         out["multiplier"] = mult
         out["gif"] = tech_cfg["gif"]
-        hp_note = " *(Mục tiêu dưới 50% máu — sát thương tăng gấp đôi!)*" if below_half else ""
+        hp_note = f" *(Mục tiêu dưới 50% máu — cường hóa lên ×{mult:g}!)*" if below_half else ""
         out["logs"].append(
             f"⚡ **[Ace 2] [#t1] Seiki** kích hoạt **TECHNOBABBLE** (25%)! "
-            f"Đòn nghịch khái niệm cường hóa **×{mult} Sát Thương**!{hp_note} "
+            f"Đòn nghịch khái niệm cường hóa **×{mult:g} Sát Thương**!{hp_note} "
             f"*(Lần {t1_flags['tech_uses']}/2)*"
         )
 
@@ -3095,7 +3099,7 @@ class OpponentTeamView(discord.ui.View):
             elif c["cid"] == 23:
                 skill_text += "\n❄️ **[Ace 2 Hiệu Ứng]** 40% kích hoạt *Perfect Freeze* (1 lần/trận): đóng băng đối thủ, trong 2 turn tiếp theo có 45% không thể đánh trả."
             elif c["cid"] == 13:
-                skill_text += "\n☢️ **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Nuclear Spell Card* bộc phá ×4 sát thương & nung chảy mặt đất gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn."
+                skill_text += "\n☢️ **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Nuclear Spell Card* bộc phá ×4 sát thương (×5 trong Raid) & nung chảy mặt đất gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn."
             elif c["cid"] == 24:
                 skill_text += "\n🌈 **[Ace 2 Hiệu Ứng]** 30% kích hoạt *Rainbow Taijiquan* (1 lần/trận): ×1.2 sát thương và giảm 15% sát thương phải nhận trong lượt đó."    
         if is_ace and str(c["cid"]).lower() == "t1":
@@ -4280,15 +4284,15 @@ async def execute_raid(channel, raid_data):
 
                         if ac["cid"] == 13 and ac["is_ace2"]:
                             if random.random() < 0.30:
-                                card_dmg = int(card_dmg * 4.0)
+                                card_dmg = int(card_dmg * 5.0)
                                 boss_molten_ground_turns = 3
                                 if not turn_image:
                                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho bài địch trong 3 turn)!"
 
                         if str(ac["cid"]).lower() == "t1":
                             if ac.get("is_ace2"):
-                                _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_boss=True)
+                                _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, f"Boss {boss_cfg['name']}", is_boss=True, target_current_hp=p1_hp)
                                 if _t1.get("multiplier", 1.0) > 1.0:
                                     card_dmg = int(card_dmg * _t1["multiplier"])
                                 if _t1["bonus"]:
@@ -5426,15 +5430,15 @@ async def execute_raid(channel, raid_data):
 
                         if ac["cid"] == 13 and ac["is_ace2"]:
                             if random.random() < 0.30:
-                                card_dmg = int(card_dmg * 4.0)
+                                card_dmg = int(card_dmg * 5.0)
                                 boss_molten_ground_turns = 3
                                 if not turn_image:
                                     turn_image = EVOL_CONFIG[13]["skill_gif"]
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
 
                         if str(ac["cid"]).lower() == "t1":
                             if ac.get("is_ace2"):
-                                _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Seiki Phase 2", is_boss=True)
+                                _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Seiki Phase 2", is_boss=True, target_current_hp=p2_hp)
                                 if _t1.get("multiplier", 1.0) > 1.0:
                                     card_dmg = int(card_dmg * _t1["multiplier"])
                                 if _t1["bonus"]:
@@ -6082,15 +6086,15 @@ async def execute_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 4.0)
+                            card_dmg = int(card_dmg * 5.0)
                             boss_molten_ground_turns = 3
                             if not turn_image:
                                 turn_image = EVOL_CONFIG[13]["skill_gif"]
-                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×4 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho Reiuji** ({c['username']}) bộc phát **Nuclear Spell Card** (30%)! Sát thương nhiệt hạch ×5 giáng **{card_dmg:,} DMG** và nung chảy mặt đất (gây bỏng 2% Máu Tối Đa cho Boss Phase 2 trong 3 turn)!"
 
                     if str(ac["cid"]).lower() == "t1":
                         if ac.get("is_ace2"):
-                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Reimu Phase 2", is_boss=True)
+                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, f"Boss Reimu Phase 2", is_boss=True, target_current_hp=p2_hp)
                             if _t1.get("multiplier", 1.0) > 1.0:
                                 card_dmg = int(card_dmg * _t1["multiplier"])
                             if _t1["bonus"]:
@@ -6980,10 +6984,10 @@ async def execute_event_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 4.0)
+                            card_dmg = int(card_dmg * 5.0)
                             boss_molten_ground_turns = 3
                             if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
-                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                            utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
                     # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
                     if str(ac["cid"]).lower() == "t5":
@@ -7005,7 +7009,7 @@ async def execute_event_raid(channel, raid_data):
                     # KỸ NĂNG THẺ T1 SEIKI
                     if str(ac["cid"]).lower() == "t1":
                         if ac.get("is_ace2"):
-                            _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_boss=True)
+                            _t1 = t1_ace2_attack(c, ac, p1_rounds, p1_max_hp, "Boss Kizuna", is_boss=True, target_current_hp=p1_hp)
                             if _t1.get("multiplier", 1.0) > 1.0:
                                 card_dmg = int(card_dmg * _t1["multiplier"])
                             if _t1["bonus"]:
@@ -7565,13 +7569,13 @@ async def execute_event_raid(channel, raid_data):
 
                     if ac["cid"] == 13 and ac["is_ace2"]:
                         if random.random() < 0.30:
-                            card_dmg = int(card_dmg * 4.0)
+                            card_dmg = int(card_dmg * 5.0)
                             if not turn_image: turn_image = EVOL_CONFIG[13]["skill_gif"]
                             if boss_wg_active:
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×5)** nhưng bị **Wonder Guard Boss** chặn hiệu ứng nung đất & phản sát thương!"
                             else:
                                 boss_molten_ground_turns = 3
-                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×4)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
+                                utsuho_notif = f"☢️ **[Ace 2] [#13] Utsuho** ({c['username']}) tung **Nuclear Spell Card (×5)**! Giáng **{card_dmg:,} DMG** & nung đất 3 lượt!"
 
                     # ===== [FIX] THẺ T5 JOTARO & T6 KANAE =====
                     if str(ac["cid"]).lower() == "t5":
@@ -7593,7 +7597,7 @@ async def execute_event_raid(channel, raid_data):
                     # KỸ NĂNG THẺ T1 SEIKI
                     if str(ac["cid"]).lower() == "t1":
                         if ac.get("is_ace2"):
-                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_boss=True)
+                            _t1 = t1_ace2_attack(c, ac, p2_rounds, p2_max_hp, "Boss Kizuna Phase 2", is_boss=True, target_current_hp=p2_hp)
                             if _t1.get("multiplier", 1.0) > 1.0:
                                 card_dmg = int(card_dmg * _t1["multiplier"])
                             if _t1["bonus"]:
@@ -11561,7 +11565,7 @@ class CharacterCheckView(discord.ui.View):
                 name="🌟 TRẠNG THÁI ACE 2 ⭐⭐ - BỘ KỸ NĂNG THỨC TỈNH:",
                 value=(
                     "🪓 **Cleave (Nội Tại - 100%):** Mọi đòn đánh thường +**2% Máu Tối Đa** mục tiêu!\n"
-                    "⚡ **Technobabble (25%, 2 lần/trận):** Đòn nghịch khái niệm **×1.75 Sát Thương** (×2.0 nếu mục tiêu dưới 50% máu)!\n"
+                    "⚡ **Technobabble (25%, 2 lần/trận):** Đòn nghịch khái niệm **×1.75 Sát Thương** (×2.0 nếu <50% máu) • **Trong Raid: ×3.0 Sát Thương (×4.0 nếu Boss dưới 50% máu)**!\n"
                     "📖 **Lore Bloat (25%, 1 lần/trận):** Nhồi phản khái niệm — mục tiêu mất **15% Máu Tối Đa** + **chảy máu 3%/lượt × 3 turn**; Raid → **Stun 1 turn**!\n"
                     "🌑 **Bóng Khái Niệm (20%):** Gây **×1.5 Sát Thương** + **10% Máu Tối Đa** + **xóa kỹ năng đối phương**, 1 lần/trận."
                 ),
@@ -17357,14 +17361,14 @@ def _jt_player_attack(c, ac, rnd, B, notes):
         notes.append(f"❄️ **[Ace 2] Cirno** {nm} kích hoạt **Perfect Freeze**! 2 turn tới Boss có 45% không thể đánh trả!")
 
     if cid == 13 and is_ace and random.random() < 0.30:
-        dmg = int(dmg * 4.0)
+        dmg = int(dmg * 5.0)
         B["molten"] = 3
         setgif(EVOL_CONFIG[13]["skill_gif"])
-        notes.append(f"☢️ **[Ace 2] Utsuho** {nm} tung **Nuclear Spell Card** ×4 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn!")
+        notes.append(f"☢️ **[Ace 2] Utsuho** {nm} tung **Nuclear Spell Card** ×5 giáng **{dmg:,} DMG** và nung chảy mặt đất 3 turn!")
 
     if cid_s == "t1":
         if is_ace:
-            _t1 = t1_ace2_attack(c, ac, rnd, B["max_hp"], f"Boss {boss_name}", is_boss=True)
+            _t1 = t1_ace2_attack(c, ac, rnd, B["max_hp"], f"Boss {boss_name}", is_boss=True, target_current_hp=B["hp"])
             if _t1.get("multiplier", 1.0) > 1.0:
                 dmg = int(dmg * _t1["multiplier"])
             if _t1["bonus"]:
@@ -25529,8 +25533,8 @@ CHARACTER_DETAILS["t1"]["skill_desc"] = _t1p_fix(CHARACTER_DETAILS["t1"]["skill_
 
 # +10% sát thương khi máu < 40% (nhân gộp vào multiplier => skill cũng được cộng)
 _T1P_PREV_ATTACK = t1_ace2_attack
-def t1_ace2_attack(t1_flags, ac, round_no, target_max_hp, target_desc, is_boss=False):
-    out = _T1P_PREV_ATTACK(t1_flags, ac, round_no, target_max_hp, target_desc, is_boss)
+def t1_ace2_attack(t1_flags, ac, round_no, target_max_hp, target_desc, is_boss=False, target_current_hp=None):
+    out = _T1P_PREV_ATTACK(t1_flags, ac, round_no, target_max_hp, target_desc, is_boss, target_current_hp=target_current_hp)
     try:
         if _t1p_active(ac):
             mx = ac.get("max_hp", ac.get("hp", 1)) or 1
@@ -28773,8 +28777,13 @@ def get_player(user_id, username="Visitor"):
  
  
 # ---------------------------- 4. LÕI KỸ NĂNG (dùng chung mọi chế độ) ----------------------------
+T9_LULLABY_MAX_USES = 2         # Tối đa 2 lần/trận (hoặc mỗi Phase)
+T9_LULLABY_DURATION = 2         # Ngủ cố định 2 turn (không kéo dài vô hạn)
+T9_LULLABY_IMMUNE_TURNS = 3     # Địch kháng ngủ 3 turn sau khi tỉnh (chống stack)
+
 def t9_combat_turn(st: dict, card: dict, is_ace2: bool = False, skills_locked: bool = False,
-                   target_max_hp: int = 1, is_boss: bool = False, cap_fn=None):
+                   target_max_hp: int = 1, is_boss: bool = False, cap_fn=None,
+                   can_lullaby: bool = True):
     res = {"multiplier": 1.0, "hp_cut": 0, "atk_cut": 0.0, "sleep_cards": 0, "sleep_enemy": 0,
            "req": None, "heal_self": 0.0, "heal_allies": 0.0, "gif": None, "logs": []}
     logs = res["logs"]
@@ -28808,7 +28817,7 @@ def t9_combat_turn(st: dict, card: dict, is_ace2: bool = False, skills_locked: b
             if erased != "t9_sword" and st.get("sword", 0) < 1:
                 opts.append(("sword", 0.20 + rate))
         if is_ace2:
-            if erased != "t9_lullaby":
+            if erased != "t9_lullaby" and can_lullaby and st.get("lullaby", 0) < T9_LULLABY_MAX_USES:
                 opts.append(("lullaby", 0.30 + rate))
             if erased != "t9_requiem" and st.get("requiem", 0) < 2:
                 opts.append(("requiem", 0.25 + rate))
@@ -28829,14 +28838,16 @@ def t9_combat_turn(st: dict, card: dict, is_ace2: bool = False, skills_locked: b
                 res["gif"] = T9_SWORD_GIF
                 logs.append(f"🗡️ **{tag}** bắn **Sword shot** ({int(ch * 100)}%)! Mũi kiếm gây **×2.5 sát thương** *(1 lần/trận)* — phải thu hồi kiếm, **khóa skill 2 turn**!")
             elif key == "lullaby":
-                res["sleep_cards"] = random.choice([2, 3])
-                res["sleep_enemy"] = random.choice([2, 3])
+                st["lullaby"] = st.get("lullaby", 0) + 1
+                res["sleep_cards"] = T9_LULLABY_DURATION
+                res["sleep_enemy"] = T9_LULLABY_DURATION
                 res["heal_allies"] = 0.45
                 res["heal_self"] = 0.10
                 res["gif"] = T9_LULLABY_GIF
                 logs.append(
                     f"🌙 **{tag}** hát **RU NGỦ** ({int(ch * 100)}%)! Địch ngủ **{res['sleep_enemy']} turn**, đồng minh ngủ **{res['sleep_cards']} turn** "
-                    f"(đồng minh được hồi **45% HP** nhưng nhận thêm **20% sát thương**, bản thân hồi **10% HP**). Trong lúc này Silver Chariot chỉ đánh thường!"
+                    f"(đồng minh hồi **45% HP** nhưng nhận thêm **20% sát thương**, bản thân hồi **10% HP**). "
+                    f"*(Lần {st['lullaby']}/{T9_LULLABY_MAX_USES} • Không stack, sau khi tỉnh địch kháng ngủ {T9_LULLABY_IMMUNE_TURNS} turn)*"
                 )
             else:
                 st["requiem"] = st.get("requiem", 0) + 1
@@ -28883,17 +28894,42 @@ def _t9_front(c):
 def _t9_is(card) -> bool:
     return str(card.get("cid")).lower() == "t9"
  
-def _t9_ally_sleeping(active, ac) -> bool:
-    """True nếu có Silver Chariot (Ace 2) trong đội đang ru ngủ đồng minh và ac không phải Silver Chariot."""
+def _t9_raid_round_from_L(L) -> int:
+    """Lấy số hiệp hiện tại trong Raid Dạng A (ưu tiên Phase 2 nếu đang chạy Phase 2)."""
+    if not isinstance(L, dict):
+        return 0
+    if "p2_hp" in L:
+        return int(L.get("p2_rounds") or L.get("rounds") or 0)
+    return int(L.get("p1_rounds") or L.get("rounds") or 0)
+
+def _t9_raid_sleep_info(active):
+    """Đọc trạng thái ngủ chung toàn phòng Raid (chống stack giữa nhiều Silver Chariot)."""
+    b_until = 0
+    a_until = 0
+    imm_until = 0
+    for c2 in active or []:
+        rs = c2.get("t9_raid_sleep") or {}
+        if rs.get("boss_until", 0) > b_until:
+            b_until = int(rs["boss_until"])
+        if rs.get("ally_until", 0) > a_until:
+            a_until = int(rs["ally_until"])
+        if rs.get("immune_until", 0) > imm_until:
+            imm_until = int(rs["immune_until"])
+    return b_until, a_until, imm_until
+
+def _t9_set_raid_sleep(active, boss_until: int, ally_until: int, immune_until: int):
+    """Đồng bộ trạng thái Ru ngủ & kháng ngủ lên toàn bộ phòng Raid để không thể stack và luôn hết hạn đúng hiệp."""
+    payload = {"boss_until": int(boss_until), "ally_until": int(ally_until), "immune_until": int(immune_until)}
+    for c2 in active or []:
+        c2["t9_raid_sleep"] = dict(payload)
+
+def _t9_ally_sleeping(active, ac, rnd: int = 0) -> bool:
+    """True nếu phòng Raid đang trong hiệu ứng Ru ngủ đồng minh ở hiệp rnd và ac không phải Silver Chariot."""
     if _t9_is(ac):
         return False
-    for c2 in active or []:
-        k = _t9_front(c2)
-        if k is None or k is ac or not _t9_is(k):
-            continue
-        st = (c2.get("t3_state") or {}).get("t9") or {}
-        if st.get("ally_sleep", 0) > 0:
-            return True
+    _bu, a_until, _iu = _t9_raid_sleep_info(active)
+    if rnd > 0:
+        return rnd <= a_until
     return False
  
 def _t9_boss_hit(fr, amount) -> bool:
@@ -28929,22 +28965,37 @@ def _t9_story_boss_hit(fr, amount) -> bool:
         print(f"[T9] lỗi story_boss_hit: {e}", flush=True)
     return False
  
-def _t9_raid_core(c, ac, dmg, active, boss_max_hp, cap_fn):
+def _t9_raid_core(c, ac, dmg, active, boss_max_hp, cap_fn, rnd: int = 0):
     st = c.setdefault("t3_state", {}).setdefault("t9", {})
     logs = []
+    if rnd <= 0:
+        st["_fallback_rnd"] = int(st.get("_fallback_rnd", 0)) + 1
+        rnd = st["_fallback_rnd"]
     if st.get("pending_reflect", 0) > 0:
         add = int(st.pop("pending_reflect"))
         dmg += add
         logs.append(f"🎯 **[The Requiem]** Phần phản đòn tích lũy giáng thêm **+{add:,} DMG** lên Boss!")
-    locked = st.get("ally_sleep", 0) > 0 or st.get("boss_sleep", 0) > 0
+
+    # Kiểm tra trạng thái ngủ & kháng ngủ chung toàn phòng Raid (dựa theo số hiệp -> KHÔNG BAO GIỜ kẹt ngủ vĩnh viễn!)
+    b_until, a_until, imm_until = _t9_raid_sleep_info(active)
+    boss_sleeping_now = rnd <= b_until
+    ally_sleeping_now = rnd <= a_until
+    locked = boss_sleeping_now or ally_sleeping_now
+    can_lullaby = (not locked) and (rnd > imm_until)
+
     st["req"] = None
     st["atk_cut"] = 0.0
-    r = t9_combat_turn(st, ac, bool(ac.get("is_ace2")), locked, boss_max_hp, True, cap_fn)
+    r = t9_combat_turn(st, ac, bool(ac.get("is_ace2")), locked, boss_max_hp, True, cap_fn, can_lullaby=can_lullaby)
     dmg = int(dmg * r["multiplier"]) + r["hp_cut"]
     logs.extend(r["logs"])
+
     if r["sleep_cards"]:
-        st["ally_sleep"] = r["sleep_cards"]
-        st["boss_sleep"] = r["sleep_enemy"]
+        new_b_until = rnd + r["sleep_enemy"] - 1
+        new_a_until = rnd + r["sleep_cards"] - 1
+        new_imm_until = max(new_b_until, new_a_until) + T9_LULLABY_IMMUNE_TURNS
+        _t9_set_raid_sleep(active, new_b_until, new_a_until, new_imm_until)
+        b_until, a_until, imm_until = new_b_until, new_a_until, new_imm_until
+        boss_sleeping_now = True
         healed = 0
         for c2 in active or []:
             k = _t9_front(c2)
@@ -28958,9 +29009,11 @@ def _t9_raid_core(c, ac, dmg, active, boss_max_hp, cap_fn):
         b2 = ac["current_hp"]
         ac["current_hp"] = min(smx, b2 + int(smx * r["heal_self"]))
         logs.append(f"💚 Ru ngủ: đồng minh được hồi tổng **+{healed:,} HP** (45%), Silver Chariot hồi **+{ac['current_hp'] - b2:,} HP** (10%)!")
-    stun = st.get("boss_sleep", 0) > 0
+
+    stun = boss_sleeping_now
     if stun:
-        logs.append(f"💤 **Boss đang ngủ say**, không thể ra đòn! (còn {st['boss_sleep']} turn kể cả hiệp này)")
+        rem_t = max(1, b_until - rnd + 1)
+        logs.append(f"💤 **Boss đang ngủ say**, không thể ra đòn! *(còn {rem_t} turn kể cả hiệp này — tỉnh ở hiệp {b_until + 1})*")
     if r["req"]:
         st["req"] = r["req"]
     if r["atk_cut"]:
@@ -28973,6 +29026,7 @@ _T9_PREV_RAID_ATTACK = t7_raid_attack
 def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
     card_dmg, boss_stunned, turn_image, notif = _T9_PREV_RAID_ATTACK(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L)
     try:
+        rnd = _t9_raid_round_from_L(L)
         if _t9_is(ac):
             max_hp = L.get("p2_max_hp") or L.get("p1_max_hp") or 100000
             cap_total = int(max_hp * T9_RAID_TRUE_CAP_PCT)
@@ -28983,17 +29037,18 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
                 c["t9_true_used"] = c.get("t9_true_used", 0) + ok
                 return ok
  
-            card_dmg, stun, gif, logs = _t9_raid_core(c, ac, card_dmg, active, max_hp, cap_fn)
+            card_dmg, stun, gif, logs = _t9_raid_core(c, ac, card_dmg, active, max_hp, cap_fn, rnd=rnd)
             if stun:
                 boss_stunned = True
             if gif and not turn_image:
                 turn_image = gif
             if logs:
                 notif = (notif + "\n" if notif else "") + "\n".join(f"({c['username']}) {l}" for l in logs)
-        elif _t9_ally_sleeping(active, ac):
+        elif _t9_ally_sleeping(active, ac, rnd=rnd):
             card_dmg = 0
             notif = (notif + "\n" if notif else "") + f"💤 **{ac['name']}** ({c['username']}) đang **NGỦ SAY** vì Ru ngủ, không thể ra đòn!"
         ac["t9_hp_mark"] = ac["current_hp"]
+        ac["t9_rnd_mark"] = rnd
     except Exception as e:
         print(f"[T9] lỗi raid_attack: {e}", flush=True)
     return card_dmg, boss_stunned, turn_image, notif
@@ -29002,9 +29057,10 @@ def t7_raid_attack(c, ac, card_dmg, boss_stunned, turn_image, notif, active, L):
 _T9_PREV_JT_PLAYER = _jt_player_attack
 def _jt_player_attack(c, ac, rnd, B, notes):
     try:
-        if not _t9_is(ac) and _t9_ally_sleeping(B.get("active"), ac):
+        if not _t9_is(ac) and _t9_ally_sleeping(B.get("active"), ac, rnd=rnd):
             notes.append(f"💤 **{ac['name']}** ({c['username']}) đang **NGỦ SAY** vì Ru ngủ, không thể ra đòn!")
             ac["t9_hp_mark"] = ac["current_hp"]
+            ac["t9_rnd_mark"] = rnd
             return 0
     except Exception as e:
         print(f"[T9] lỗi jt sleep: {e}", flush=True)
@@ -29015,13 +29071,14 @@ def _jt_player_attack(c, ac, rnd, B, notes):
                 applied, B["true_accum"], cap_msg = apply_raid_true_damage(int(amt), B["true_accum"], B["true_cap"], label)
                 return applied
  
-            dmg, stun, gif, logs = _t9_raid_core(c, ac, dmg, B.get("active"), B["max_hp"], cap_fn)
+            dmg, stun, gif, logs = _t9_raid_core(c, ac, dmg, B.get("active"), B["max_hp"], cap_fn, rnd=rnd)
             if stun:
                 B["stunned"] = True
             if gif and not B.get("gif"):
                 B["gif"] = gif
             notes.extend(f"({c['username']}) {l}" for l in logs)
         ac["t9_hp_mark"] = ac["current_hp"]
+        ac["t9_rnd_mark"] = rnd
     except Exception as e:
         print(f"[T9] lỗi jt_attack: {e}", flush=True)
     return dmg
@@ -29034,11 +29091,16 @@ def t7_raid_after_boss(active, boss_log) -> str:
     fr = _t9_sys._getframe(1)
     try:
         holders = []
+        rnd_now = 0
         for c in active or []:
             k = _t9_front(c)
-            if k is not None and _t9_is(k):
-                holders.append((c, k, (c.get("t3_state") or {}).get("t9") or {}))
-        ally_sleep = any(st.get("ally_sleep", 0) > 0 for _c, _k, st in holders)
+            if k is not None:
+                if int(k.get("t9_rnd_mark", 0) or 0) > rnd_now:
+                    rnd_now = int(k.get("t9_rnd_mark", 0) or 0)
+                if _t9_is(k):
+                    holders.append((c, k, (c.get("t3_state") or {}).get("t9") or {}))
+        _bu, a_until, _iu = _t9_raid_sleep_info(active)
+        ally_sleep = (rnd_now > 0 and rnd_now <= a_until)
         atk_cut = max([float(st.get("atk_cut", 0.0) or 0.0) for _c, _k, st in holders] or [0.0])
         for c in active or []:
             k = _t9_front(c)
@@ -29088,10 +29150,6 @@ def t7_raid_after_boss(active, boss_log) -> str:
             if is_scr:
                 st["req"] = None
         for c, k, st in holders:
-            if st.get("ally_sleep", 0) > 0:
-                st["ally_sleep"] -= 1
-            if st.get("boss_sleep", 0) > 0:
-                st["boss_sleep"] -= 1
             st["atk_cut"] = 0.0
     except Exception as e:
         print(f"[T9] lỗi after_boss: {e}", flush=True)
@@ -29125,7 +29183,15 @@ def _t9_duel_turn(card, power, guard, gif, stunned, log_lists, fr):
     card["t9_req"] = None
     card["t9_atk_cut"] = 0.0
     sleeping = (enemy.get("t9_asleep", 0) > 0) if enemy is not None else (st.get("boss_sleep", 0) > 0)
-    r = t9_combat_turn(st, card, bool(card.get("is_ace2")), bool(stunned) or sleeping, tmax, mode == "story", None)
+    if enemy is not None:
+        if (not sleeping) and enemy.get("t9_sleep_cd", 0) > 0:
+            enemy["t9_sleep_cd"] -= 1
+        can_lullaby = (not sleeping) and (enemy.get("t9_sleep_cd", 0) <= 0)
+    else:
+        if (not sleeping) and st.get("boss_sleep_cd", 0) > 0:
+            st["boss_sleep_cd"] -= 1
+        can_lullaby = (not sleeping) and (st.get("boss_sleep_cd", 0) <= 0)
+    r = t9_combat_turn(st, card, bool(card.get("is_ace2")), bool(stunned) or sleeping, tmax, mode == "story", None, can_lullaby=can_lullaby)
     power = int(power * r["multiplier"])
     for lst in log_lists:
         lst.extend(r["logs"])
@@ -29148,8 +29214,10 @@ def _t9_duel_turn(card, power, guard, gif, stunned, log_lists, fr):
     if r["sleep_enemy"]:
         if enemy is not None:
             enemy["t9_asleep"] = r["sleep_enemy"]
+            enemy["t9_sleep_cd"] = T9_LULLABY_IMMUNE_TURNS
         else:
             st["boss_sleep"] = r["sleep_enemy"]
+            st["boss_sleep_cd"] = T9_LULLABY_IMMUNE_TURNS
     if enemy is None and st.get("boss_sleep", 0) > 0:
         st["boss_sleep"] -= 1
         guard = True
@@ -29256,8 +29324,11 @@ _T9_PREV_RESET = reset_sakuya3_phase
 def reset_sakuya3_phase(c: dict):
     _T9_PREV_RESET(c)
     c["t9_true_used"] = 0
+    c.pop("t9_raid_sleep", None)
+    if isinstance(c.get("t3_state"), dict):
+        c["t3_state"].pop("t9", None)
     for card in c.get("team_cards", []):
-        for k in ("t9_state", "t9_req", "t9_atk_cut", "t9_dance", "t9_pre", "t9_asleep", "t9_hp_mark"):
+        for k in ("t9_state", "t9_req", "t9_atk_cut", "t9_dance", "t9_pre", "t9_asleep", "t9_sleep_cd", "t9_hp_mark", "t9_rnd_mark"):
             card.pop(k, None)
  
 # ---------------------------- 11. BÓNG KHÁI NIỆM XÓA SKILL T9 ----------------------------
@@ -29373,7 +29444,7 @@ def execute_chariot_ace2(player):
         description=(
             "🏹 **Mũi tên Requiem đã đánh thức Silver Chariot Requiem!**\n\n"
             "🪞 **Hào quang Requiem (Passive 50%/turn):** địch thường **-15% HP & -15% sát thương**; Boss **-5%** (chạm trần sát thương chuẩn thì chỉ giảm sát thương)\n"
-            "🌙 **Ru ngủ (30%):** địch & đồng minh ngủ 2-3 turn (tính riêng), đồng minh hồi 45% HP nhưng nhận +20% sát thương, bản thân hồi 10% HP; Silver Chariot chỉ đánh thường\n"
+            "🌙 **Ru ngủ (30%, tối đa 2 lần/trận):** địch & đồng minh ngủ **2 turn** *(không stack giữa nhiều người, sau khi tỉnh địch kháng ngủ 3 turn)*; đồng minh hồi 45% HP nhưng nhận +20% sát thương, bản thân hồi 10% HP; Silver Chariot chỉ đánh thường\n"
             "🎯 **The Requiem (25%):** 60% địch tấn công bị **phản 120% sát thương**, 40% địch lùi ra xa; mất hiệu lực nếu trượt\n\n"
             f"📉 **Chi phí:** 1 Requiem Arrow (còn `{items['requiem_arrow']}`)\n"
             "💪 **Buff Ace 2:** +300 ATK & +300 HP vĩnh viễn!"
@@ -29454,7 +29525,7 @@ class ChariotCardView(discord.ui.View):
         if ace:
             skills = (
                 "🪞 **Hào quang Requiem (Passive 50%/turn):** địch thường **-15% HP & -15% sát thương**; Boss **-5%** (chạm trần sát thương chuẩn thì chỉ giảm sát thương).\n"
-                "🌙 **Ru ngủ (30%):** địch & đồng minh ngủ **2-3 turn** (roll riêng cho Boss/địch và cho đồng minh); đồng minh hồi **45% HP** nhưng nhận thêm **20% sát thương**, bản thân hồi **10% HP**; trong lúc này chỉ đánh thường. *(Battle/PvP 1v1: chỉ hồi bản thân)*\n"
+                "🌙 **Ru ngủ (30%, tối đa 2 lần/trận):** địch & đồng minh ngủ **2 turn** *(không stack giữa nhiều người, sau khi tỉnh địch **kháng ngủ 3 turn**)*; đồng minh hồi **45% HP** nhưng nhận thêm **20% sát thương**, bản thân hồi **10% HP**; trong lúc này chỉ đánh thường. *(Battle/PvP 1v1: chỉ hồi bản thân)*\n"
                 "🎯 **The Requiem (25%):** **60%** địch tấn công sẽ bị **phản 120% sát thương**, **40%** địch cẩn trọng lùi ra xa; mất hiệu lực nếu trượt."
             )
             if T9_ACE2_KEEP_DANCE:
@@ -33333,12 +33404,17 @@ def _S4_npc_t9_ace2(oc, pc, power):
         pc["current_hp"] = max(0, pc["current_hp"] - cut)
         logs.append(f"🪞 **{tag}** - **Hào quang Requiem** (50%): bào mòn **-{cut:,} HP** của {pc.get('name', 'bạn')} (15% máu tối đa)!")
     r = _S4_rand.random()
-    if er != "t9_lullaby" and r < 0.30:
-        pc["t9_asleep"] = _S4_rand.choice([2, 3])
+    if pc.get("t9_asleep", 0) <= 0 and pc.get("t9_sleep_cd", 0) > 0:
+        pc["t9_sleep_cd"] -= 1
+    can_npc_lullaby = (pc.get("t9_asleep", 0) <= 0) and (pc.get("t9_sleep_cd", 0) <= 0) and (st.get("lullaby", 0) < T9_LULLABY_MAX_USES)
+    if er != "t9_lullaby" and can_npc_lullaby and r < 0.30:
+        st["lullaby"] = st.get("lullaby", 0) + 1
+        pc["t9_asleep"] = T9_LULLABY_DURATION
+        pc["t9_sleep_cd"] = T9_LULLABY_IMMUNE_TURNS
         before = oc["current_hp"]
         oc["current_hp"] = min(oc.get("hp") or 1, before + int((oc.get("hp") or 1) * 0.10))
         gif = T9_LULLABY_GIF
-        logs.append(f"🌙 **{tag}** hát **RU NGỦ** (30%)! {pc.get('name', 'Bạn')} ngủ **{pc['t9_asleep']} turn**, Silver Chariot hồi **+{oc['current_hp'] - before:,} HP**!")
+        logs.append(f"🌙 **{tag}** hát **RU NGỦ** (30%)! {pc.get('name', 'Bạn')} ngủ **{pc['t9_asleep']} turn**, Silver Chariot hồi **+{oc['current_hp'] - before:,} HP**! *(Lần {st['lullaby']}/{T9_LULLABY_MAX_USES})*")
     elif er != "t9_requiem" and r < 0.55 and _S4_rand.random() < 0.60:
         oc["t9_req"] = "counter"
         gif = T9_REQUIEM_GIF
@@ -50560,8 +50636,8 @@ PETS_DATA["itadori"] = {
     "name_s2": "Itadori (Trưởng Thành)",
     "quote_s1": "Helooo",
     "quote_s2": "black flash!",
-    "gif_s1": None,
-    "gif_s2": None,
+    "gif_s1": "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/5e/66/79VSaL1x30aO.gif",
+    "gif_s2": "https://static2.klipy.com/ii/e1b92bb53e0c9e442408bc677a56c789/26/ae/x3suAi2uyYnL7LIl4.gif",
     "grow_seconds": 86400,
     "grow_label": "24 giờ (1 ngày)",
     "quest_type": "sukuna_or_satoru_ace1",
