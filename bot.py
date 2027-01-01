@@ -34081,8 +34081,24 @@ T_CARD_BUTTONS = [
     ("t12", "#t12 Hero of Ice", "❄️", "HeroOfIceCardView"),
     ("t14", "#t14 Unit 01",  "🤖", "Unit01CardView"),
     ("t15", "#t15 Elisabeth", "🥀", "ElisabethCardView"),
+    ("t16", "#t16 Satoru",   "🧧", "SatoruTetCardView"),
 ]
-T_CARD_PER_PAGE = 5      # 5 thẻ T / trang (tối đa 6, đừng đặt lớn hơn vì Discord chỉ cho 5 nút / hàng)
+T_CARD_PER_PAGE = 5      # Tối đa 5 thẻ T / trang; tự động chia đều các trang theo tổng số thẻ T
+
+
+def _tpg_split_even(avail, max_per_page=T_CARD_PER_PAGE):
+    """Chia đều danh sách nút thẻ T ra các trang (VD: 15 thẻ -> 5/5/5; 16 thẻ -> 4/4/4/4)."""
+    n = len(avail)
+    if n == 0:
+        return [[]]
+    pages = max(1, _tpg_math.ceil(n / max_per_page))
+    base, rem = divmod(n, pages)
+    chunks, idx = [], 0
+    for p in range(pages):
+        sz = base + (1 if p < rem else 0)
+        chunks.append(avail[idx:idx + sz])
+        idx += sz
+    return chunks
 
 
 def _tpg_make_cb(view, key, cls_name):
@@ -34119,11 +34135,12 @@ def _tpg_rebuild(self):
             if isinstance(item, discord.ui.Button) and str(item.label or "").startswith("#t"):
                 self.remove_item(item)
 
-        # 2) lọc thẻ T có sẵn view hiển thị
+        # 2) lọc thẻ T có sẵn view hiển thị & chia đều số nút giữa các trang
         avail = [e for e in T_CARD_BUTTONS if e[3] is None or e[3] in globals()]
-        pages = max(1, _tpg_math.ceil(len(avail) / T_CARD_PER_PAGE))
+        chunks = _tpg_split_even(avail, T_CARD_PER_PAGE)
+        pages = len(chunks)
         self.t_page = max(0, min(getattr(self, "t_page", 0), pages - 1))
-        chunk = avail[self.t_page * T_CARD_PER_PAGE:(self.t_page + 1) * T_CARD_PER_PAGE]
+        chunk = chunks[self.t_page]
 
         # 3) thêm lại nút của trang hiện tại (4 nút đầu hàng 1, còn lại hàng 4)
         for i, (key, label, emoji, cls_name) in enumerate(chunk):
@@ -50460,7 +50477,7 @@ TET_HOLLOW_GIF      = "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f
 TET_DOMAIN_GIF      = "https://static2.klipy.com/ii/d7aec6f6f171607374b2065c836f92f4/93/d5/TI4MrdAL.gif"
 TET_HOLLOW200_GIF   = "https://static2.klipy.com/ii/4e7bea9f7a3371424e6c16ebc93252fe/44/41/GUnd81y3pSHoiz.gif"
 
-T16_CARD_GIF        = "https://static2.klipy.com/ii/925f17378dd1893b674a723c07535afe/37/49/buJTYBIj.gif"
+T16_CARD_GIF        = "https://media.discordapp.net/attachments/1527157582115111077/1588392872976064662/image.png?ex=6b3869a3&is=6b371823&hm=e110202306693808e23dc00ffccac7e7b8eca9b2fb5aace4a95e863522532676&format=webp&quality=lossless"
 T16_EVOL_GIF        = "https://static2.klipy.com/ii/4493325008d34b7bf8cd6813cd5c1619/dc/04/SuZcictEasngED82UuX.gif"
 
 T16_BASE_HP         = 7000
@@ -50468,7 +50485,7 @@ T16_BASE_ATK        = 700
 T16_BASE_SPEED      = 550
 T16_SHARDS_UNLOCK   = 10
 T16_SHARDS_ACE2     = 10
-T16_SHARD_ALIASES   = ("t16", "satoru", "satorutet", "satoru_tet", "satorucunghi", "gojotet", "gojo_tet")
+T16_SHARD_ALIASES   = ("t16", "satoru", "satorutet", "satoru_tet", "satorucunghi", "gojo", "gojotet", "gojo_tet")
 
 # ==============================================================================
 # 1. VẬT PHẨM & GIÁP MỚI: PHONG BAO LÌ XÌ, CÀNH HOA MAI, REIMU FUMO, TẾT PHỤC
@@ -50667,7 +50684,7 @@ def _pet_quest_status(player: dict, pid: str, act: dict):
 # 3. ĐĂNG KÝ THẺ [T] #t16 SATORU TẾT (ACE 1 & ACE 2) + SHARD + /COLLECTION
 # ==============================================================================
 SHARD_DISPLAY_NAMES["satoru"] = "Satoru Shards 🧧 (#t16)"
-for _al_c16 in ("t16", "satoru", "satorutet", "satoru_tet", "satoru tết", "satoru cung hi", "gojotet", "gojo tet"):
+for _al_c16 in ("t16", "satoru", "satorutet", "satoru_tet", "satoru tết", "satoru cung hi", "gojo", "gojotet", "gojo tet"):
     CARD_ALIASES[_al_c16] = "t16"
 
 CARDS_DATA["t16"] = {
@@ -52448,7 +52465,7 @@ _T16_PREV_CHECK = handle_check_character
 async def handle_check_character(ctx_or_interaction, nhan_vat: str = None):
     if nhan_vat:
         raw = str(nhan_vat).strip().lower().replace("#", "").replace(" ", "")
-        if raw in T16_SHARD_ALIASES or "satoru" in raw or raw == "t16":
+        if raw in T16_SHARD_ALIASES or "satoru" in raw or "gojo" in raw or raw == "t16":
             is_inter = isinstance(ctx_or_interaction, discord.Interaction)
             user = ctx_or_interaction.user if is_inter else ctx_or_interaction.author
             view = SatoruTetCardView(user_id=user.id, show_ace=False)
