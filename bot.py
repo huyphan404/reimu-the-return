@@ -10462,6 +10462,10 @@ def _build_collection_pages(player: dict, user, section: str = "normal", tut_fie
                 s_v = shards_dict.get("elisabeth", 0)
                 rm = items_dict.get("ring_of_iron_maiden", 0)
                 t_shard_info = f"   └ 🥀 **Elisabeth Shards:** `{s_v}/{T15_SHARDS_UNLOCK}` | 💍 **Ring of Iron Maiden:** `{rm}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:elisabeth`)*" if s_v >= T15_SHARDS_UNLOCK else "")
+            elif t_cid == "t16":
+                s_v = shards_dict.get("satoru", 0)
+                mai = items_dict.get("canh_hoa_mai", 0)
+                t_shard_info = f"   └ 🧧 **Satoru Shards:** `{s_v}/{T16_SHARDS_UNLOCK}` | 🌼 **Cành Hoa Mai:** `{mai}/1`" + (" ✨ *(Đủ đổi: `/t translate loai_shard:satoru`)*" if s_v >= T16_SHARDS_UNLOCK else "")
             t_entries.append(f"{t_status}\n{t_shard_info}")
 
         pages = []
